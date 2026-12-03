@@ -67,6 +67,10 @@ Dashboard and detail **Analytics** sections query PostHog from the Next.js serve
 
 Some `*_success` event names may be incomplete until [FE-153](https://linear.app/slashie/issue/FE-153). Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
 
+## Admin MCP
+
+Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Bearer auth is `ADMIN_MCP_TOKEN`. GraphQL calls forward `ADMIN_GRAPHQL_TOKEN`, an admin session JWT, because Apollo has no machine admin credential. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
+
 ## Env
 
 Copy `.env.example` to `.env.local`:
@@ -82,6 +86,8 @@ Copy `.env.example` to `.env.local`:
 | `NEXT_PUBLIC_APP_URL` | no | Public Slashie origin for live task links. Defaults to `https://slashie.app`. |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | for Tasks map | Same Mapbox token as `SlashieApp/web`. Map shows a placeholder without it. |
 | `NEXT_PUBLIC_MAPBOX_STYLE_LIGHT` | no | Defaults to `mapbox://styles/mapbox/streets-v12`. |
+| `ADMIN_MCP_TOKEN` | for `/api/mcp` | Bearer secret for the admin MCP. The endpoint rejects every request when this is unset. |
+| `ADMIN_GRAPHQL_TOKEN` | for MCP tools that call Apollo | Admin session JWT (the `auth` cookie value), forwarded as `Authorization: Bearer` to Apollo. Not the MCP bearer. |
 
 ## Run
 
