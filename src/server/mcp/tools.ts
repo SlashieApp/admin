@@ -1,0 +1,1153 @@
+import type { AdminUpdateTaskInput } from '@codegen/schema'
+import {
+  Currency as CurrencyEnum,
+  TaskBudgetType as BudgetTypeEnum,
+  TaskPaymentMethod as PaymentEnum,
+  TaskStatus as TaskStatusEnum,
+} from '@codegen/schema'
+import {
+  ANNOUNCEMENT_BODY_MAX,
+  ANNOUNCEMENT_COHORTS,
+  ANNOUNCEMENT_TITLE_MAX,
+  ANNOUNCEMENT_USER_IDS_MAX,
+  announcementErrorMessage,
+  parseAnnouncement,
+  toAnnouncementInput,
+  type AnnouncementCohortKey,
+} from '@/lib/announcement'
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_STATUSES,
+  feedbackFromApi,
+  sortFeedbacksOpenFirst,
+  toAdminFeedbacksVariables,
+  type FeedbackApiPayload,
+  type FeedbackCategory,
+  type FeedbackStatus,
+} from '@/lib/feedback'
+import { parseBBoxParam } from '@/lib/geo'
+import { ADMIN_OPS_RANGES, type AdminOpsRange } from '@/lib/opsRange'
+import { publicTaskUrl } from '@/lib/publicLinks'
+import {
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+  sortReportsOpenFirst,
+  toAdminReportsVariables,
+  type ReportStatus,
+  type ReportTargetType,
+} from '@/lib/reports'
+import {
+  taskSuspensionResult,
+  userDisabledResult,
+} from '@/lib/suspension'
+import { toTaskListQueryVariables, type TaskListFilters } from '@/lib/taskList'
+import { unlimitedUntil } from '@/lib/unlimited'
+import { toUserListQueryVariables, type UserListFilters } from '@/lib/userList'
+import {
+  AdminEndWorkerPro,
+  AdminFeedbackDraftReply,
+  AdminFeedbackSummary,
+  AdminFeedbacks,
+  AdminOpsSummary,
+  AdminReports,
+  AdminSendSystemFlash,
+  AdminSetTaskSuspended,
+  AdminSetUserDisabled,
+  AdminSetWorkerPro,
+  AdminTask,
+  AdminTasks,
+  AdminUpdateFeedbackStatus,
+  AdminUpdateReportStatus,
+  AdminUpdateTask,
+  AdminUpdateUser,
+  AdminUserDetail,
+  AdminUsers,
+  PopularTaskCategories,
+} from '@/graphql/operations'
+
+import {
+  argsOf,
+  optBoolean,
+  optDay,
+  optEnum,
+  optInt,
+  optNumber,
+  optString,
+  pageSize,
+  requireBoolean,
+  requireConfirm,
+  requireId,
+  stringList,
+  ToolInputError,
+} from './args'
+import type { AdminMcpClient } from './types'
+
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+
+const EDIT = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+
+const SUSPEND = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+
+const GRANT = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+}
+
+const SEND = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
+}
+
+const CONFIRM = {
+  type: 'boolean',
+  const: true,
+  description: 'Must be true. The action is refused without it.',
+}
+
+const PAGE = {
+  first: {
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    description: 'Page size, 1 to 100. Defaults to 25, the panel table size.',
+  },
+  after: {
+    type: 'string',
+    description: 'Cursor from the previous page (`nextCursor`). Omit for the first page.',
+  },
+}
+
+const RANGES = ADMIN_OPS_RANGES.map((row) => row.value)
+const TASK_STATUSES = Object.values(TaskStatusEnum)
+const CURRENCIES = Object.values(CurrencyEnum)
+const BUDGET_TYPES = Object.values(BudgetTypeEnum)
+const PAYMENT_METHODS = Object.values(PaymentEnum)
+const LENGTHS = ['1m', '3m', '6m', '1y', 'date', 'never'] as const
+const COHORT_KEYS = ANNOUNCEMENT_COHORTS.map((row) => row.key)
+
+export const INSTRUCTIONS =
+  'Slashie admin tools. They do what the Slashie admin panel can do, through the same Apollo @admin API. Read the dashboard, tasks (quotes and bookings are on the task), users and workers, reports, and product feedback. Write only what the panel can change: god-mode task and user fields, suspend or unsuspend a task, disable or re-enable a user, give or end Slashie Pro, report and feedback status, and announcements. There is no account deletion, no quote or booking edit, and no feedback email. Disable, suspend, ending Pro, giving Pro, and a real announcement all need confirm: true. Announcements have no send-to-everyone: dry-run first (the default).'
+
+type ToolRun = (client: AdminMcpClient, args: unknown) => Promise<unknown>
+
+type Tool = {
+  name: string
+  title: string
+  description: string
+  inputSchema: Record<string, unknown>
+  annotations: Record<string, boolean>
+  run: ToolRun
+}
+
+function schema(
+  properties: Record<string, unknown>,
+  required: string[] = [],
+): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties,
+    required,
+    additionalProperties: false,
+  }
+}
+
+const SUSPEND_BECAUSE =
+  'Suspending freezes the task: it leaves search and its quotes and bookings stop until the suspension is lifted. Unsuspending lifts only Slashie’s suspension.'
+
+const DISABLE_BECAUSE =
+  'Disabling suspends the account, suspends every task they posted, and freezes their quotes and bookings. Re-enabling lifts that, but not tasks Slashie suspended directly. This does not delete the account.'
+
+const END_PRO_BECAUSE =
+  'This ends admin-given Slashie Pro now. The worker goes back to Free and the monthly quote limit. Stripe is not changed.'
+
+const GIVE_PRO_BECAUSE =
+  'This gives Slashie Pro, which reads like a paid plan with no auto-renew. Stripe is not changed, so a worker who already pays keeps paying.'
+
+const SEND_BECAUSE =
+  'This sends the announcement now. It lands in each person’s Slashie messages with a push and cannot be taken back. If this call fails or times out, do not send again blindly: it may already have gone out.'
+
+export const ADMIN_MCP_TOOLS: Tool[] = [
+  {
+    name: 'ops_summary',
+    title: 'Ops summary',
+    description:
+      'Dashboard counts from adminOpsSummary for a UTC window (LAST_7_DAYS, LAST_30_DAYS, THIS_MONTH, LAST_MONTH; default LAST_7_DAYS), plus the same PostHog product totals the dashboard shows. hiddenTasks is the number of tasks suspended by Slashie (the panel’s “Suspended by Slashie”); it is not the deprecated hidden flag. PostHog is omitted from the numbers when POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID is unset (product.configured is false).',
+    inputSchema: schema({
+      range: {
+        type: 'string',
+        enum: RANGES,
+        description: 'Window. Defaults to LAST_7_DAYS.',
+      },
+    }),
+    annotations: READ_ONLY,
+    run: opsSummary,
+  },
+  {
+    name: 'list_tasks',
+    title: 'List tasks',
+    description:
+      'Tasks the admin panel lists (adminTasks), newest first, including suspended, cancelled, and drafts. search matches title, description, or place name, and a 24-character hex id also matches the task id. suspended filters any suspension (Slashie or the poster’s account). category is one open-text category. poster matches the poster’s email, profile name, or id. Job completion is on the booking, not the task status. This does not apply the panel’s column sort. Pass after from nextCursor for the next page.',
+    inputSchema: schema({
+      search: { type: 'string', description: 'Title, description, place, or task id.' },
+      status: { type: 'string', enum: TASK_STATUSES },
+      suspended: {
+        type: 'boolean',
+        description: 'True: suspended for any reason. False: not suspended. Omit for both.',
+      },
+      category: { type: 'string' },
+      poster: { type: 'string', description: 'Poster email, name, or user id.' },
+      budgetMin: { type: 'number' },
+      budgetMax: { type: 'number' },
+      budgetType: { type: 'string', enum: BUDGET_TYPES },
+      from: { type: 'string', description: 'Created on or after this YYYY-MM-DD (UTC).' },
+      to: { type: 'string', description: 'Created on or before this YYYY-MM-DD (UTC).' },
+      bbox: {
+        type: 'string',
+        description: 'Map viewport as swLat,swLng,neLat,neLng.',
+      },
+      ...PAGE,
+    }),
+    annotations: READ_ONLY,
+    run: listTasks,
+  },
+  {
+    name: 'get_task',
+    title: 'Get a task',
+    description:
+      'One task dossier (adminTask): the task, poster, workers, quotes, bookings (orders), and activity. publicUrl is the live Slashie page. Quotes and bookings are read-only; the panel has no mutation that edits them. A suspended task is frozen, not deleted. Throws TASK_NOT_FOUND when the id is unknown.',
+    inputSchema: schema(
+      { id: { type: 'string', description: 'Task id.' } },
+      ['id'],
+    ),
+    annotations: READ_ONLY,
+    run: getTask,
+  },
+  {
+    name: 'list_task_categories',
+    title: 'List task categories',
+    description:
+      'Category suggestions from popularTaskCategories. Categories are free text (a task has 1 to 10); this is the same suggestion list as the Tasks filter, not a fixed enum.',
+    inputSchema: schema({
+      first: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        description: 'How many. Defaults to 30, the panel’s suggestion list.',
+      },
+    }),
+    annotations: READ_ONLY,
+    run: listCategories,
+  },
+  {
+    name: 'list_users',
+    title: 'List users',
+    description:
+      'People the admin panel lists (adminUsers), newest first. Workers are users: pass isWorker true for the Worker filter. search matches name or email, and a 24-character hex id also matches the user id. Does not apply the panel’s column sort.',
+    inputSchema: schema({
+      search: { type: 'string' },
+      disabled: { type: 'boolean', description: 'True: disabled accounts only. False: enabled only.' },
+      isWorker: { type: 'boolean', description: 'True: workers only. False: people who are not workers.' },
+      from: { type: 'string', description: 'Joined on or after YYYY-MM-DD (UTC).' },
+      to: { type: 'string', description: 'Joined on or before YYYY-MM-DD (UTC).' },
+      ...PAGE,
+    }),
+    annotations: READ_ONLY,
+    run: listUsers,
+  },
+  {
+    name: 'get_user',
+    title: 'Get a user',
+    description:
+      'One person (adminUsers by id), including their worker profile when they have one, Slashie Pro (membership and adminPro), and tasks they posted. The user id is not the worker profile id.',
+    inputSchema: schema(
+      { id: { type: 'string', description: 'User id.' } },
+      ['id'],
+    ),
+    annotations: READ_ONLY,
+    run: getUser,
+  },
+  {
+    name: 'list_reports',
+    title: 'List reports',
+    description:
+      'Trust-and-safety inbox (adminReports). Default targetType is TASK, matching the panel. Pass targetType ALL for every type (TASK, WORKER, USER, REVIEW, MESSAGE). When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
+    inputSchema: schema({
+      status: { type: 'string', enum: [...REPORT_STATUSES, 'ALL'] },
+      targetType: { type: 'string', enum: [...REPORT_TARGET_TYPES, 'ALL'] },
+      ...PAGE,
+    }),
+    annotations: READ_ONLY,
+    run: listReports,
+  },
+  {
+    name: 'feedback_summary',
+    title: 'Feedback summary',
+    description: 'Point-in-time product-feedback counts (adminFeedbackSummary). Distinct from trust reports.',
+    inputSchema: schema({}),
+    annotations: READ_ONLY,
+    run: feedbackSummary,
+  },
+  {
+    name: 'list_feedback',
+    title: 'List feedback',
+    description:
+      'Product-feedback inbox (adminFeedbacks). When status is omitted, open items are listed first. This does not send a reply.',
+    inputSchema: schema({
+      status: { type: 'string', enum: [...FEEDBACK_STATUSES, 'ALL'] },
+      category: { type: 'string', enum: [...FEEDBACK_CATEGORIES, 'ALL'] },
+      ...PAGE,
+    }),
+    annotations: READ_ONLY,
+    run: listFeedback,
+  },
+  {
+    name: 'feedback_draft_reply',
+    title: 'Feedback draft reply',
+    description:
+      'The templated reply for one feedback item (adminFeedbackDraftReply): subject and body. Does not send email. The panel only copies it.',
+    inputSchema: schema(
+      { id: { type: 'string', description: 'Feedback id.' } },
+      ['id'],
+    ),
+    annotations: READ_ONLY,
+    run: feedbackDraft,
+  },
+  {
+    name: 'task_analytics',
+    title: 'Task analytics',
+    description:
+      'PostHog events for one task over the last 30 days, the same query as the task page Analytics section (properties.task_id and properties.taskId). Returns configured: false when PostHog is unset.',
+    inputSchema: schema(
+      { taskId: { type: 'string', description: 'Task id.' } },
+      ['taskId'],
+    ),
+    annotations: READ_ONLY,
+    run: taskAnalytics,
+  },
+  {
+    name: 'user_analytics',
+    title: 'User analytics',
+    description:
+      'PostHog events for one person over the last 30 days, the same query as the user page. Pass email as well as userId when you have it: the panel matches distinct_id to the user id and then the email. Returns configured: false when PostHog is unset.',
+    inputSchema: schema(
+      {
+        userId: { type: 'string', description: 'User id.' },
+        email: { type: 'string', description: 'Account email, when known.' },
+      },
+      ['userId'],
+    ),
+    annotations: READ_ONLY,
+    run: userAnalytics,
+  },
+  {
+    name: 'update_task',
+    title: 'Update a task',
+    description:
+      'God-mode task edit (adminUpdateTask). Only the fields you send change: title, description, categories (1 to 10 strings; replaces the whole list), status (DRAFT, OPEN, AWARDED, CANCELLED), location, and budget. Omitting a field leaves it. Does not suspend the task (use set_task_suspended) and rejects the deprecated hidden flag. CANCELLED is a status the panel’s edit form can set; it is not a deletion. Location needs lat, lng, and name; address defaults to the name, as on the form. Budget amount must be greater than 0, with currency, type, and paymentMethod.',
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'Task id.' },
+        title: { type: 'string' },
+        description: { type: 'string' },
+        categories: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 10,
+        },
+        status: { type: 'string', enum: TASK_STATUSES },
+        location: {
+          type: 'object',
+          properties: {
+            lat: { type: 'number' },
+            lng: { type: 'number' },
+            name: { type: 'string' },
+            address: { type: 'string' },
+          },
+          required: ['lat', 'lng', 'name'],
+          additionalProperties: false,
+        },
+        budget: {
+          type: 'object',
+          properties: {
+            amount: { type: 'number', exclusiveMinimum: 0 },
+            currency: { type: 'string', enum: CURRENCIES },
+            type: { type: 'string', enum: BUDGET_TYPES },
+            paymentMethod: { type: 'string', enum: PAYMENT_METHODS },
+          },
+          required: ['amount', 'currency', 'type', 'paymentMethod'],
+          additionalProperties: false,
+        },
+      },
+      ['id'],
+    ),
+    annotations: EDIT,
+    run: updateTask,
+  },
+  {
+    name: 'set_task_suspended',
+    title: 'Suspend or unsuspend a task',
+    description: `Suspend a task by Slashie, or lift that suspension (adminSetTaskSuspended). ${SUSPEND_BECAUSE} A poster-account suspension is left in place. The task is frozen, not deleted. Needs confirm: true.`,
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'Task id.' },
+        suspended: {
+          type: 'boolean',
+          description: 'True suspends by Slashie. False lifts only that suspension.',
+        },
+        confirm: CONFIRM,
+      },
+      ['id', 'suspended', 'confirm'],
+    ),
+    annotations: SUSPEND,
+    run: setTaskSuspended,
+  },
+  {
+    name: 'update_user',
+    title: 'Update a user',
+    description:
+      'God-mode user edit (adminUpdateUser). Safe fields only, and only the ones you send: name, contactNumber, emailVerified, phoneVerified. An empty name or contact number clears it. Does not change the email address, the password, or whether the account is disabled (use set_user_disabled).',
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'User id.' },
+        name: { type: 'string', description: 'Display name. Empty clears it.' },
+        contactNumber: { type: 'string', description: 'Empty clears it.' },
+        emailVerified: { type: 'boolean' },
+        phoneVerified: { type: 'boolean' },
+      },
+      ['id'],
+    ),
+    annotations: EDIT,
+    run: updateUser,
+  },
+  {
+    name: 'set_user_disabled',
+    title: 'Disable or re-enable a user',
+    description: `Disable (suspend) or re-enable a marketplace account (adminSetUserDisabled). ${DISABLE_BECAUSE} Needs confirm: true.`,
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'User id.' },
+        disabled: {
+          type: 'boolean',
+          description: 'True disables the account. False re-enables it.',
+        },
+        confirm: CONFIRM,
+      },
+      ['id', 'disabled', 'confirm'],
+    ),
+    annotations: SUSPEND,
+    run: setUserDisabled,
+  },
+  {
+    name: 'set_worker_pro',
+    title: 'Give Slashie Pro',
+    description: `Give a worker Slashie Pro (adminSetWorkerPro), the same control as the user page. ${GIVE_PRO_BECAUSE} length is 1m, 3m, 6m, 1y, date (pass date as YYYY-MM-DD, ending at the end of that day), or never. Replaces any earlier admin grant. Pass the user id, not the worker profile id. Needs confirm: true. The API rejects NOT_A_WORKER and INVALID_PRO_UNTIL.`,
+    inputSchema: schema(
+      {
+        userId: { type: 'string', description: 'User id, not the worker profile id.' },
+        length: { type: 'string', enum: LENGTHS },
+        date: {
+          type: 'string',
+          description: 'YYYY-MM-DD. Required when length is date.',
+        },
+        confirm: CONFIRM,
+      },
+      ['userId', 'length', 'confirm'],
+    ),
+    annotations: GRANT,
+    run: setWorkerPro,
+  },
+  {
+    name: 'end_worker_pro',
+    title: 'End Slashie Pro',
+    description: `End admin-given Slashie Pro now (adminEndWorkerPro). ${END_PRO_BECAUSE} A no-op when there is none. Pass the user id, not the worker profile id. Needs confirm: true.`,
+    inputSchema: schema(
+      {
+        userId: { type: 'string', description: 'User id, not the worker profile id.' },
+        confirm: CONFIRM,
+      },
+      ['userId', 'confirm'],
+    ),
+    annotations: SUSPEND,
+    run: endWorkerPro,
+  },
+  {
+    name: 'update_report_status',
+    title: 'Update report status',
+    description:
+      'Set a trust-and-safety report’s status (adminUpdateReportStatus): OPEN, REVIEWED, ACTIONED, or DISMISSED. Does not delete the report or the reported task, user, worker, review, or message, and does not suspend anyone by itself.',
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'Report id.' },
+        status: { type: 'string', enum: REPORT_STATUSES },
+      },
+      ['id', 'status'],
+    ),
+    annotations: EDIT,
+    run: updateReportStatus,
+  },
+  {
+    name: 'update_feedback_status',
+    title: 'Update feedback status',
+    description:
+      'Set a product-feedback item’s status (adminUpdateFeedbackStatus): OPEN, REVIEWED, REPLIED, or DISMISSED. Does not send the draft reply or any email.',
+    inputSchema: schema(
+      {
+        id: { type: 'string', description: 'Feedback id.' },
+        status: { type: 'string', enum: FEEDBACK_STATUSES },
+      },
+      ['id', 'status'],
+    ),
+    annotations: EDIT,
+    run: updateFeedbackStatus,
+  },
+  {
+    name: 'send_announcement',
+    title: 'Send an announcement',
+    description: `Send a Slashie announcement (adminSendSystemFlash), the same two-step control as the Announcements page. Title up to ${ANNOUNCEMENT_TITLE_MAX} characters, message up to ${ANNOUNCEMENT_BODY_MAX}, optional https image. Audience is user ids (up to ${ANNOUNCEMENT_USER_IDS_MAX}) and/or cohorts (${ANNOUNCEMENT_COHORTS.map((row) => `${row.key} (${row.label})`).join(', ')}). There is no send-to-everyone. dryRun defaults to true: nothing is sent, and an audit row is still written. A live send (dryRun: false) needs confirm: true. It checks recipients first and sends only when the count is above 0. ${SEND_BECAUSE}`,
+    inputSchema: schema(
+      {
+        title: { type: 'string' },
+        body: { type: 'string' },
+        imageUrl: {
+          type: 'string',
+          description: 'Optional https image. Omit or leave empty for none.',
+        },
+        userIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: `Up to ${ANNOUNCEMENT_USER_IDS_MAX} user ids.`,
+        },
+        cohortKeys: {
+          type: 'array',
+          items: { type: 'string', enum: COHORT_KEYS },
+        },
+        dryRun: {
+          type: 'boolean',
+          description: 'Defaults to true. False sends, and then confirm must be true.',
+        },
+        confirm: CONFIRM,
+      },
+      ['title', 'body'],
+    ),
+    annotations: SEND,
+    run: sendAnnouncement,
+  },
+]
+
+const TOOLS_BY_NAME = new Map(ADMIN_MCP_TOOLS.map((tool) => [tool.name, tool]))
+
+export function toolList() {
+  return ADMIN_MCP_TOOLS.map((tool) => ({
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    annotations: tool.annotations,
+  }))
+}
+
+export class ProtocolError extends Error {
+  readonly code: number
+
+  constructor(code: number, message: string) {
+    super(message)
+    this.name = 'ProtocolError'
+    this.code = code
+  }
+}
+
+export async function callTool(
+  client: AdminMcpClient,
+  name: string,
+  args: unknown,
+): Promise<Record<string, unknown>> {
+  const tool = TOOLS_BY_NAME.get(name)
+  if (!tool) {
+    throw new ProtocolError(-32602, `Slashie's admin MCP has no tool ${name}.`)
+  }
+  try {
+    const value = await tool.run(client, args)
+    return {
+      content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+      structuredContent: value,
+      isError: false,
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message.trim()
+        ? error.message
+        : 'Something went wrong'
+    return {
+      content: [{ type: 'text', text: message }],
+      isError: true,
+    }
+  }
+}
+
+async function opsSummary(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['range'])
+  const range = optEnum(record, 'range', RANGES) ?? 'LAST_7_DAYS'
+  const [ops, product] = await Promise.all([
+    loadOps(client, range),
+    client.dashboardProduct(range),
+  ])
+  return {
+    range,
+    ops: ops.ops,
+    opsError: ops.opsError,
+    suspendedBySlashie: ops.ops?.hiddenTasks ?? null,
+    product,
+  }
+}
+
+async function loadOps(client: AdminMcpClient, range: AdminOpsRange) {
+  try {
+    const data = await client.graphql<{
+      adminOpsSummary: { hiddenTasks: number } | null
+    }>(AdminOpsSummary, { range })
+    if (!data.adminOpsSummary) {
+      throw new Error('adminOpsSummary returned nothing')
+    }
+    return { ops: data.adminOpsSummary, opsError: null }
+  } catch (error) {
+    return {
+      ops: null,
+      opsError: error instanceof Error ? error.message : 'Failed to load ops summary',
+    }
+  }
+}
+
+async function listTasks(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'search',
+    'status',
+    'suspended',
+    'category',
+    'poster',
+    'budgetMin',
+    'budgetMax',
+    'budgetType',
+    'from',
+    'to',
+    'bbox',
+    'first',
+    'after',
+  ])
+  const suspended = optBoolean(record, 'suspended')
+  const bboxRaw = optString(record, 'bbox')
+  const bbox = bboxRaw ? parseBBoxParam(bboxRaw) : null
+  if (bboxRaw && !bbox) {
+    throw new ToolInputError('bbox must be swLat,swLng,neLat,neLng.')
+  }
+  const filters: TaskListFilters = {
+    q: optString(record, 'search'),
+    status: optEnum(record, 'status', TASK_STATUSES) ?? 'ALL',
+    suspended: suspended === true ? 'yes' : suspended === false ? 'no' : 'all',
+    category: optString(record, 'category'),
+    poster: optString(record, 'poster'),
+    budgetMin: optNumber(record, 'budgetMin') ?? null,
+    budgetMax: optNumber(record, 'budgetMax') ?? null,
+    budgetType: optEnum(record, 'budgetType', BUDGET_TYPES) ?? 'ALL',
+    from: optDay(record, 'from'),
+    to: optDay(record, 'to'),
+    bbox,
+    after: optString(record, 'after'),
+    first: pageSize(record),
+    sort: '',
+    dir: 'desc',
+  }
+  const data = await client.graphql<{
+    adminTasks: { items: unknown[]; nextCursor?: string | null }
+  }>(AdminTasks, toTaskListQueryVariables(filters))
+  return {
+    items: data.adminTasks?.items ?? [],
+    nextCursor: data.adminTasks?.nextCursor ?? null,
+  }
+}
+
+async function getTask(client: AdminMcpClient, args: unknown) {
+  const id = requireId(argsOf(args, ['id']))
+  const data = await client.graphql<{ adminTask: unknown }>(AdminTask, { id })
+  if (!data.adminTask) throw new Error('adminTask returned nothing')
+  return { publicUrl: publicTaskUrl(id), dossier: data.adminTask }
+}
+
+async function listCategories(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['first'])
+  const first = optInt(record, 'first', { min: 1, max: 100 }) ?? 30
+  const data = await client.graphql<{ popularTaskCategories: string[] }>(
+    PopularTaskCategories,
+    { first },
+  )
+  return { categories: data.popularTaskCategories ?? [] }
+}
+
+async function listUsers(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'search',
+    'disabled',
+    'isWorker',
+    'from',
+    'to',
+    'first',
+    'after',
+  ])
+  const disabled = optBoolean(record, 'disabled')
+  const isWorker = optBoolean(record, 'isWorker')
+  const filters: UserListFilters = {
+    q: optString(record, 'search'),
+    disabled: disabled === true ? 'yes' : disabled === false ? 'no' : 'all',
+    worker: isWorker === true ? 'yes' : isWorker === false ? 'no' : 'all',
+    from: optDay(record, 'from'),
+    to: optDay(record, 'to'),
+    after: optString(record, 'after'),
+    first: pageSize(record),
+    sort: '',
+    dir: 'desc',
+  }
+  const data = await client.graphql<{
+    adminUsers: { items: unknown[]; nextCursor?: string | null }
+  }>(AdminUsers, toUserListQueryVariables(filters))
+  return {
+    items: data.adminUsers?.items ?? [],
+    nextCursor: data.adminUsers?.nextCursor ?? null,
+  }
+}
+
+async function getUser(client: AdminMcpClient, args: unknown) {
+  const id = requireId(argsOf(args, ['id']))
+  const data = await client.graphql<{
+    adminUsers: { items: unknown[] }
+  }>(AdminUserDetail, { id })
+  const user = data.adminUsers?.items?.[0]
+  if (!user) throw new Error('User not found.')
+  return { user }
+}
+
+async function listReports(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['status', 'targetType', 'first', 'after'])
+  const status =
+    optEnum<ReportStatus | 'ALL'>(record, 'status', [...REPORT_STATUSES, 'ALL']) ??
+    'ALL'
+  const targetType =
+    optEnum<ReportTargetType | 'ALL'>(record, 'targetType', [
+      ...REPORT_TARGET_TYPES,
+      'ALL',
+    ]) ?? 'TASK'
+  const variables = toAdminReportsVariables({
+    status,
+    targetType,
+    first: pageSize(record),
+    after: optString(record, 'after') || null,
+  })
+  const data = await client.graphql<{
+    adminReports: {
+      items: Parameters<typeof sortReportsOpenFirst>[0]
+      nextCursor?: string | null
+    }
+  }>(AdminReports, variables)
+  const items = data.adminReports?.items ?? []
+  return {
+    status,
+    targetType,
+    items: status === 'ALL' ? sortReportsOpenFirst(items) : items,
+    nextCursor: data.adminReports?.nextCursor ?? null,
+  }
+}
+
+async function feedbackSummary(client: AdminMcpClient, args: unknown) {
+  argsOf(args, [])
+  const data = await client.graphql<{ adminFeedbackSummary: unknown }>(
+    AdminFeedbackSummary,
+  )
+  if (!data.adminFeedbackSummary) {
+    throw new Error('adminFeedbackSummary returned nothing')
+  }
+  return { summary: data.adminFeedbackSummary }
+}
+
+async function listFeedback(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['status', 'category', 'first', 'after'])
+  const status =
+    optEnum<FeedbackStatus | 'ALL'>(record, 'status', [
+      ...FEEDBACK_STATUSES,
+      'ALL',
+    ]) ?? 'ALL'
+  const category =
+    optEnum<FeedbackCategory | 'ALL'>(record, 'category', [
+      ...FEEDBACK_CATEGORIES,
+      'ALL',
+    ]) ?? 'ALL'
+  const variables = toAdminFeedbacksVariables({
+    status,
+    category,
+    first: pageSize(record),
+    after: optString(record, 'after') || null,
+  })
+  const data = await client.graphql<{
+    adminFeedbacks: { items: FeedbackApiPayload[]; nextCursor?: string | null }
+  }>(AdminFeedbacks, variables)
+  const items = (data.adminFeedbacks?.items ?? []).map(feedbackFromApi)
+  return {
+    status,
+    category,
+    items: status === 'ALL' ? sortFeedbacksOpenFirst(items) : items,
+    nextCursor: data.adminFeedbacks?.nextCursor ?? null,
+  }
+}
+
+async function feedbackDraft(client: AdminMcpClient, args: unknown) {
+  const id = requireId(argsOf(args, ['id']))
+  const data = await client.graphql<{
+    adminFeedbackDraftReply: { subject: string; bodyText: string; bodyHtml?: string | null } | null
+  }>(AdminFeedbackDraftReply, { id })
+  if (!data.adminFeedbackDraftReply) {
+    throw new Error('adminFeedbackDraftReply returned no draft')
+  }
+  return { draft: data.adminFeedbackDraftReply, sent: false }
+}
+
+async function taskAnalytics(client: AdminMcpClient, args: unknown) {
+  const taskId = requireId(argsOf(args, ['taskId']), 'taskId')
+  return client.taskAnalytics(taskId)
+}
+
+async function userAnalytics(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userId', 'email'])
+  const userId = requireId(record, 'userId')
+  const email = optString(record, 'email')
+  return client.personAnalytics({ userId, email: email || null })
+}
+
+async function updateTask(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'id',
+    'title',
+    'description',
+    'categories',
+    'status',
+    'location',
+    'budget',
+  ])
+  const id = requireId(record)
+  const input: AdminUpdateTaskInput = {}
+  if ('title' in record) {
+    const title = optString(record, 'title')
+    if (!title) throw new ToolInputError('Enter a title.')
+    input.title = title
+  }
+  if ('description' in record) input.description = optString(record, 'description')
+  if ('categories' in record) input.categories = readCategories(record.categories)
+  if ('status' in record) {
+    const status = optEnum(record, 'status', TASK_STATUSES)
+    if (status) input.status = status
+  }
+  if ('location' in record) input.location = readLocation(record.location)
+  if ('budget' in record) input.budget = readBudget(record.budget)
+  if (Object.keys(input).length === 0) {
+    throw new ToolInputError('Provide a field to change.')
+  }
+  const data = await client.graphql<{ adminUpdateTask: unknown }>(AdminUpdateTask, {
+    id,
+    input,
+  })
+  if (!data.adminUpdateTask) throw new Error('adminUpdateTask returned no task')
+  return { task: data.adminUpdateTask }
+}
+
+function readCategories(value: unknown): string[] {
+  const categories = stringList(value, 'categories')
+  if (categories.length < 1 || categories.length > 10) {
+    throw new ToolInputError('Enter 1 to 10 categories.')
+  }
+  return categories
+}
+
+function readLocation(value: unknown): NonNullable<AdminUpdateTaskInput['location']> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ToolInputError('location must be an object.')
+  }
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) {
+    if (!['lat', 'lng', 'name', 'address'].includes(key)) {
+      throw new ToolInputError(`Unknown argument "location.${key}".`)
+    }
+  }
+  const lat = optNumber(record, 'lat')
+  const lng = optNumber(record, 'lng')
+  if (lat === undefined || lng === undefined) {
+    throw new ToolInputError('location needs lat and lng.')
+  }
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new ToolInputError('location lat/lng is out of range.')
+  }
+  const name = optString(record, 'name')
+  if (!name) throw new ToolInputError('Enter a place name.')
+  const address = 'address' in record ? optString(record, 'address') : name
+  if (!address) throw new ToolInputError('Enter an address.')
+  return { lat, lng, name, address }
+}
+
+function readBudget(value: unknown): NonNullable<AdminUpdateTaskInput['budget']> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ToolInputError('budget must be an object.')
+  }
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) {
+    if (!['amount', 'currency', 'type', 'paymentMethod'].includes(key)) {
+      throw new ToolInputError(`Unknown argument "budget.${key}".`)
+    }
+  }
+  const amount = optNumber(record, 'amount')
+  if (amount === undefined || !(amount > 0)) {
+    throw new ToolInputError('Budget amount must be greater than 0.')
+  }
+  const currency = optEnum(record, 'currency', CURRENCIES)
+  const type = optEnum(record, 'type', BUDGET_TYPES)
+  const paymentMethod = optEnum(record, 'paymentMethod', PAYMENT_METHODS)
+  if (!currency || !type || !paymentMethod) {
+    throw new ToolInputError('budget needs currency, type, and paymentMethod.')
+  }
+  return { amount, currency, type, paymentMethod }
+}
+
+async function setTaskSuspended(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['id', 'suspended', 'confirm'])
+  const suspended = requireBoolean(record, 'suspended')
+  requireConfirm(record, SUSPEND_BECAUSE)
+  const id = requireId(record)
+  const data = await client.graphql<{
+    adminSetTaskSuspended: { suspension?: { bySlashie: boolean; posterSuspended: boolean } | null }
+  }>(AdminSetTaskSuspended, { id, suspended })
+  const task = data.adminSetTaskSuspended
+  if (!task) throw new Error('adminSetTaskSuspended returned no task')
+  return { task, message: taskSuspensionResult(suspended, task.suspension) }
+}
+
+async function updateUser(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'id',
+    'name',
+    'contactNumber',
+    'emailVerified',
+    'phoneVerified',
+  ])
+  const id = requireId(record)
+  const input: {
+    name?: string | null
+    contactNumber?: string | null
+    emailVerified?: boolean
+    phoneVerified?: boolean
+  } = {}
+  if ('name' in record) input.name = optString(record, 'name') || null
+  if ('contactNumber' in record) {
+    input.contactNumber = optString(record, 'contactNumber') || null
+  }
+  const emailVerified = optBoolean(record, 'emailVerified')
+  const phoneVerified = optBoolean(record, 'phoneVerified')
+  if (emailVerified !== undefined) input.emailVerified = emailVerified
+  if (phoneVerified !== undefined) input.phoneVerified = phoneVerified
+  if (Object.keys(input).length === 0) {
+    throw new ToolInputError('Provide a field to change.')
+  }
+  const data = await client.graphql<{ adminUpdateUser: unknown }>(AdminUpdateUser, {
+    id,
+    input,
+  })
+  if (!data.adminUpdateUser) throw new Error('adminUpdateUser returned no user')
+  return { user: data.adminUpdateUser }
+}
+
+async function setUserDisabled(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['id', 'disabled', 'confirm'])
+  const disabled = requireBoolean(record, 'disabled')
+  requireConfirm(record, DISABLE_BECAUSE)
+  const id = requireId(record)
+  const data = await client.graphql<{ adminSetUserDisabled: unknown }>(
+    AdminSetUserDisabled,
+    { id, disabled },
+  )
+  if (!data.adminSetUserDisabled) throw new Error('adminSetUserDisabled returned no user')
+  return { user: data.adminSetUserDisabled, message: userDisabledResult(disabled) }
+}
+
+async function setWorkerPro(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userId', 'length', 'date', 'confirm'])
+  requireConfirm(record, GIVE_PRO_BECAUSE)
+  const userId = requireId(record, 'userId')
+  const length = optEnum(record, 'length', LENGTHS)
+  if (!length) throw new ToolInputError('length is required.')
+  const chosen = unlimitedUntil(length, optString(record, 'date'))
+  if ('error' in chosen) throw new ToolInputError(chosen.error)
+  const data = await client.graphql<{ adminSetWorkerPro: { id: string } }>(
+    AdminSetWorkerPro,
+    { userId, until: chosen.until ? chosen.until.toISOString() : null },
+  )
+  if (!data.adminSetWorkerPro) throw new Error('adminSetWorkerPro returned no user')
+  return {
+    userId: data.adminSetWorkerPro.id,
+    until: chosen.until ? chosen.until.toISOString() : null,
+    message: 'Slashie Pro given. Nothing changed in Stripe.',
+  }
+}
+
+async function endWorkerPro(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userId', 'confirm'])
+  requireConfirm(record, END_PRO_BECAUSE)
+  const userId = requireId(record, 'userId')
+  const data = await client.graphql<{ adminEndWorkerPro: { id: string } }>(
+    AdminEndWorkerPro,
+    { userId },
+  )
+  if (!data.adminEndWorkerPro) throw new Error('adminEndWorkerPro returned no user')
+  return {
+    userId: data.adminEndWorkerPro.id,
+    message: 'Slashie Pro ended. Nothing changed in Stripe.',
+  }
+}
+
+async function updateReportStatus(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['id', 'status'])
+  const id = requireId(record)
+  const status = optEnum(record, 'status', REPORT_STATUSES)
+  if (!status) throw new ToolInputError('status is required.')
+  const data = await client.graphql<{ adminUpdateReportStatus: unknown }>(
+    AdminUpdateReportStatus,
+    { id, status },
+  )
+  if (!data.adminUpdateReportStatus) {
+    throw new Error('adminUpdateReportStatus returned no report')
+  }
+  return { report: data.adminUpdateReportStatus }
+}
+
+async function updateFeedbackStatus(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['id', 'status'])
+  const id = requireId(record)
+  const status = optEnum(record, 'status', FEEDBACK_STATUSES)
+  if (!status) throw new ToolInputError('status is required.')
+  const data = await client.graphql<{
+    adminUpdateFeedbackStatus: FeedbackApiPayload | null
+  }>(AdminUpdateFeedbackStatus, { id, status })
+  if (!data.adminUpdateFeedbackStatus) {
+    throw new Error('adminUpdateFeedbackStatus returned no feedback')
+  }
+  return { feedback: feedbackFromApi(data.adminUpdateFeedbackStatus) }
+}
+
+async function sendAnnouncement(client: AdminMcpClient, args: unknown) {
+  try {
+    return await sendAnnouncementInner(client, args)
+  } catch (error) {
+    if (error instanceof ToolInputError) throw error
+    const message = error instanceof Error ? error.message : 'Something went wrong'
+    throw new Error(announcementErrorMessage(message))
+  }
+}
+
+async function sendAnnouncementInner(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'title',
+    'body',
+    'imageUrl',
+    'userIds',
+    'cohortKeys',
+    'dryRun',
+    'confirm',
+  ])
+  const dryRun = optBoolean(record, 'dryRun') ?? true
+  if (!dryRun) requireConfirm(record, SEND_BECAUSE)
+  const cohortKeys = readCohorts(record.cohortKeys)
+  const parsed = parseAnnouncement({
+    title: optString(record, 'title'),
+    body: optString(record, 'body'),
+    imageUrl: optString(record, 'imageUrl'),
+    userIdsText: stringList(
+      'userIds' in record ? record.userIds : [],
+      'userIds',
+    ).join('\n'),
+    cohortKeys,
+  })
+  if (!parsed.ok) {
+    const message = Object.values(parsed.errors)[0] ?? 'That announcement is not valid.'
+    throw new ToolInputError(message)
+  }
+  const checked = await flash(client, parsed.draft, true)
+  if (dryRun) {
+    return {
+      dryRun: true,
+      recipientCount: checked.recipientCount,
+      auditId: checked.audit.id,
+      sent: false,
+      message:
+        checked.recipientCount > 0
+          ? `Nothing was sent. ${checked.recipientCount} people would receive it. A dry run still writes an audit row. To send, call again with dryRun: false and confirm: true.`
+          : 'Nothing was sent. No one matches that audience.',
+    }
+  }
+  if (checked.recipientCount <= 0) {
+    throw new ToolInputError('There is no one to send this to. Nothing was sent.')
+  }
+  const sent = await flash(client, parsed.draft, false)
+  return {
+    dryRun: sent.dryRun,
+    recipientCount: sent.recipientCount,
+    auditId: sent.audit.id,
+    sent: !sent.dryRun,
+    message: sent.dryRun
+      ? 'The API treated this as a dry run. Nothing was sent.'
+      : 'Sent. It goes out straight away with a push and cannot be taken back.',
+  }
+}
+
+function readCohorts(value: unknown): AnnouncementCohortKey[] {
+  if (value === undefined) return []
+  const keys = stringList(value, 'cohortKeys')
+  const allowed = new Set<string>(COHORT_KEYS)
+  for (const key of keys) {
+    if (!allowed.has(key)) {
+      throw new ToolInputError(
+        `Unknown cohort "${key}". The panel's cohorts are ${COHORT_KEYS.join(', ')}.`,
+      )
+    }
+  }
+  return keys as AnnouncementCohortKey[]
+}
+
+async function flash(
+  client: AdminMcpClient,
+  draft: Parameters<typeof toAnnouncementInput>[0],
+  dryRun: boolean,
+) {
+  const data = await client.graphql<{
+    adminSendSystemFlash: {
+      dryRun: boolean
+      recipientCount: number
+      audit: { id: string }
+    } | null
+  }>(AdminSendSystemFlash, { input: toAnnouncementInput(draft, dryRun) })
+  if (!data.adminSendSystemFlash) {
+    throw new Error('adminSendSystemFlash returned nothing')
+  }
+  return data.adminSendSystemFlash
+}
