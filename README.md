@@ -45,7 +45,7 @@ bun run codegen && bun run test
 | `adminUsers(search, id, disabled, isWorker, createdAfter, createdBefore, first, after): UserPage` | Users table, user detail (with `tasksPosted`) |
 | `adminOpsSummary(range): AdminOpsSummary` | Dashboard (`hiddenTasks` is shown as "Suspended by Slashie") |
 | `popularTaskCategories(first)` | Category suggestions on the Tasks filter |
-| `adminUpdateTask`, `adminUpdateUser` | God-mode edits (`adminUpdateTask` never sends `hidden`) |
+| `adminUpdateTask`, `adminUpdateUser` | God-mode edits (`adminUpdateTask` never sends `hidden`; the budget is sent as `unit` and `customUnit`, the accepted payment methods as `paymentMethods`) |
 | `adminSetTaskSuspended(id, suspended): Task` | Suspend task / Unsuspend task on the task dossier, after a confirm step |
 | `adminSetUserDisabled(id, disabled): User` | Disable / Re-enable user on user detail, after a confirm step. Disabling also suspends every task the user posted and freezes their quotes and bookings; re-enabling lifts that, but not tasks Slashie suspended directly |
 | `adminReports(status, targetType, first, after): ReportPage` / `adminUpdateReportStatus` | Reports inbox |

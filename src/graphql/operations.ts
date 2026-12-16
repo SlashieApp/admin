@@ -88,9 +88,10 @@ const TASK_LIST_FIELDS = gql`
     budget {
       amount
       currency
-      type
-      paymentMethod
+      unit
+      customUnit
     }
+    paymentMethods
     location {
       lat
       lng
@@ -201,7 +202,6 @@ const ADMIN_TASK_DOSSIER = gql`
       }
       bookedStart
       bookedEnd
-      autoDoneAt
       closedAt
       pendingRequest {
         kind

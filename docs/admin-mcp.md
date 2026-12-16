@@ -50,7 +50,7 @@ Read:
 | Tool | Panel control |
 | --- | --- |
 | `ops_summary` | Dashboard `adminOpsSummary`, plus the dashboard’s PostHog totals. `hiddenTasks` is “Suspended by Slashie”. |
-| `list_tasks` | Tasks table filters (`adminTasks`). Newest first. |
+| `list_tasks` | Tasks table filters (`adminTasks`). Newest first. Each task has `budget { amount currency unit customUnit }` (null for an open budget) and `paymentMethods`. |
 | `get_task` | Task dossier: task, poster, workers, quotes, bookings, activity, and the live public URL. |
 | `list_task_categories` | Category suggestions (`popularTaskCategories`). |
 | `list_users` | Users table. Workers are `isWorker: true`. |
@@ -66,7 +66,7 @@ Write:
 
 | Tool | Panel control | Confirm |
 | --- | --- | --- |
-| `update_task` | God-mode task edit (`adminUpdateTask`). Fields you omit stay as they are. No `hidden`. | No |
+| `update_task` | God-mode task edit (`adminUpdateTask`). Fields you omit stay as they are. No `hidden`. `budget` takes `amount`, `currency` and `unit` (`TOTAL`, `PER_HOUR`, `PER_DAY`, `PER_WEEK`, `PER_VISIT`, `PER_ITEM`, `CUSTOM`), plus `customUnit` with `CUSTOM`. `paymentMethods` replaces the whole list a task accepts (`CASH`, `BANK_TRANSFER`, `CARD`; at least one). The older `budget.type` and `budget.paymentMethod` are refused. | No |
 | `set_task_suspended` | Suspend task / Unsuspend task. Freezes quotes and bookings; does not delete the task. Unsuspend lifts only Slashie’s suspension. | `confirm: true` |
 | `update_user` | God-mode user edit (`adminUpdateUser`): name, contact number, email verified, phone verified. | No |
 | `set_user_disabled` | Disable user / Re-enable user. Disabling suspends every task they posted and freezes their quotes and bookings. Does not delete the account. | `confirm: true` |

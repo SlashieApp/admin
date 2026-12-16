@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { Currency, TaskBudgetType, TaskPaymentMethod } from '@codegen/schema'
+import { Currency, TaskBudgetUnit, TaskPaymentMethod } from '@codegen/schema'
 
 import {
   buildAdminUpdateTaskInput,
   splitCategories,
+  taskEditFormError,
   taskToFormValues,
 } from './taskInput'
 
@@ -24,9 +25,10 @@ describe('taskToFormValues + buildAdminUpdateTaskInput', () => {
       budget: {
         amount: 80,
         currency: Currency.Gbp,
-        type: TaskBudgetType.OneOff,
-        paymentMethod: TaskPaymentMethod.Cash,
+        unit: TaskBudgetUnit.Total,
+        customUnit: null,
       },
+      paymentMethods: [TaskPaymentMethod.Card, TaskPaymentMethod.Cash],
     })
 
     expect(buildAdminUpdateTaskInput(values)).toEqual({
@@ -43,10 +45,44 @@ describe('taskToFormValues + buildAdminUpdateTaskInput', () => {
       budget: {
         amount: 80,
         currency: Currency.Gbp,
-        type: TaskBudgetType.OneOff,
-        paymentMethod: TaskPaymentMethod.Cash,
+        unit: TaskBudgetUnit.Total,
       },
+      paymentMethods: [TaskPaymentMethod.Cash, TaskPaymentMethod.Card],
     })
+  })
+
+  it('keeps a unit the old type could not express, and a custom unit', () => {
+    const weekly = taskToFormValues({
+      title: 'Clean',
+      budget: { amount: 60, currency: 'GBP', unit: 'PER_WEEK' },
+      paymentMethods: ['BANK_TRANSFER'],
+    })
+    expect(buildAdminUpdateTaskInput(weekly).budget).toEqual({
+      amount: 60,
+      currency: Currency.Gbp,
+      unit: TaskBudgetUnit.PerWeek,
+    })
+
+    const custom = taskToFormValues({
+      title: 'Paint',
+      budget: { amount: 40, currency: 'GBP', unit: 'CUSTOM', customUnit: ' per room ' },
+      paymentMethods: ['CASH'],
+    })
+    expect(custom.budgetCustomUnit).toBe('per room')
+    expect(buildAdminUpdateTaskInput(custom).budget).toEqual({
+      amount: 40,
+      currency: Currency.Gbp,
+      unit: TaskBudgetUnit.Custom,
+      customUnit: 'per room',
+    })
+  })
+
+  it('leaves an open budget and an empty method list out of the update', () => {
+    const values = taskToFormValues({ title: 'Open', budget: null, paymentMethods: [] })
+    expect(values.budgetAmount).toBe('')
+    const input = buildAdminUpdateTaskInput(values)
+    expect(input.budget).toBeUndefined()
+    expect(input.paymentMethods).toBeUndefined()
   })
 
   it('omits incomplete location / budget', () => {
@@ -83,5 +119,37 @@ describe('splitCategories', () => {
     expect(taskToFormValues({ categories: ['Plumbing', 'Leaky tap'] }).categories).toBe(
       'Plumbing, Leaky tap',
     )
+  })
+})
+
+describe('taskEditFormError', () => {
+  const base = taskToFormValues({
+    title: 'Fix tap',
+    budget: { amount: 80, currency: 'GBP', unit: 'TOTAL' },
+    paymentMethods: ['CASH'],
+  })
+
+  it('passes a normal form', () => {
+    expect(taskEditFormError(base, true)).toBeNull()
+  })
+
+  it('needs the words for a custom unit, within the limit', () => {
+    const custom = { ...base, budgetUnit: TaskBudgetUnit.Custom }
+    expect(taskEditFormError(custom, true)).toContain('custom unit')
+    expect(
+      taskEditFormError({ ...custom, budgetCustomUnit: 'x'.repeat(31) }, true),
+    ).toContain('30 characters')
+    expect(
+      taskEditFormError({ ...custom, budgetCustomUnit: 'per room' }, true),
+    ).toBeNull()
+    // No amount: the budget is not sent, so the unit does not matter.
+    expect(taskEditFormError({ ...custom, budgetAmount: '' }, true)).toBeNull()
+  })
+
+  it('will not leave a task with no payment method', () => {
+    const none = { ...base, paymentMethods: [] }
+    expect(taskEditFormError(none, true)).toBe('Tick at least one payment method.')
+    // An older task saved without one can still be edited.
+    expect(taskEditFormError(none, false)).toBeNull()
   })
 })

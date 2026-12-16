@@ -22,6 +22,11 @@ import {
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { publicTaskUrl } from '@/lib/publicLinks'
 import {
+  OPEN_BUDGET_LABEL,
+  budgetUnitLabel,
+  paymentMethodsLabel,
+} from '@/lib/taskBudget'
+import {
   ACCOUNT_SUSPENDED_LABEL,
   isSuspendedBySlashie,
   suspendTaskConfirm,
@@ -347,9 +352,17 @@ function OverviewPanel({
           <div>
             <dt>Budget</dt>
             <dd>
-              {formatMoney(task.budget?.amount, task.budget?.currency)}
-              {task.budget?.type ? ` · ${task.budget.type}` : ''}
+              {task.budget
+                ? formatMoney(task.budget.amount, task.budget.currency)
+                : OPEN_BUDGET_LABEL}
+              {budgetUnitLabel(task.budget)
+                ? ` · ${budgetUnitLabel(task.budget)}`
+                : ''}
             </dd>
+          </div>
+          <div>
+            <dt>Payment</dt>
+            <dd>{paymentMethodsLabel(task.paymentMethods)}</dd>
           </div>
           <div>
             <dt>Location</dt>
@@ -546,7 +559,6 @@ function OrderTimes({ order }: { order: DossierOrder }) {
       `${formatWhen(change.previousStart)} → ${formatWhen(change.start)} · by ${change.requestedByUserId}, confirmed ${formatWhen(change.confirmedAt)}`,
     ])
   }
-  if (order.autoDoneAt) rows.push(['Auto-Done', formatWhen(order.autoDoneAt)])
   if (order.closedAt) rows.push(['Closed', formatWhen(order.closedAt)])
   return (
     <dl className="kv">

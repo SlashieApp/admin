@@ -2,6 +2,7 @@ import type { AdminUpdateTaskInput } from '@codegen/schema'
 import {
   Currency as CurrencyEnum,
   TaskBudgetType as BudgetTypeEnum,
+  TaskBudgetUnit as BudgetUnitEnum,
   TaskPaymentMethod as PaymentEnum,
   TaskStatus as TaskStatusEnum,
 } from '@codegen/schema'
@@ -28,6 +29,11 @@ import {
 import { parseBBoxParam } from '@/lib/geo'
 import { ADMIN_OPS_RANGES, type AdminOpsRange } from '@/lib/opsRange'
 import { publicTaskUrl } from '@/lib/publicLinks'
+import {
+  CUSTOM_UNIT_MAX,
+  TASK_BUDGET_UNITS,
+  normalizePaymentMethods,
+} from '@/lib/taskBudget'
 import {
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
@@ -140,6 +146,7 @@ const RANGES = ADMIN_OPS_RANGES.map((row) => row.value)
 const TASK_STATUSES = Object.values(TaskStatusEnum)
 const CURRENCIES = Object.values(CurrencyEnum)
 const BUDGET_TYPES = Object.values(BudgetTypeEnum)
+const BUDGET_UNITS = [...TASK_BUDGET_UNITS]
 const PAYMENT_METHODS = Object.values(PaymentEnum)
 const LENGTHS = ['1m', '3m', '6m', '1y', 'date', 'never'] as const
 const COHORT_KEYS = ANNOUNCEMENT_COHORTS.map((row) => row.key)
@@ -362,7 +369,7 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'update_task',
     title: 'Update a task',
     description:
-      'God-mode task edit (adminUpdateTask). Only the fields you send change: title, description, categories (1 to 10 strings; replaces the whole list), status (DRAFT, OPEN, AWARDED, CANCELLED), location, and budget. Omitting a field leaves it. Does not suspend the task (use set_task_suspended) and rejects the deprecated hidden flag. CANCELLED is a status the panel’s edit form can set; it is not a deletion. Location needs lat, lng, and name; address defaults to the name, as on the form. Budget amount must be greater than 0, with currency, type, and paymentMethod.',
+      'God-mode task edit (adminUpdateTask). Only the fields you send change: title, description, categories (1 to 10 strings; replaces the whole list), status (DRAFT, OPEN, AWARDED, CANCELLED), location, and budget. Omitting a field leaves it. Does not suspend the task (use set_task_suspended) and rejects the deprecated hidden flag. CANCELLED is a status the panel’s edit form can set; it is not a deletion. Location needs lat, lng, and name; address defaults to the name, as on the form. Budget amount must be greater than 0, with currency and unit (TOTAL is a price for the whole job); unit CUSTOM also needs customUnit, the poster’s own words, 1 to 30 characters. A task with an open budget has no budget, and this tool cannot open or close one. paymentMethods replaces the whole list of methods the task accepts (CASH, BANK_TRANSFER, CARD; at least one).',
     inputSchema: schema(
       {
         id: { type: 'string', description: 'Task id.' },
@@ -391,11 +398,23 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
           properties: {
             amount: { type: 'number', exclusiveMinimum: 0 },
             currency: { type: 'string', enum: CURRENCIES },
-            type: { type: 'string', enum: BUDGET_TYPES },
-            paymentMethod: { type: 'string', enum: PAYMENT_METHODS },
+            unit: { type: 'string', enum: BUDGET_UNITS },
+            customUnit: {
+              type: 'string',
+              minLength: 1,
+              maxLength: CUSTOM_UNIT_MAX,
+              description: 'Only with unit CUSTOM, for example "per room".',
+            },
           },
-          required: ['amount', 'currency', 'type', 'paymentMethod'],
+          required: ['amount', 'currency', 'unit'],
           additionalProperties: false,
+        },
+        paymentMethods: {
+          type: 'array',
+          items: { type: 'string', enum: PAYMENT_METHODS },
+          minItems: 1,
+          uniqueItems: true,
+          description: 'Every method the task accepts. Replaces the whole list.',
         },
       },
       ['id'],
@@ -849,6 +868,7 @@ async function updateTask(client: AdminMcpClient, args: unknown) {
     'status',
     'location',
     'budget',
+    'paymentMethods',
   ])
   const id = requireId(record)
   const input: AdminUpdateTaskInput = {}
@@ -865,6 +885,9 @@ async function updateTask(client: AdminMcpClient, args: unknown) {
   }
   if ('location' in record) input.location = readLocation(record.location)
   if ('budget' in record) input.budget = readBudget(record.budget)
+  if ('paymentMethods' in record) {
+    input.paymentMethods = readPaymentMethods(record.paymentMethods)
+  }
   if (Object.keys(input).length === 0) {
     throw new ToolInputError('Provide a field to change.')
   }
@@ -915,7 +938,7 @@ function readBudget(value: unknown): NonNullable<AdminUpdateTaskInput['budget']>
   }
   const record = value as Record<string, unknown>
   for (const key of Object.keys(record)) {
-    if (!['amount', 'currency', 'type', 'paymentMethod'].includes(key)) {
+    if (!['amount', 'currency', 'unit', 'customUnit'].includes(key)) {
       throw new ToolInputError(`Unknown argument "budget.${key}".`)
     }
   }
@@ -924,12 +947,42 @@ function readBudget(value: unknown): NonNullable<AdminUpdateTaskInput['budget']>
     throw new ToolInputError('Budget amount must be greater than 0.')
   }
   const currency = optEnum(record, 'currency', CURRENCIES)
-  const type = optEnum(record, 'type', BUDGET_TYPES)
-  const paymentMethod = optEnum(record, 'paymentMethod', PAYMENT_METHODS)
-  if (!currency || !type || !paymentMethod) {
-    throw new ToolInputError('budget needs currency, type, and paymentMethod.')
+  const unit = optEnum(record, 'unit', BUDGET_UNITS)
+  if (!currency || !unit) {
+    throw new ToolInputError('budget needs currency and unit.')
   }
-  return { amount, currency, type, paymentMethod }
+  const customUnit = optString(record, 'customUnit')
+  if (unit !== BudgetUnitEnum.Custom) {
+    if (customUnit) {
+      throw new ToolInputError('budget.customUnit only goes with unit CUSTOM.')
+    }
+    return { amount, currency, unit }
+  }
+  if (!customUnit || customUnit.length > CUSTOM_UNIT_MAX || /[\r\n]/.test(customUnit)) {
+    throw new ToolInputError(
+      `Unit CUSTOM needs budget.customUnit: 1 to ${CUSTOM_UNIT_MAX} characters on one line.`,
+    )
+  }
+  return { amount, currency, unit, customUnit }
+}
+
+function readPaymentMethods(
+  value: unknown,
+): NonNullable<AdminUpdateTaskInput['paymentMethods']> {
+  const asked = stringList(value, 'paymentMethods')
+  const unknown = asked.find(
+    (method) => !(PAYMENT_METHODS as readonly string[]).includes(method),
+  )
+  if (unknown) {
+    throw new ToolInputError(
+      `paymentMethods must be any of ${PAYMENT_METHODS.join(', ')}.`,
+    )
+  }
+  const methods = normalizePaymentMethods(asked)
+  if (methods.length === 0) {
+    throw new ToolInputError('Give at least one payment method.')
+  }
+  return methods
 }
 
 async function setTaskSuspended(client: AdminMcpClient, args: unknown) {

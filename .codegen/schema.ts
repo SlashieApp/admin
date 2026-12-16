@@ -426,6 +426,13 @@ export type AdminUpdateTaskInput = {
    */
   hidden?: InputMaybe<Scalars['Boolean']['input']>;
   location?: InputMaybe<TaskLocationInput>;
+  /**
+   * Every payment method the task accepts (BE-170), as on the poster's own edit
+   * (BE-148): stored in the order Cash, Bank transfer, Pay by card. Null or left
+   * out changes nothing; an empty list is refused (`PAYMENT_METHOD_REQUIRED`).
+   * It wins over the older `budget.paymentMethod`, which never changes this list.
+   */
+  paymentMethods?: InputMaybe<Array<TaskPaymentMethod>>;
   preferredContactMethod?: InputMaybe<TaskContactMethod>;
   status?: InputMaybe<TaskStatus>;
   title?: InputMaybe<Scalars['String']['input']>;
@@ -455,7 +462,7 @@ export type AskableTask = {
   alreadyAsked: Scalars['Boolean']['output'];
   /**
    * False when already asked, when the worker has a live quote on the task, or
-   * when the task already has 5 invitations.
+   * when the task has reached the viewer's limit (`Task.quoteInvitationLimit`).
    */
   canAsk: Scalars['Boolean']['output'];
   task: Task;
@@ -501,8 +508,11 @@ export type CreateReviewInput = {
 };
 
 export type CreateTaskInput = {
-  /** Budget and currency. */
-  budget: TaskBudgetInput;
+  /**
+   * The price. Null or left out: an open budget, where workers quote their own
+   * price (BE-139).
+   */
+  budget?: InputMaybe<TaskBudgetInput>;
   /**
    * 1 to 10 open category tags, any text (for example "Plumbing", "Leaky tap").
    * Each is trimmed with inner spaces collapsed; empty ones are dropped and
@@ -513,12 +523,31 @@ export type CreateTaskInput = {
   categories: Array<Scalars['String']['input']>;
   /** Date and time preference (before/flexible/exact). */
   datetime?: InputMaybe<TaskDateTimeInput>;
-  /** Detailed description of the job. */
+  /**
+   * Detailed description of the job. Optional: send an empty string for none
+   * (BE-153). Cleaned on save: see `Task.description`.
+   */
   description: Scalars['String']['input'];
   /** Additional image URLs or keys after upload. */
   images?: InputMaybe<Array<Scalars['String']['input']>>;
+  /**
+   * Mark the task urgent (BE-149). True needs Slashie Pro on the poster's
+   * account (`PRO_REQUIRED`); false or left out is not urgent.
+   */
+  isUrgent?: InputMaybe<Scalars['Boolean']['input']>;
   /** Map-derived coordinates and address. `name` is reduced to the town on save. */
   location: TaskLocationInput;
+  /**
+   * One method, from apps released before `paymentMethods`. Ignored when
+   * `paymentMethods` is sent. Older still: `budget.paymentMethod`.
+   */
+  paymentMethod?: InputMaybe<TaskPaymentMethod>;
+  /**
+   * Every payment method the poster accepts (BE-148): at least one of Cash,
+   * Bank transfer and Pay by card. Repeats are dropped. Required here or, from
+   * older apps, as the single `paymentMethod` (`PAYMENT_METHOD_REQUIRED`).
+   */
+  paymentMethods?: InputMaybe<Array<TaskPaymentMethod>>;
   /** Which profile contact channel may be shared with workers. */
   preferredContactMethod: TaskContactMethod;
   /** Short title for the task. */
@@ -636,6 +665,20 @@ export enum FeedbackStatus {
 export enum FlashKind {
   CancellationDeclined = 'CANCELLATION_DECLINED',
   CancellationRequested = 'CANCELLATION_REQUESTED',
+  /** The customer disputed the invoice. */
+  InvoiceDisputed = 'INVOICE_DISPUTED',
+  /** The invoice was marked paid: the job is completed. */
+  InvoicePaid = 'INVOICE_PAID',
+  /**
+   * For the worker only, after the booked end, a day later and a week later
+   * while no invoice is paid: send your invoice, or mark it paid.
+   */
+  InvoiceReminder = 'INVOICE_REMINDER',
+  /**
+   * The worker sent an invoice, or replaced it (BE-155). Carries `orderId`; read
+   * the live invoice from the order.
+   */
+  InvoiceSent = 'INVOICE_SENT',
   OrderCancelled = 'ORDER_CANCELLED',
   OrderCompleted = 'ORDER_COMPLETED',
   OrderConflict = 'ORDER_CONFLICT',
@@ -693,7 +736,7 @@ export type GeoBoundsInput = {
 /**
  * Identity verification progress for a worker. `NOT_STARTED` until the worker
  * begins identity checks; `PENDING` while checks are in review; `VERIFIED` once
- * approved. `worker.isVerified` is derived from this (`VERIFIED` only).
+ * approved. `worker.isVerified` no longer follows this alone (BE-163).
  */
 export enum IdentityVerificationStatus {
   NotStarted = 'NOT_STARTED',
@@ -934,8 +977,9 @@ export type Mutation = {
    * Ask a worker to quote on one of the viewer's own OPEN tasks. The worker gets
    * a `QUOTE_INVITED` flash in the task's thread plus push; the owner sees the
    * same flash worded for them. Once per task and worker (also after the worker
-   * dismissed it), at most 5 per task, at most 10 per customer in any rolling 24
-   * hours.
+   * dismissed it). Anyone may ask; the limits follow the account's Slashie Pro
+   * (BE-149): 1 per task without it and 30 with it, and 10 or 60 per customer
+   * in any rolling 24 hours.
    *
    * Errors: `TASK_NOT_FOUND`, `FORBIDDEN` (not the owner), `TASK_NOT_OPEN`,
    * `TASK_SUSPENDED`, `QUOTE_INVITE_ALREADY_SENT`, `QUOTE_INVITE_TASK_LIMIT`,
@@ -1011,9 +1055,23 @@ export type Mutation = {
   createReview: Review;
   /** Create a task (customer \"post a task\"). Requires authentication via request header. */
   createTask: Task;
-  /** Open Stripe Customer Portal for the worker's subscription. Requires stripeCustomerId. */
+  /**
+   * Open Stripe Customer Portal for the account's Slashie Pro. Requires a Stripe
+   * customer (`BILLING_CUSTOMER_REQUIRED`).
+   */
   createWorkerBillingPortal: PortalSessionPayload;
-  /** Start Stripe Checkout for Slashie Pro. Requires an existing Worker profile. */
+  /**
+   * Start Stripe Checkout for the account's Slashie Pro (BE-145: Pro belongs to
+   * the account). For now only a worker who has finished setup may subscribe:
+   * anyone else gets `WORKER_SETUP_REQUIRED` (`membership.canUpgrade` is false).
+   * `ALREADY_SUBSCRIBED` while Pro is live; `CHECKOUT_NOT_ALLOWED` otherwise.
+   *
+   * `promoCode` (BE-140): a code typed on our page. Without a trial it is applied
+   * at Checkout; with one it is saved and added as the trial ends. A code that
+   * can't be used fails with `PROMO_CODE_INVALID` (`extensions.problem` is a
+   * `PromoCodeProblem`); checks are limited as for `checkPromoCode`. With no
+   * code, Stripe's own code field shows only when there's no trial.
+   */
   createWorkerSubscriptionCheckout: CheckoutSessionPayload;
   /** The other party refuses → back to ACTIVE (or stays CONFLICT). */
   declineOrderCancellation: Order;
@@ -1028,6 +1086,15 @@ export type Mutation = {
    * invitation for this worker on that task).
    */
   dismissQuoteInvitation: DismissQuoteInvitationPayload;
+  /**
+   * The customer disputes the invoice with a reason (BE-155): it is marked disputed and the
+   * worker is told (`INVOICE_DISPUTED`). No status changes: an unpaid invoice can still be
+   * replaced or marked paid, and a paid one stays paid. Reviews open for both parties.
+   * Errors: `FORBIDDEN` (not the customer), `INVOICE_REQUIRED`, `INVOICE_ALREADY_DISPUTED`,
+   * `INVOICE_DISPUTE_REASON_REQUIRED`, `INVOICE_DISPUTE_REASON_TOO_LONG` (500 characters),
+   * `ORDER_CANCELLED`.
+   */
+  disputeOrderInvoice: Order;
   /**
    * Converts an upload into the caller's avatar (JPEG, long edge at most
    * 1024 px, metadata removed), sets `avatarUrl` and deletes the previous
@@ -1080,12 +1147,24 @@ export type Mutation = {
   login: AuthPayload;
   loginWithMethod: AuthPayload;
   /**
-   * Either party, on or after the booked start, while ACTIVE. Done means the work is
-   * finished and the C2C payment is settled.
+   * Retired (BE-155): always `ORDER_CLOSE_RETIRED`. A booking completes when the
+   * worker's invoice is paid. Kept so an installed app gets an error it can show.
+   * @deprecated Retired (BE-155). Use the invoice mutations.
    */
   markOrderDone: Order;
-  /** Either party, on or after the booked start, while ACTIVE. The reason stays private. */
+  /**
+   * Retired (BE-155): always `ORDER_CLOSE_RETIRED`. Use `requestOrderCancellation`
+   * for a job that did not happen.
+   * @deprecated Retired (BE-155). Use `requestOrderCancellation`.
+   */
   markOrderFailed: Order;
+  /**
+   * The booked worker marks the invoice paid (BE-155): the order is COMPLETED, both parties
+   * are told (`INVOICE_PAID`) and asked to review. Final.
+   * Errors: `FORBIDDEN`, `INVOICE_REQUIRED` (none sent), `INVOICE_ALREADY_PAID`,
+   * `ORDER_NOT_ACTIVE`.
+   */
+  markOrderInvoicePaid: Order;
   /** Mark everything in the thread read for the viewer. */
   markThreadRead: Thread;
   /**
@@ -1152,9 +1231,11 @@ export type Mutation = {
    */
   requestEmailChange: Scalars['Boolean']['output'];
   /**
-   * Either party asks to cancel: before the booked start (→ CANCEL_REQUESTED), or while CONFLICT.
-   * The other party has to agree. From BE-125 apps offer it inside the last 24 hours before the
-   * booked start only (`cancelOrder` before that); the API still takes it earlier, for installed apps.
+   * Either party asks to cancel while the order is ACTIVE (→ CANCEL_REQUESTED) or in a retired
+   * CONFLICT; the other party has to agree. Apps offer it from 24 hours before the booked start
+   * (`cancelOrder` before that), and after the booked start too (BE-155): it is how a job that
+   * did not happen is closed. A request made before the booked start lapses at it; one made
+   * after it waits until it is answered or withdrawn. Refused once the invoice is paid.
    */
   requestOrderCancellation: Order;
   /**
@@ -1201,6 +1282,16 @@ export type Mutation = {
    */
   sendMessage: ThreadItem;
   /**
+   * The booked worker sends the invoice, or replaces the one sent (BE-155). From the booked
+   * start, while the order is ACTIVE (or a retired CONFLICT, which becomes ACTIVE). The
+   * customer is told (`INVOICE_SENT`). A replacement clears a dispute.
+   * Errors: `FORBIDDEN` (not the worker), `ORDER_NOT_STARTED`, `ORDER_NOT_ACTIVE` (a request
+   * is pending, or the order is over), `INVOICE_ALREADY_PAID`, `INVOICE_AMOUNT_INVALID`,
+   * `INVOICE_NOTE_TOO_LONG`, `INVOICE_PAYMENT_METHOD_REQUIRED`, `INVOICE_LIMIT_REACHED` (sent
+   * 10 times on this order).
+   */
+  sendOrderInvoice: Order;
+  /**
    * Send a 6-digit SMS code (Twilio Verify) to `phone` and hold it as `pendingPhone`.
    * The saved number and its verification stay live until `verifyPhone`. Works
    * for first-time verification (the saved number) and for changing a verified
@@ -1219,12 +1310,45 @@ export type Mutation = {
    */
   setPassword: User;
   /**
+   * Saves how the worker prefers to be paid (BE-155): one or more of Cash, Bank
+   * transfer and Pay by card. Unknown values are dropped; an empty list clears
+   * the choice. Errors: `NOT_A_WORKER`.
+   */
+  setWorkerPaymentMethods: Worker;
+  /**
+   * Saves the worker's National Insurance number or UTR (BE-159), replacing any
+   * on file. Stored encrypted; read back only as `worker.taxDetails`. Errors:
+   * `NOT_A_WORKER`, `DATE_OF_BIRTH_REQUIRED`, `TAX_DETAILS_NI_NUMBER_INVALID`,
+   * `TAX_DETAILS_UTR_INVALID`, `TAX_DETAILS_UNAVAILABLE` (this server cannot
+   * store them safely yet; nothing was saved).
+   */
+  setWorkerTaxDetails: Worker;
+  /**
    * Pick the title shown with this worker (BE-130), or clear it with null.
    * Picking one needs Slashie Pro: `PRO_REQUIRED` otherwise.
    * Clearing always works. No worker profile: `NOT_A_WORKER`.
    */
   setWorkerTitle: Worker;
-  /** Force Stripe subscription reconcile and return fresh membership (e.g. after Checkout return). */
+  /**
+   * Opens an ID or passport check with the provider (BE-158). No provider is
+   * connected yet, so this returns `VERIFICATION_PROVIDER_UNAVAILABLE`. Errors:
+   * `NOT_A_WORKER`.
+   */
+  startWorkerVerificationCheck: WorkerVerificationSession;
+  /**
+   * Sends a right to work share code to be checked by hand (BE-158). It waits
+   * as `PENDING` until an admin records the result. Sent while a verified right
+   * is due a recheck, it is kept as a renewal and the worker stays verified.
+   * Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_SHARE_CODE_INVALID` (nine characters
+   * starting with W), `DATE_OF_BIRTH_REQUIRED`,
+   * `RIGHT_TO_WORK_ALREADY_VERIFIED`, `VERIFICATION_UNAVAILABLE` (this server
+   * cannot store it safely yet; nothing was saved).
+   */
+  submitWorkerRightToWorkShareCode: Worker;
+  /**
+   * Force Stripe subscription reconcile and return the account's fresh membership
+   * (e.g. after Checkout return).
+   */
   syncWorkerBilling: WorkerMembership;
   unblockUser: Scalars['Boolean']['output'];
   /**
@@ -1479,6 +1603,7 @@ export type MutationCreateWorkerBillingPortalArgs = {
 
 export type MutationCreateWorkerSubscriptionCheckoutArgs = {
   cancelUrl: Scalars['String']['input'];
+  promoCode?: InputMaybe<Scalars['String']['input']>;
   successUrl: Scalars['String']['input'];
 };
 
@@ -1495,6 +1620,12 @@ export type MutationDeclineRescheduleArgs = {
 
 export type MutationDismissQuoteInvitationArgs = {
   taskId: Scalars['ID']['input'];
+};
+
+
+export type MutationDisputeOrderInvoiceArgs = {
+  orderId: Scalars['ID']['input'];
+  reason: Scalars['String']['input'];
 };
 
 
@@ -1552,6 +1683,11 @@ export type MutationMarkOrderDoneArgs = {
 export type MutationMarkOrderFailedArgs = {
   orderId: Scalars['ID']['input'];
   reason: OrderFailedReason;
+};
+
+
+export type MutationMarkOrderInvoicePaidArgs = {
+  orderId: Scalars['ID']['input'];
 };
 
 
@@ -1630,6 +1766,12 @@ export type MutationSendMessageArgs = {
 };
 
 
+export type MutationSendOrderInvoiceArgs = {
+  input?: InputMaybe<SendOrderInvoiceInput>;
+  orderId: Scalars['ID']['input'];
+};
+
+
 export type MutationSendPhoneVerificationArgs = {
   password?: InputMaybe<Scalars['String']['input']>;
   phone: Scalars['String']['input'];
@@ -1641,8 +1783,28 @@ export type MutationSetPasswordArgs = {
 };
 
 
+export type MutationSetWorkerPaymentMethodsArgs = {
+  methods: Array<TaskPaymentMethod>;
+};
+
+
+export type MutationSetWorkerTaxDetailsArgs = {
+  input: SetWorkerTaxDetailsInput;
+};
+
+
 export type MutationSetWorkerTitleArgs = {
   title?: InputMaybe<WorkerPrimaryCategory>;
+};
+
+
+export type MutationStartWorkerVerificationCheckArgs = {
+  check: WorkerProviderCheck;
+};
+
+
+export type MutationSubmitWorkerRightToWorkShareCodeArgs = {
+  shareCode: Scalars['String']['input'];
 };
 
 
@@ -1764,13 +1926,34 @@ export type MyTasksAchievements = {
  */
 export type Order = {
   agreedPrice: OrderAgreedPrice;
-  /** When the other party is auto-marked Done (7 days after a one-sided Done). */
+  /** @deprecated The auto-Done is retired (BE-155). Always null. */
   autoDoneAt?: Maybe<Scalars['DateTime']['output']>;
   bookedEnd?: Maybe<Scalars['DateTime']['output']>;
-  /** Exact booked start (the accepted or rescheduled slot). Gates Done / Failed. */
+  /**
+   * Exact booked start (the accepted or rescheduled slot). The invoice can be
+   * sent from it.
+   */
   bookedStart: Scalars['DateTime']['output'];
+  /**
+   * The viewer is the customer and may dispute the invoice now: one is sent
+   * (paid or not), it is not disputed yet, and the order is not cancelled.
+   */
+  canDisputeInvoice: Scalars['Boolean']['output'];
+  /**
+   * The viewer is the worker and may mark the invoice paid now: one is sent and
+   * not paid, and the order is ACTIVE.
+   */
+  canMarkInvoicePaid: Scalars['Boolean']['output'];
+  /**
+   * The viewer is the worker and may send an invoice now, or replace the one
+   * sent: the booked start has passed, the order is ACTIVE (or a retired
+   * CONFLICT) with no request pending, the invoice is not paid and has not been
+   * sent 10 times. A frozen booking still refuses the mutation.
+   */
+  canSendInvoice: Scalars['Boolean']['output'];
   /** When the order reached COMPLETED or CANCELLED. */
   closedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** @deprecated Done and Failed are retired (BE-155). Always null. */
   counterpartyCloseAction?: Maybe<OrderCloseAction>;
   /**
    * Set when the other party's account is suspended (BE-108), for the order's
@@ -1782,13 +1965,20 @@ export type Order = {
   createdAt: Scalars['DateTime']['output'];
   customerUserId: Scalars['ID']['output'];
   id: Scalars['ID']['output'];
+  /**
+   * The live invoice (BE-155), for the order's two parties. Null until the
+   * worker sends one.
+   */
+  invoice?: Maybe<OrderInvoice>;
+  /** @deprecated Done and Failed are retired (BE-155). Always null. */
   myCloseAction?: Maybe<OrderCloseAction>;
   /**
    * Until when either party may cancel on their own (`cancelOrder`): 24 hours
    * before the booked start (BE-125). Null when the booking cannot be cancelled
-   * that way any more: it is over (COMPLETED, CANCELLED) or in CONFLICT. Inside
-   * the last 24 hours only `requestOrderCancellation` (the other party agrees)
-   * is left. Apps show the one-sided cancel while `now` is before this time.
+   * that way any more: it is over (COMPLETED, CANCELLED) or in a retired
+   * CONFLICT. From 24 hours before the booked start, and after it, only
+   * `requestOrderCancellation` (the other party agrees) is left. Apps show the
+   * one-sided cancel while `now` is before this time.
    */
   oneSidedCancelUntil?: Maybe<Scalars['DateTime']['output']>;
   pendingRequest?: Maybe<OrderPendingRequest>;
@@ -1796,6 +1986,11 @@ export type Order = {
   rescheduleHistory: Array<OrderReschedule>;
   /** Review eligibility and the reviews this party is allowed to see. */
   reviewState: OrderReviewState;
+  /**
+   * When reviews opened for both parties (BE-155): the invoice was marked paid,
+   * or the customer disputed it, whichever came first. Null until then.
+   */
+  reviewsOpenedAt?: Maybe<Scalars['DateTime']['output']>;
   snapshot: OrderSnapshot;
   status: OrderStatus;
   task: Task;
@@ -1844,6 +2039,45 @@ export enum OrderFailedReason {
   PaymentNotSettled = 'PAYMENT_NOT_SETTLED',
   WorkNotDone = 'WORK_NOT_DONE'
 }
+
+/**
+ * The worker's invoice for a booking (BE-155): a payment request between the two
+ * people. Slashie takes and holds no payment, and this is not a VAT invoice.
+ * There is one live invoice per order; sending again replaces it until it is
+ * paid.
+ */
+export type OrderInvoice = {
+  /**
+   * The total the worker asks for. Starts at the agreed price; the worker may
+   * change it.
+   */
+  amount: Scalars['Float']['output'];
+  currency: Currency;
+  /** Set while the customer disputes this invoice. A replacement clears it. */
+  dispute?: Maybe<OrderInvoiceDispute>;
+  /** The worker's short note (500 characters). Null when they wrote none. */
+  note?: Maybe<Scalars['String']['output']>;
+  /** 1 for the first invoice sent on this order, 2 for its replacement, and so on. */
+  number: Scalars['Int']['output'];
+  /** When the worker marked it paid. Final. The order is COMPLETED from then. */
+  paidAt?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * How the worker wants to be paid: one or more, in the fixed order Cash, Bank
+   * transfer, Pay by card. No bank details are stored; the worker shares those
+   * in chat or in `note`.
+   */
+  paymentMethods: Array<TaskPaymentMethod>;
+  sentAt: Scalars['DateTime']['output'];
+};
+
+/**
+ * The customer disagrees with the invoice (BE-155). Slashie does not step in: it
+ * is a mark both parties see, with the customer's reason.
+ */
+export type OrderInvoiceDispute = {
+  at: Scalars['DateTime']['output'];
+  reason: Scalars['String']['output'];
+};
 
 export type OrderLocationSnapshot = {
   address?: Maybe<Scalars['String']['output']>;
@@ -1924,19 +2158,34 @@ export type OrderSnapshot = {
   datetime?: Maybe<TaskDateTime>;
   description: Scalars['String']['output'];
   location: OrderLocationSnapshot;
+  /**
+   * The first of Cash and Bank transfer among them; null for card only.
+   * @deprecated Use `paymentMethods` (BE-148).
+   */
   paymentMethod?: Maybe<TaskPaymentMethod>;
+  /**
+   * Every payment method the task accepted when the quote was accepted
+   * (BE-148). An order from before it answers its one method, or none.
+   */
+  paymentMethods: Array<TaskPaymentMethod>;
   quoteMessage?: Maybe<Scalars['String']['output']>;
   title: Scalars['String']['output'];
 };
 
 /**
- * Order lifecycle (BE-66 / BE-67 / BE-125). Until 24 hours before the booked start either
+ * Order lifecycle (BE-66 / BE-125 / BE-155). Until 24 hours before the booked start either
  * party may cancel on their own (`cancelOrder`, final). Before the booked start either
  * party may request a reschedule or a cancellation, which the other party confirms or
  * declines; the other party may also answer a reschedule with new times of their own,
- * which replace it. A request nobody answers lapses at the booked start. On or after
- * the booked start only Done / Failed apply: both Done → COMPLETED, Done vs Failed →
- * CONFLICT, both Failed → CANCELLED. CONFLICT exits only through an accepted cancellation.
+ * which replace it. A request made before the booked start that nobody answers lapses
+ * at it.
+ *
+ * From the booked start (BE-155) the worker sends an invoice (`sendOrderInvoice`) and
+ * marks it paid (`markOrderInvoicePaid`): a paid invoice is the only thing that makes
+ * an order COMPLETED. The customer may dispute the invoice (`disputeOrderInvoice`),
+ * which changes no status. A job that did not happen is cancelled by request
+ * (`requestOrderCancellation`), which either party may make after the booked start too.
+ * Done, Failed and the 7-day auto-Done are retired.
  */
 export enum OrderStatus {
   Active = 'ACTIVE',
@@ -1947,7 +2196,11 @@ export enum OrderStatus {
    */
   CancelRequested = 'CANCEL_REQUESTED',
   Completed = 'COMPLETED',
-  /** One party marked Done and the other Failed. */
+  /**
+   * Retired (BE-155): one party had marked Done and the other Failed. No order
+   * enters it any more. One still in it takes an invoice like an ACTIVE order,
+   * and is ACTIVE once it has one; it can also be cancelled by request.
+   */
   Conflict = 'CONFLICT',
   /**
    * A reschedule request is waiting for the other party. It lapses back to ACTIVE
@@ -2004,8 +2257,9 @@ export type Pricing = {
   /** Stripe Product id for future Checkout integration. */
   stripeProductId?: Maybe<Scalars['String']['output']>;
   /**
-   * Free-trial length in days (e.g. 180 for a 6-month trial).
-   * The Price's own trial when it has one, otherwise 180. Same source as Checkout.
+   * Free-trial length in days: the Slashie Pro Price's own `trial_period_days` in
+   * Stripe, 0 when it has none (BE-144; 60 now). Checkout gives a first
+   * subscription exactly this.
    */
   trialDays?: Maybe<Scalars['Int']['output']>;
 };
@@ -2023,6 +2277,52 @@ export type Profile = {
   /** Whether the owner's phone number is verified. Owner-only: false for other viewers. */
   phoneVerified: Scalars['Boolean']['output'];
 };
+
+/**
+ * What a promo code gives this worker (BE-140). With a free trial
+ * (`startsAfterTrial`), the discount is added as the trial ends, so its months
+ * are paid months.
+ */
+export type PromoCodeCheck = {
+  /** Amount off in minor units (pence); null for a percent off. */
+  amountOff?: Maybe<Scalars['Int']['output']>;
+  /** The code as typed, trimmed. */
+  code: Scalars['String']['output'];
+  /** The amount off's currency (ISO, lower case). */
+  currency?: Maybe<Scalars['String']['output']>;
+  duration?: Maybe<PromoCodeDuration>;
+  durationInMonths?: Maybe<Scalars['Int']['output']>;
+  /** Percent off, e.g. 50; null for an amount off. */
+  percentOff?: Maybe<Scalars['Float']['output']>;
+  /** Why it can't be used; null when valid. */
+  problem?: Maybe<PromoCodeProblem>;
+  /** The worker's Checkout would start a free trial, so the discount starts after it. */
+  startsAfterTrial: Scalars['Boolean']['output'];
+  valid: Scalars['Boolean']['output'];
+};
+
+/** How long a promo code's discount lasts (BE-140). */
+export enum PromoCodeDuration {
+  Forever = 'FOREVER',
+  /** The first paid invoice only. */
+  Once = 'ONCE',
+  /** `durationInMonths` months of paid invoices. */
+  Repeating = 'REPEATING'
+}
+
+/** Why a promo code can't be used (BE-140). Clients word these. */
+export enum PromoCodeProblem {
+  /** The code has passed its end date. */
+  Expired = 'EXPIRED',
+  /** A first-time-only code can't be used with a free trial. */
+  FirstTimeOnly = 'FIRST_TIME_ONLY',
+  /** The code is for another plan, currency or a larger amount. */
+  NotForThisPlan = 'NOT_FOR_THIS_PLAN',
+  /** No such active code. */
+  NotFound = 'NOT_FOUND',
+  /** The code has been used as many times as it may be. */
+  UsedUp = 'USED_UP'
+}
 
 /**
  * Public profile for `/profile/[userId]`.
@@ -2220,8 +2520,15 @@ export type PublicProfileWorker = {
   completedJobsCount: Scalars['Int']['output'];
   /** Trust flag only. The email address is not on this type. */
   emailVerified: Scalars['Boolean']['output'];
+  /**
+   * Whether the worker has Slashie Pro now, for the badge on their profile
+   * (BE-137). Anyone can read it. Same rule as `title` and `worker.hasPro`, from
+   * what is stored (never asks Stripe).
+   */
+  hasPro: Scalars['Boolean']['output'];
   /** Worker document id. Not the profile URL — use `PublicProfile.id`. */
   id: Scalars['ID']['output'];
+  /** The public tick: the same as `worker.isVerified` (BE-163). */
   isVerified: Scalars['Boolean']['output'];
   /** Trust flag only. The phone number is not on this type. */
   phoneVerified: Scalars['Boolean']['output'];
@@ -2437,6 +2744,13 @@ export type Query = {
    * `disabled` / `isWorker` / date bounds are optional composed filters.
    */
   adminUsers: UserPage;
+  /**
+   * Check a promo code for the signed-in account before Checkout (BE-140).
+   * Slashie Pro belongs to the account (BE-145), so no worker profile is needed
+   * to check. At most 10 checks (here and in Checkout) per 15 minutes
+   * (`PROMO_CODE_RATE_LIMITED`).
+   */
+  checkPromoCode: PromoCodeCheck;
   health: Scalars['String']['output'];
   me: User;
   /**
@@ -2486,6 +2800,23 @@ export type Query = {
    * `NOT_FOUND`.
    */
   task?: Maybe<Task>;
+  /**
+   * Find worker (BE-149), a Slashie Pro feature of the poster's account: the
+   * workers the owner can ask to quote on their OPEN task, best match first
+   * and at most 50.
+   *
+   * Only workers who fit the task: its location is inside the area they cover,
+   * and their trade or one of their skills names at least one of its
+   * categories. Only workers who can be asked (`askWorkerToQuote`): a public
+   * profile on an active account that accepts invitations, no block either
+   * way, no live quote on the task. A worker already asked stays in the list
+   * with `alreadyAsked`. Sorted by how many categories they fit (a trade counts
+   * more than a skill), then the nearest, then by name.
+   *
+   * Errors: `TASK_NOT_FOUND`, `FORBIDDEN` (not the owner), `TASK_NOT_OPEN`,
+   * `TASK_SUSPENDED`, `PRO_REQUIRED` (the account has no Slashie Pro).
+   */
+  taskWorkerMatches: Array<TaskWorkerMatch>;
   /**
    * Open tasks for discovery (map and search), never suspended ones. Center
    * defaults to London. No radius limit unless `filter.radiusMiles` is passed.
@@ -2538,6 +2869,11 @@ export type Query = {
    * is a draft (setup incomplete) and the viewer is not the worker themself.
    */
   worker?: Maybe<Worker>;
+  /**
+   * How worker verification is set up on this server (BE-158). Public, so
+   * worker setup knows which steps to show before a worker record exists.
+   */
+  workerVerificationSettings: WorkerVerificationSettings;
   /**
    * Discover registered workers for the /workers directory. Supports text search, verification,
    * and optional geo radius. Nested `user` uses the public shell unless the JWT subject is that worker.
@@ -2613,6 +2949,11 @@ export type QueryAdminUsersArgs = {
 };
 
 
+export type QueryCheckPromoCodeArgs = {
+  code: Scalars['String']['input'];
+};
+
+
 export type QueryOrderArgs = {
   id?: InputMaybe<Scalars['ID']['input']>;
   taskId?: InputMaybe<Scalars['ID']['input']>;
@@ -2648,6 +2989,11 @@ export type QueryReportsArgs = {
 
 export type QueryTaskArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryTaskWorkerMatchesArgs = {
+  taskId: Scalars['ID']['input'];
 };
 
 
@@ -2874,6 +3220,12 @@ export type Review = {
    * or has no name. Not the legal name.
    */
   authorFirstName?: Maybe<Scalars['String']['output']>;
+  /**
+   * First letter of the last word of the author's public name, in upper case,
+   * for avatar initials. Null when the account is deleted, has no name, or
+   * the public name is one word. The full last name is never sent.
+   */
+  authorLastInitial?: Maybe<Scalars['String']['output']>;
   authorRole: ReviewPartyRole;
   authorUserId: Scalars['ID']['output'];
   comment?: Maybe<Scalars['String']['output']>;
@@ -2968,6 +3320,20 @@ export type SavedWorker = {
 };
 
 /**
+ * A total (defaults to the agreed price), an optional note and the payment
+ * methods (default: the worker's saved `preferredPaymentMethods`, else the ones
+ * the task accepted, else Cash).
+ */
+export type SendOrderInvoiceInput = {
+  /** In pounds, at most two decimals, above 0 and at most 100000. */
+  amount?: InputMaybe<Scalars['Float']['input']>;
+  /** At most 500 characters. Blank reads as none. */
+  note?: InputMaybe<Scalars['String']['input']>;
+  /** At least one when given. Unknown values are dropped. */
+  paymentMethods?: InputMaybe<Array<TaskPaymentMethod>>;
+};
+
+/**
  * How far a worker travels from their base location, plus an optional
  * human-readable label (for example "Camden & Islington").
  */
@@ -2983,6 +3349,12 @@ export type ServiceAreaInput = {
   label?: InputMaybe<Scalars['String']['input']>;
   /** Travel radius in miles. Must be greater than 0 and at most 50. */
   radiusMiles?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type SetWorkerTaxDetailsInput = {
+  kind: WorkerTaxDetailsKind;
+  /** The number as typed. Spaces and dashes are ignored. */
+  value: Scalars['String']['input'];
 };
 
 /**
@@ -3021,7 +3393,10 @@ export type Task = {
    * completed"; no flash tells them.
    */
   bookingStatus: TaskBookingStatus;
-  /** Task budget. */
+  /**
+   * The task's price. Null: an open budget, where workers quote their own price
+   * (BE-139).
+   */
   budget?: Maybe<TaskBudget>;
   /**
    * True when the viewer is the task owner and `reopenTask` would succeed: a
@@ -3045,7 +3420,12 @@ export type Task = {
   createdAt: Scalars['DateTime']['output'];
   /** Task date/time preference. */
   datetime?: Maybe<TaskDateTime>;
-  /** Longer description of the work required. */
+  /**
+   * Longer description of the work required. Optional: an empty string when the
+   * poster wrote none (BE-153). Plain text, or HTML limited to `p`, `br`, `b`,
+   * `strong`, `i`, `em`, `u`, `ul`, `ol`, `li` and `div` with no attributes;
+   * the API removes everything else on save.
+   */
   description: Scalars['String']['output'];
   /**
    * True when Slashie suspended the task (`suspension.bySlashie`). False when it
@@ -3057,6 +3437,11 @@ export type Task = {
   id: Scalars['ID']['output'];
   /** Gallery image URLs; resolved from object storage under `tasks/<taskId>/` (not stored in MongoDB). */
   images: Array<Scalars['String']['output']>;
+  /**
+   * The poster marked the task urgent (BE-149), which needs Slashie Pro when it
+   * is set. Clients show an "Urgent" tag. It stays if the poster's Pro ends.
+   */
+  isUrgent: Scalars['Boolean']['output'];
   /** Coordinates and label. Exact point and address for the poster and the accepted worker; town and public point for everyone else. Radius filters and distance sort use the public point. */
   location: TaskLocation;
   /**
@@ -3064,6 +3449,18 @@ export type Task = {
    * Replaces `order(taskId:)` on task detail pages.
    */
   orders: Array<Order>;
+  /**
+   * The first of Cash and Bank transfer the poster accepts. Null when they
+   * accept card only, or on a task saved without a method.
+   * @deprecated Use `paymentMethods` (BE-148): a task can accept several.
+   */
+  paymentMethod?: Maybe<TaskPaymentMethod>;
+  /**
+   * Every payment method the poster accepts (BE-148), in the order Cash, Bank
+   * transfer, Pay by card. An older task answers its one method. Empty only on
+   * a task saved without one.
+   */
+  paymentMethods: Array<TaskPaymentMethod>;
   /**
    * Poster (task owner). Always resolves when task data is available.
    * Public and pending-quote viewers get the redacted `User` shell (name and
@@ -3075,12 +3472,26 @@ export type Task = {
    */
   poster?: Maybe<User>;
   /**
+   * Owner only; null for everyone else. How many workers the owner may ask about
+   * this task now (BE-149): 1 without Slashie Pro, 30 with it, read from the
+   * account's Pro.
+   */
+  quoteInvitationLimit?: Maybe<Scalars['Int']['output']>;
+  /**
    * Owner only; null for everyone else. While the task is OPEN: the workers
    * asked who have no live quote (PENDING or ACCEPTED) on it, newest first,
    * including ones who chose "Not for me" (the customer is not told). Empty when
    * the task is not OPEN.
    */
   quoteInvitations?: Maybe<Array<TaskQuoteInvitation>>;
+  /**
+   * Owner only; null for everyone else. How many more workers the owner may ask
+   * about this task: the limit less every invitation sent on it, also one the
+   * worker dismissed or answered with a quote (so it can be lower than
+   * `quoteInvitationLimit` less the length of `quoteInvitations`). Never below
+   * 0: an account whose Pro ended keeps what it sent.
+   */
+  quoteInvitationsLeft?: Maybe<Scalars['Int']['output']>;
   /**
    * The latest quote per worker, newest first (EXPIRED and WITHDRAWN never
    * appear). Every quote returned has its price, times and message; who sent it
@@ -3170,24 +3581,69 @@ export enum TaskBookingStatus {
   None = 'NONE'
 }
 
+/**
+ * A task's price. A task with no budget (`Task.budget` null) has an open budget:
+ * workers quote their own price (BE-139).
+ */
 export type TaskBudget = {
   amount: Scalars['Float']['output'];
   currency: Currency;
+  /** The poster's own unit (e.g. "per room"), only with `CUSTOM`; null otherwise. */
+  customUnit?: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `Task.paymentMethod` (BE-139), set on open-budget tasks too. */
   paymentMethod: TaskPaymentMethod;
+  /** @deprecated Use `unit` (BE-139). PER_HOUR and PER_DAY as before; every other unit reads ONE_OFF. */
   type: TaskBudgetType;
+  /**
+   * What the amount is for. Older tasks read from their `type`: per hour, per day,
+   * else `TOTAL`.
+   */
+  unit: TaskBudgetUnit;
 };
 
+/**
+ * A price for a task (BE-139). `amount` above zero (`INVALID_BUDGET`). Send
+ * `unit` (and `customUnit` with `CUSTOM`: 1 to 30 characters on one line, else
+ * `INVALID_BUDGET_UNIT`); without `unit`, the older `type` is read as per hour,
+ * per day or `TOTAL`. `paymentMethod` here is for older apps: send the task's
+ * `paymentMethod` instead.
+ *
+ * A `unit` other than `TOTAL` is a Slashie Pro feature (BE-149): without Pro on
+ * the poster's account it is refused with `PRO_REQUIRED`. On `updateTask` the
+ * unit the task already has (with the same `customUnit`) is always accepted, so
+ * its amount can still change, and `TOTAL` never needs Pro. An input with no
+ * `unit` (an app released before units) is not gated yet.
+ */
 export type TaskBudgetInput = {
   amount: Scalars['Float']['input'];
   currency: Currency;
-  paymentMethod: TaskPaymentMethod;
-  type: TaskBudgetType;
+  customUnit?: InputMaybe<Scalars['String']['input']>;
+  paymentMethod?: InputMaybe<TaskPaymentMethod>;
+  type?: InputMaybe<TaskBudgetType>;
+  unit?: InputMaybe<TaskBudgetUnit>;
 };
 
+/** Deprecated with `TaskBudget.type` (BE-139): read `TaskBudget.unit`. */
 export enum TaskBudgetType {
   OneOff = 'ONE_OFF',
   PerDay = 'PER_DAY',
   PerHour = 'PER_HOUR'
+}
+
+/**
+ * What the budget's amount is for (BE-139). Clients show the known units in the
+ * reader's language; `CUSTOM` is the poster's own words, in
+ * `TaskBudget.customUnit`, shown as typed.
+ */
+export enum TaskBudgetUnit {
+  Custom = 'CUSTOM',
+  PerDay = 'PER_DAY',
+  PerHour = 'PER_HOUR',
+  PerItem = 'PER_ITEM',
+  PerVisit = 'PER_VISIT',
+  PerWeek = 'PER_WEEK',
+  /** A price for the whole job. */
+  Total = 'TOTAL'
 }
 
 export enum TaskContactMethod {
@@ -3231,7 +3687,9 @@ export enum TaskEditableField {
   Hidden = 'HIDDEN',
   Location = 'LOCATION',
   Status = 'STATUS',
-  Title = 'TITLE'
+  Title = 'TITLE',
+  /** The urgent mark was added or removed (BE-149). */
+  Urgent = 'URGENT'
 }
 
 /**
@@ -3252,8 +3710,9 @@ export type TaskFilter = {
   /** Inclusive upper bound on the raw `budget.amount`, whatever the budget type. */
   budgetMax?: InputMaybe<Scalars['Float']['input']>;
   /**
-   * Inclusive lower bound on the raw `budget.amount`, whatever the budget type
-   * (one-off, per hour, per day). Must be >= 0 and <= `budgetMax` (`INVALID_BUDGET_RANGE`).
+   * Inclusive lower bound on the raw `budget.amount`, whatever the budget's unit.
+   * Must be >= 0 and <= `budgetMax` (`INVALID_BUDGET_RANGE`). Open-budget tasks
+   * always match (BE-139).
    */
   budgetMin?: InputMaybe<Scalars['Float']['input']>;
   /** Tasks that have this category: case-insensitive exact match on any of `categories`. */
@@ -3328,9 +3787,19 @@ export type TaskPage = {
   nextCursor?: Maybe<Scalars['String']['output']>;
 };
 
+/**
+ * A way the poster will pay the worker. The customer pays the worker directly:
+ * Slashie takes no cut and never processes, holds or settles a job's payment.
+ */
 export enum TaskPaymentMethod {
   /** Payment by bank transfer. */
   BankTransfer = 'BANK_TRANSFER',
+  /**
+   * Pay by card (BE-148), directly to the worker, by whatever means the two of
+   * them use. Not a card charged through Slashie. Only in `paymentMethods`: the
+   * older single `paymentMethod` fields never answer it.
+   */
+  Card = 'CARD',
   /** Cash payment on completion or as agreed. */
   Cash = 'CASH'
 }
@@ -3459,6 +3928,15 @@ export enum TaskTimelineEventType {
   CancellationRequested = 'CANCELLATION_REQUESTED',
   /** The actor withdrew their own request to cancel. */
   CancellationWithdrawn = 'CANCELLATION_WITHDRAWN',
+  /** The customer (the actor) disputed the invoice. The reason is never in the log. */
+  InvoiceDisputed = 'INVOICE_DISPUTED',
+  /** The worker (the actor) marked the invoice paid: the job is completed. */
+  InvoicePaid = 'INVOICE_PAID',
+  /**
+   * The worker (the actor) sent an invoice, or replaced it (BE-155). The log
+   * never has the amount or the note.
+   */
+  InvoiceSent = 'INVOICE_SENT',
   /**
    * The booking was cancelled: the actor cancelled it on their own (until 24
    * hours before the booked start, BE-125), accepted the other party's request
@@ -3466,8 +3944,8 @@ export enum TaskTimelineEventType {
    */
   OrderCancelled = 'ORDER_CANCELLED',
   /**
-   * The job is completed: both parties marked it done (the actor second), or
-   * 7 days passed after one did (no actor).
+   * Before BE-155: the job was completed by both parties marking it done, or 7
+   * days after one did (no actor). No longer logged; see `INVOICE_PAID`.
    */
   OrderCompleted = 'ORDER_COMPLETED',
   /** One party marked the job done and the other failed (the actor second). */
@@ -3529,6 +4007,27 @@ export enum TaskTimelineEventType {
   TaskUpdated = 'TASK_UPDATED'
 }
 
+/** A worker who fits one of the viewer's own OPEN tasks (BE-149, Find worker). */
+export type TaskWorkerMatch = {
+  /**
+   * The owner already asked this worker about this task (also after "Not for
+   * me"): show them as asked, with no way to ask again.
+   */
+  alreadyAsked: Scalars['Boolean']['output'];
+  /**
+   * Miles from the task to the worker's public point (never their exact base),
+   * to one decimal place.
+   */
+  distanceMiles: Scalars['Float']['output'];
+  /**
+   * The task's categories this worker fits, as the poster typed them: by their
+   * trade, or by one of their skills. Never empty.
+   */
+  matchedCategories: Array<Scalars['String']['output']>;
+  /** The worker, as their public profile shows them. */
+  worker: Worker;
+};
+
 /**
  * A conversation. Only participants can read it; each sees only the items whose
  * `visibleTo` includes them.
@@ -3584,13 +4083,57 @@ export enum ThreadAttentionKind {
   CompareQuotes = 'COMPARE_QUOTES',
   ConfirmDone = 'CONFIRM_DONE',
   Conflict = 'CONFLICT',
+  /** The viewer (the worker) has an unpaid invoice the customer disputed. */
+  InvoiceDisputed = 'INVOICE_DISPUTED',
+  /**
+   * Retired with Done and Failed (BE-155): `MARK_DONE`, `CONFIRM_DONE`,
+   * `ANSWER_FAILED` and `CONFLICT` are never returned.
+   */
   MarkDone = 'MARK_DONE',
+  /**
+   * The viewer (the worker) sent an invoice that is not paid yet: mark it paid
+   * once they have been paid.
+   */
+  MarkInvoicePaid = 'MARK_INVOICE_PAID',
+  /**
+   * The viewer (the customer) has an invoice to pay: sent, not paid and not
+   * disputed.
+   */
+  PayInvoice = 'PAY_INVOICE',
   /**
    * The viewer (a worker) was asked to quote on this OPEN task and has not
    * quoted or chosen "Not for me". Never for the owner.
    */
-  QuoteInvitation = 'QUOTE_INVITATION'
+  QuoteInvitation = 'QUOTE_INVITATION',
+  /**
+   * The viewer (the booked worker) can send their invoice: the booked start has
+   * passed and none is sent.
+   */
+  SendInvoice = 'SEND_INVOICE'
 }
+
+/**
+ * The worker an invitation to quote went to, as the customer's card in Messages
+ * shows them (BE-151): public details only, the same as their public profile. A
+ * deleted account shows as `name: "Deleted user"` with `deleted: true`, no
+ * avatar, no rating and no Pro.
+ */
+export type ThreadInvitedWorker = {
+  avatarUrl?: Maybe<Scalars['String']['output']>;
+  deleted: Scalars['Boolean']['output'];
+  /**
+   * Has Slashie Pro now: the Pro badge, by the same rule as `Worker.hasPro`
+   * (from what is stored, never asks Stripe).
+   */
+  hasPro: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  /**
+   * Unlocked reviews about this person, the same summary as the public profile.
+   * `average` stays null until `count` is at least 3.
+   */
+  ratingSummary: WorkerRatingSummary;
+  userId: Scalars['ID']['output'];
+};
 
 export type ThreadItem = {
   /** Message author or flash actor. Null for system flashes. */
@@ -3602,6 +4145,12 @@ export type ThreadItem = {
   flashKind?: Maybe<FlashKind>;
   id: Scalars['ID']['output'];
   imageUrl?: Maybe<Scalars['String']['output']>;
+  /**
+   * The worker a `QUOTE_INVITED` flash asked to quote (BE-151), for the card
+   * under it. The item is only ever read by the customer who asked and that
+   * worker. Null on every other item.
+   */
+  invitedWorker?: Maybe<ThreadInvitedWorker>;
   /** The viewer wrote the message or raised the flash. */
   isMine: Scalars['Boolean']['output'];
   orderId?: Maybe<Scalars['ID']['output']>;
@@ -3656,6 +4205,13 @@ export type ThreadParty = {
   deleted: Scalars['Boolean']['output'];
   /** Completed bookings this person posted. 0 when the account is deleted. */
   hostedCompletedCount: Scalars['Int']['output'];
+  /**
+   * The public tick (`worker.isVerified`), for the worker in this conversation
+   * (BE-169). True only on `Thread.otherParty` when that person is the worker
+   * and is verified. False for the customer, for a deleted account, and on a
+   * message's author.
+   */
+  isVerified: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   /**
    * Unlocked reviews about this person, the same summary as the public profile.
@@ -3720,16 +4276,37 @@ export type UpdateReviewInput = {
  * `OPEN`/`DRAFT`.
  */
 export type UpdateTaskInput = {
-  /** Budget and currency. */
+  /**
+   * A new price. Pass null to open the budget (workers quote their own price);
+   * leave it out to keep the current one (BE-139).
+   */
   budget?: InputMaybe<TaskBudgetInput>;
   /** Replaces all categories. Same rules as `CreateTaskInput.categories`. */
   categories?: InputMaybe<Array<Scalars['String']['input']>>;
   /** Date and time preference (before/flexible/exact). Pass null to clear. */
   datetime?: InputMaybe<TaskDateTimeInput>;
-  /** Detailed description of the job. */
+  /**
+   * Detailed description of the job. An empty string clears it (BE-153).
+   * Cleaned on save: see `Task.description`.
+   */
   description?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * Add or remove the urgent mark (BE-149). Adding it needs Slashie Pro
+   * (`PRO_REQUIRED`); removing it always works. Leave it out to keep it.
+   */
+  isUrgent?: InputMaybe<Scalars['Boolean']['input']>;
   /** Map-derived coordinates and place name for search. */
   location?: InputMaybe<TaskLocationInput>;
+  /**
+   * One method, from apps released before `paymentMethods`: it replaces the
+   * whole list. Ignored when `paymentMethods` is sent.
+   */
+  paymentMethod?: InputMaybe<TaskPaymentMethod>;
+  /**
+   * Replaces the payment methods the poster accepts (BE-148): at least one
+   * (`PAYMENT_METHOD_REQUIRED` for an empty list). Leave it out to keep them.
+   */
+  paymentMethods?: InputMaybe<Array<TaskPaymentMethod>>;
   /** Which profile contact channel may be shared with workers (re-snapshotted from profile). */
   preferredContactMethod?: InputMaybe<TaskContactMethod>;
   /** Short title for the task. */
@@ -3824,6 +4401,17 @@ export type User = {
    */
   hubTaskCategories: Array<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  /**
+   * Slashie Pro and quote usage for this account (BE-145): Pro belongs to the
+   * account, not the worker profile, so a customer has one too. Checked against
+   * Stripe. Owner (`me`) and admin only; null for every other viewer, and
+   * nothing is read for them. `worker.membership` reads the same.
+   *
+   * For now only a worker who has finished setup may subscribe: for anyone else
+   * `canUpgrade` and `canStartTrial` are false (customers get Pro features
+   * later). Quote counts are for quotes sent as a worker.
+   */
+  membership?: Maybe<WorkerMembership>;
   /** Orders where this user is customer or worker. */
   orders: Array<Order>;
   /**
@@ -4049,7 +4637,7 @@ export type WorkerFilter = {
   radiusMiles?: InputMaybe<Scalars['Float']['input']>;
   /** Case-insensitive partial match on profile name, legal name, tagline, bio, and location label. */
   search?: InputMaybe<Scalars['String']['input']>;
-  /** When true, only workers whose identity verification is `VERIFIED` are returned. */
+  /** When true, only verified workers are returned (`worker.isVerified`). */
   verifiedOnly?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -4065,11 +4653,17 @@ export type WorkerIdentityCheck = {
 export type WorkerMembership = {
   /** True when the worker has a Stripe customer id and can open the billing portal. */
   canManageBilling: Scalars['Boolean']['output'];
+  /**
+   * True when Checkout would start the free trial: one per account, never after
+   * a plan. False for an account that may not subscribe yet (see `canUpgrade`).
+   */
   canStartTrial: Scalars['Boolean']['output'];
   /**
    * True when the worker can start Checkout for Slashie Pro (no unlimited access, billing configured).
    * Also true while Slashie Pro given in admin runs until a date: Checkout's first
    * charge is then on that date (BE-119).
+   * For now false unless the account has a worker profile with setup finished
+   * (BE-145): Pro for customers is coming later.
    */
   canUpgrade: Scalars['Boolean']['output'];
   /** True when Stripe `cancel_at_period_end` is set on the live subscription. */
@@ -4352,6 +4946,26 @@ export enum WorkerVerificationCheck {
   TaxDetails = 'TAX_DETAILS'
 }
 
+/** Where to send the worker to do a provider check. */
+export type WorkerVerificationSession = {
+  clientToken?: Maybe<Scalars['String']['output']>;
+  provider: Scalars['String']['output'];
+  url?: Maybe<Scalars['String']['output']>;
+};
+
+/** Server settings for worker verification. No personal data. */
+export type WorkerVerificationSettings = {
+  /** Whether quoting and booking need the three checks now. */
+  gateEnabled: Scalars['Boolean']['output'];
+  identityProviderAvailable: Scalars['Boolean']['output'];
+  passportProviderAvailable: Scalars['Boolean']['output'];
+  /**
+   * Whether a share code and tax details can be saved (the encryption key is
+   * set). Clients show the verification steps when this or `gateEnabled` is true.
+   */
+  storageAvailable: Scalars['Boolean']['output'];
+};
+
 export type Worker = {
   /**
    * Slashie Pro (unlimited quotes) given by Slashie in admin (BE-117), or null.
@@ -4399,8 +5013,10 @@ export type Worker = {
    */
   identityVerification: IdentityVerificationStatus;
   /**
-   * Convenience flag derived from `identityVerification` — true only when
-   * identity verification is `VERIFIED`.
+   * The public tick (BE-163): right to work passed and not run out, and tax
+   * details on file. The ID check joins the rule once an ID provider is
+   * connected. Once the verification gate is on, only verified workers are
+   * public, so other people only ever see true.
    */
   isVerified: Scalars['Boolean']['output'];
   /**
@@ -4419,7 +5035,8 @@ export type Worker = {
   /**
    * Platform subscription plan and quote usage, checked against Stripe. Only the
    * worker themself (`me.worker`) and ops can read it: `FORBIDDEN` for anyone
-   * else, signed in or not.
+   * else, signed in or not. Slashie Pro belongs to the account (BE-145): this is
+   * the same as `me.membership`.
    */
   membership: WorkerMembership;
   /**
@@ -4441,6 +5058,13 @@ export type Worker = {
    * no `address`. Geo search matches on the public point.
    */
   preferredLocation: Location;
+  /**
+   * How the worker prefers to be paid (BE-155): any of Cash, Bank transfer and
+   * Pay by card, in that order. Each new invoice starts with them. The worker
+   * only; empty for everyone else, and until they choose. No bank details are
+   * stored.
+   */
+  preferredPaymentMethods: Array<TaskPaymentMethod>;
   /** Primary trade chosen at setup (`services.skills`). Null until chosen. */
   primaryCategory?: Maybe<WorkerPrimaryCategory>;
   profile: Profile;
@@ -4492,6 +5116,12 @@ export type Worker = {
    */
   skills: Array<Scalars['String']['output']>;
   tagline?: Maybe<Scalars['String']['output']>;
+  /**
+   * Tax details on file (BE-159), for the worker only; null for anyone else.
+   * Says whether they are complete and which kind was given. The number itself
+   * is never sent.
+   */
+  taxDetails?: Maybe<WorkerTaxDetailsStatus>;
   /**
    * The title the worker picked (BE-130, a Slashie Pro feature): one of
    * the setup trades, shown in the viewer's language on their profile (in place
@@ -4546,11 +5176,11 @@ export type MeQuery = { me: { id: string, email: string, emailVerified: boolean,
 
 export type UserAdminFieldsFragment = { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null };
 
-export type TaskListFieldsFragment = { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null };
+export type TaskListFieldsFragment = { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null };
 
 export type WorkerAdminFieldsFragment = { id: string, userId: string, legalName?: string | null, bio?: string | null, tagline?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, qualifications: Array<string>, quotesSentCount: number, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, user: { id: string, email: string }, preferredLocation: { name?: string | null, lat?: number | null, lng?: number | null }, serviceArea: { label?: string | null, radiusMiles?: number | null }, ratingSummary: { average?: number | null, count: number } };
 
-export type AdminTaskDossierFieldsFragment = { task: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }, poster?: { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null } | null, workers: Array<{ id: string, userId: string, legalName?: string | null, bio?: string | null, tagline?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, qualifications: Array<string>, quotesSentCount: number, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, user: { id: string, email: string }, preferredLocation: { name?: string | null, lat?: number | null, lng?: number | null }, serviceArea: { label?: string | null, radiusMiles?: number | null }, ratingSummary: { average?: number | null, count: number } }>, quotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, workerSuspended: boolean, price?: { amount: number, currency: Currency } | null, worker?: { id: string, email: string, profile: { name?: string | null }, worker?: { id: string, legalName?: string | null, isVerified: boolean, profile: { name?: string | null } } | null } | null }>, orders: Array<{ id: string, status: OrderStatus, createdAt: any, workerUserId: string, customerUserId: string, quoteId: string, bookedStart: any, bookedEnd?: any | null, autoDoneAt?: any | null, closedAt?: any | null, agreedPrice: { amount: number, currency: Currency }, pendingRequest?: { kind: OrderRequestKind, requestedByUserId: string, requestedAt: any } | null, rescheduleHistory: Array<{ previousStart: any, start: any, requestedByUserId: string, confirmedAt: any }> }>, activity: Array<{ source: AdminTaskActivitySource, type: string, title?: string | null, body?: string | null, createdAt: any, actorUserId?: string | null, visibleToUserIds: Array<string>, quoteId?: string | null, orderId?: string | null }> };
+export type AdminTaskDossierFieldsFragment = { task: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }, poster?: { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null } | null, workers: Array<{ id: string, userId: string, legalName?: string | null, bio?: string | null, tagline?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, qualifications: Array<string>, quotesSentCount: number, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, user: { id: string, email: string }, preferredLocation: { name?: string | null, lat?: number | null, lng?: number | null }, serviceArea: { label?: string | null, radiusMiles?: number | null }, ratingSummary: { average?: number | null, count: number } }>, quotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, workerSuspended: boolean, price?: { amount: number, currency: Currency } | null, worker?: { id: string, email: string, profile: { name?: string | null }, worker?: { id: string, legalName?: string | null, isVerified: boolean, profile: { name?: string | null } } | null } | null }>, orders: Array<{ id: string, status: OrderStatus, createdAt: any, workerUserId: string, customerUserId: string, quoteId: string, bookedStart: any, bookedEnd?: any | null, closedAt?: any | null, agreedPrice: { amount: number, currency: Currency }, pendingRequest?: { kind: OrderRequestKind, requestedByUserId: string, requestedAt: any } | null, rescheduleHistory: Array<{ previousStart: any, start: any, requestedByUserId: string, confirmedAt: any }> }>, activity: Array<{ source: AdminTaskActivitySource, type: string, title?: string | null, body?: string | null, createdAt: any, actorUserId?: string | null, visibleToUserIds: Array<string>, quoteId?: string | null, orderId?: string | null }> };
 
 export type AdminTasksQueryVariables = Exact<{
   filter?: InputMaybe<AdminTaskFilter>;
@@ -4559,14 +5189,14 @@ export type AdminTasksQueryVariables = Exact<{
 }>;
 
 
-export type AdminTasksQuery = { adminTasks: { nextCursor?: string | null, items: Array<{ id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }> } };
+export type AdminTasksQuery = { adminTasks: { nextCursor?: string | null, items: Array<{ id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }> } };
 
 export type AdminTaskQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type AdminTaskQuery = { adminTask: { task: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }, poster?: { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null } | null, workers: Array<{ id: string, userId: string, legalName?: string | null, bio?: string | null, tagline?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, qualifications: Array<string>, quotesSentCount: number, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, user: { id: string, email: string }, preferredLocation: { name?: string | null, lat?: number | null, lng?: number | null }, serviceArea: { label?: string | null, radiusMiles?: number | null }, ratingSummary: { average?: number | null, count: number } }>, quotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, workerSuspended: boolean, price?: { amount: number, currency: Currency } | null, worker?: { id: string, email: string, profile: { name?: string | null }, worker?: { id: string, legalName?: string | null, isVerified: boolean, profile: { name?: string | null } } | null } | null }>, orders: Array<{ id: string, status: OrderStatus, createdAt: any, workerUserId: string, customerUserId: string, quoteId: string, bookedStart: any, bookedEnd?: any | null, autoDoneAt?: any | null, closedAt?: any | null, agreedPrice: { amount: number, currency: Currency }, pendingRequest?: { kind: OrderRequestKind, requestedByUserId: string, requestedAt: any } | null, rescheduleHistory: Array<{ previousStart: any, start: any, requestedByUserId: string, confirmedAt: any }> }>, activity: Array<{ source: AdminTaskActivitySource, type: string, title?: string | null, body?: string | null, createdAt: any, actorUserId?: string | null, visibleToUserIds: Array<string>, quoteId?: string | null, orderId?: string | null }> } };
+export type AdminTaskQuery = { adminTask: { task: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null }, poster?: { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null } | null, workers: Array<{ id: string, userId: string, legalName?: string | null, bio?: string | null, tagline?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, qualifications: Array<string>, quotesSentCount: number, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, user: { id: string, email: string }, preferredLocation: { name?: string | null, lat?: number | null, lng?: number | null }, serviceArea: { label?: string | null, radiusMiles?: number | null }, ratingSummary: { average?: number | null, count: number } }>, quotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, workerSuspended: boolean, price?: { amount: number, currency: Currency } | null, worker?: { id: string, email: string, profile: { name?: string | null }, worker?: { id: string, legalName?: string | null, isVerified: boolean, profile: { name?: string | null } } | null } | null }>, orders: Array<{ id: string, status: OrderStatus, createdAt: any, workerUserId: string, customerUserId: string, quoteId: string, bookedStart: any, bookedEnd?: any | null, closedAt?: any | null, agreedPrice: { amount: number, currency: Currency }, pendingRequest?: { kind: OrderRequestKind, requestedByUserId: string, requestedAt: any } | null, rescheduleHistory: Array<{ previousStart: any, start: any, requestedByUserId: string, confirmedAt: any }> }>, activity: Array<{ source: AdminTaskActivitySource, type: string, title?: string | null, body?: string | null, createdAt: any, actorUserId?: string | null, visibleToUserIds: Array<string>, quoteId?: string | null, orderId?: string | null }> } };
 
 export type AdminUsersQueryVariables = Exact<{
   search?: InputMaybe<Scalars['String']['input']>;
@@ -4595,7 +5225,7 @@ export type AdminUpdateTaskMutationVariables = Exact<{
 }>;
 
 
-export type AdminUpdateTaskMutation = { adminUpdateTask: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null } };
+export type AdminUpdateTaskMutation = { adminUpdateTask: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null } };
 
 export type AdminSetTaskSuspendedMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -4603,7 +5233,7 @@ export type AdminSetTaskSuspendedMutationVariables = Exact<{
 }>;
 
 
-export type AdminSetTaskSuspendedMutation = { adminSetTaskSuspended: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, type: TaskBudgetType, paymentMethod: TaskPaymentMethod } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null } };
+export type AdminSetTaskSuspendedMutation = { adminSetTaskSuspended: { id: string, title: string, description: string, categories: Array<string>, status: TaskStatus, views: number, paymentMethods: Array<TaskPaymentMethod>, suspension?: { bySlashie: boolean, posterSuspended: boolean } | null, datetime?: { date?: string | null, time?: string | null, type: TaskDateTimeType } | null, budget?: { amount: number, currency: Currency, unit: TaskBudgetUnit, customUnit?: string | null } | null, location: { lat?: number | null, lng?: number | null, name?: string | null, address?: string | null }, poster?: { id: string, email: string, profile: { name?: string | null, avatarUrl?: string | null } } | null } };
 
 export type AdminUpdateUserMutationVariables = Exact<{
   id: Scalars['ID']['input'];

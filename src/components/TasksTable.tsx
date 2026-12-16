@@ -14,6 +14,7 @@ import { displayName, formatMoney } from '@/lib/dossier'
 import { bboxesEqual, taskCoordinates } from '@/lib/geo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { nextSort } from '@/lib/listParams'
+import { OPEN_BUDGET_LABEL, budgetUnitLabel } from '@/lib/taskBudget'
 import {
   isTaskSuspended,
   suspensionReason,
@@ -183,9 +184,11 @@ export function TasksTable() {
       sortKey: 'budget',
       render: (task) => (
         <>
-          {formatMoney(task.budget?.amount, task.budget?.currency)}
-          {task.budget?.type ? (
-            <span className="meta"> · {task.budget.type}</span>
+          {task.budget
+            ? formatMoney(task.budget.amount, task.budget.currency)
+            : OPEN_BUDGET_LABEL}
+          {budgetUnitLabel(task.budget) ? (
+            <span className="meta"> · {budgetUnitLabel(task.budget)}</span>
           ) : null}
         </>
       ),
@@ -433,7 +436,7 @@ function TaskCard({ task }: { task: TaskListRow }) {
       <p className="meta">
         {task.categories.join(', ')}
         {task.poster ? ` · ${displayName(task.poster)}` : ''}
-        {` · ${formatMoney(task.budget?.amount, task.budget?.currency)}`}
+        {` · ${task.budget ? formatMoney(task.budget.amount, task.budget.currency) : OPEN_BUDGET_LABEL}`}
       </p>
       {suspended ? (
         <p className="meta">Suspended {suspensionReason(task.suspension)}</p>

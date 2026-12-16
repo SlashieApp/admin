@@ -7,12 +7,22 @@ import { AdminTasks, AdminUpdateTask } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
+  CUSTOM_UNIT_MAX,
+  TASK_BUDGET_UNITS,
+  TASK_PAYMENT_METHODS,
+  budgetUnitOptionLabel,
+  normalizePaymentMethods,
+  paymentMethodLabel,
+} from '@/lib/taskBudget'
+import {
   TASK_STATUSES,
   buildAdminUpdateTaskInput,
+  taskEditFormError,
   taskToFormValues,
   type TaskEditFormValues,
 } from '@/lib/taskInput'
-import { Currency, TaskBudgetType, TaskPaymentMethod } from '@codegen/schema'
+import { Currency, TaskBudgetUnit } from '@codegen/schema'
+import type { TaskPaymentMethod } from '@codegen/schema'
 import type {
   AdminTasksQuery,
   AdminUpdateTaskMutation,
@@ -26,6 +36,7 @@ type Props = {
 export function TaskEditForm({ taskId, hidePageHead }: Props) {
   const router = useRouter()
   const [values, setValues] = useState<TaskEditFormValues | null>(null)
+  const [hadPaymentMethods, setHadPaymentMethods] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveOk, setSaveOk] = useState<string | null>(null)
@@ -40,7 +51,9 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
       try {
         const task = await loadTask(taskId)
         if (cancelled) return
-        setValues(taskToFormValues(task))
+        const loaded = taskToFormValues(task)
+        setValues(loaded)
+        setHadPaymentMethods(loaded.paymentMethods.length > 0)
       } catch (error) {
         if (!cancelled) setLoadError(graphqlErrorMessage(error))
       } finally {
@@ -64,9 +77,14 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!values) return
+    setSaveOk(null)
+    const formError = taskEditFormError(values, hadPaymentMethods)
+    if (formError) {
+      setSaveError(formError)
+      return
+    }
     setSaving(true)
     setSaveError(null)
-    setSaveOk(null)
     try {
       const result = await apolloClient.mutate<AdminUpdateTaskMutation>({
         mutation: AdminUpdateTask,
@@ -77,7 +95,9 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
       })
       const updated = result.data?.adminUpdateTask
       if (!updated) throw new Error('adminUpdateTask returned no task')
-      setValues(taskToFormValues(updated))
+      const saved = taskToFormValues(updated)
+      setValues(saved)
+      setHadPaymentMethods(saved.paymentMethods.length > 0)
       setSaveOk('Saved with god-mode adminUpdateTask.')
     } catch (error) {
       setSaveError(graphqlErrorMessage(error))
@@ -229,41 +249,81 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
         </div>
         <div className="grid-2">
           <label className="field">
-            Type
+            Unit
             <select
               className="input"
-              value={values.budgetType}
+              value={values.budgetUnit}
               onChange={(e) =>
-                patch('budgetType', e.target.value as TaskBudgetType)
+                patch('budgetUnit', e.target.value as TaskBudgetUnit)
               }
             >
-              <option value={TaskBudgetType.OneOff}>ONE_OFF</option>
-              <option value={TaskBudgetType.PerDay}>PER_DAY</option>
-              <option value={TaskBudgetType.PerHour}>PER_HOUR</option>
+              {TASK_BUDGET_UNITS.map((unit) => (
+                <option key={unit} value={unit}>
+                  {budgetUnitOptionLabel(unit)}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="field">
-            Payment
-            <select
-              className="input"
-              value={values.paymentMethod}
-              onChange={(e) =>
-                patch('paymentMethod', e.target.value as TaskPaymentMethod)
-              }
-            >
-              <option value={TaskPaymentMethod.Cash}>CASH</option>
-              <option value={TaskPaymentMethod.BankTransfer}>
-                BANK_TRANSFER
-              </option>
-            </select>
-          </label>
+          {values.budgetUnit === TaskBudgetUnit.Custom ? (
+            <label className="field">
+              Custom unit
+              <input
+                className="input"
+                value={values.budgetCustomUnit}
+                maxLength={CUSTOM_UNIT_MAX}
+                placeholder="per room"
+                onChange={(e) => patch('budgetCustomUnit', e.target.value)}
+              />
+            </label>
+          ) : null}
         </div>
+        <p className="muted">
+          Leave the amount empty to keep the budget as it is. An open budget
+          has no amount.
+        </p>
+      </fieldset>
+
+      <fieldset className="fieldset">
+        <legend>Payment methods</legend>
+        {TASK_PAYMENT_METHODS.map((method) => (
+          <label className="check" key={method}>
+            <input
+              type="checkbox"
+              checked={values.paymentMethods.includes(method)}
+              onChange={(e) =>
+                patch(
+                  'paymentMethods',
+                  togglePaymentMethod(
+                    values.paymentMethods,
+                    method,
+                    e.target.checked,
+                  ),
+                )
+              }
+            />
+            {paymentMethodLabel(method)}
+          </label>
+        ))}
+        <p className="muted">
+          The customer pays the worker directly. Tick every method the task
+          accepts.
+        </p>
       </fieldset>
 
       <button className="btn btn-primary" type="submit" disabled={saving}>
         {saving ? 'Saving…' : 'Save god-mode update'}
       </button>
     </form>
+  )
+}
+
+function togglePaymentMethod(
+  current: readonly TaskPaymentMethod[],
+  method: TaskPaymentMethod,
+  on: boolean,
+): TaskPaymentMethod[] {
+  return normalizePaymentMethods(
+    on ? [...current, method] : current.filter((value) => value !== method),
   )
 }
 

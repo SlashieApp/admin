@@ -148,6 +148,50 @@ describe('admin MCP tools', () => {
     expect(calls[0]?.query).not.toMatch(/\bhidden\b/)
   })
 
+  it('sends a budget unit and the accepted payment methods', async () => {
+    const { client, calls } = fakeClient({
+      AdminUpdateTask: { adminUpdateTask: { id: 'task-1' } },
+    })
+    const result = await callTool(client, 'update_task', {
+      id: 'task-1',
+      budget: { amount: 40, currency: 'GBP', unit: 'CUSTOM', customUnit: 'per room' },
+      paymentMethods: ['CARD', 'CASH'],
+    })
+    expect(result.isError).toBe(false)
+    expect(calls[0]?.variables).toEqual({
+      id: 'task-1',
+      input: {
+        budget: { amount: 40, currency: 'GBP', unit: 'CUSTOM', customUnit: 'per room' },
+        paymentMethods: ['CASH', 'CARD'],
+      },
+    })
+    expect(calls[0]?.query).not.toMatch(/\bautoDoneAt\b/)
+    expect(calls[0]?.query).toMatch(/\bpaymentMethods\b/)
+  })
+
+  it('refuses the old budget shape, a custom unit without words, and an empty method list', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [
+        { budget: { amount: 40, currency: 'GBP', type: 'ONE_OFF', paymentMethod: 'CASH' } },
+        'budget.type',
+      ],
+      [{ budget: { amount: 40, currency: 'GBP', unit: 'CUSTOM' } }, 'customUnit'],
+      [
+        { budget: { amount: 40, currency: 'GBP', unit: 'TOTAL', customUnit: 'per room' } },
+        'only goes with unit CUSTOM',
+      ],
+      [{ paymentMethods: [] }, 'at least one payment method'],
+      [{ paymentMethods: ['CHEQUE'] }, 'paymentMethods must be any of'],
+    ]
+    for (const [args, message] of cases) {
+      const { client, calls } = fakeClient()
+      const refused = await callTool(client, 'update_task', { id: 'task-1', ...args })
+      expect(refused.isError).toBe(true)
+      expect(text(refused)).toContain(message)
+      expect(calls).toEqual([])
+    }
+  })
+
   it('lists tasks with the same variables as the panel', async () => {
     const { client, calls } = fakeClient({
       AdminTasks: { adminTasks: { items: [], nextCursor: null } },

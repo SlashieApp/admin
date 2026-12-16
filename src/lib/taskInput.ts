@@ -1,10 +1,16 @@
 import type { AdminUpdateTaskInput } from '@codegen/schema'
 import {
   Currency,
-  TaskBudgetType,
-  TaskPaymentMethod,
+  TaskBudgetUnit,
+  type TaskPaymentMethod,
   TaskStatus,
 } from '@codegen/schema'
+
+import {
+  CUSTOM_UNIT_MAX,
+  TASK_BUDGET_UNITS,
+  normalizePaymentMethods,
+} from './taskBudget'
 
 export const TASK_STATUSES = Object.values(TaskStatus)
 
@@ -20,8 +26,11 @@ export type TaskEditFormValues = {
   locationLng: string
   budgetAmount: string
   budgetCurrency: Currency
-  budgetType: TaskBudgetType
-  paymentMethod: TaskPaymentMethod
+  budgetUnit: TaskBudgetUnit
+  /** The poster's own unit, sent only with `CUSTOM`. */
+  budgetCustomUnit: string
+  /** Every method the task accepts (`AdminUpdateTaskInput.paymentMethods`). */
+  paymentMethods: TaskPaymentMethod[]
 }
 
 export type TaskEditSource = {
@@ -38,9 +47,10 @@ export type TaskEditSource = {
   budget?: {
     amount?: number | null
     currency?: Currency | string | null
-    type?: TaskBudgetType | string | null
-    paymentMethod?: TaskPaymentMethod | string | null
+    unit?: TaskBudgetUnit | string | null
+    customUnit?: string | null
   } | null
+  paymentMethods?: readonly (TaskPaymentMethod | string)[] | null
 }
 
 function asEnum<T extends string>(
@@ -73,17 +83,41 @@ export function taskToFormValues(task: TaskEditSource): TaskEditFormValues {
       Object.values(Currency),
       Currency.Gbp,
     ),
-    budgetType: asEnum(
-      task.budget?.type ?? undefined,
-      Object.values(TaskBudgetType),
-      TaskBudgetType.OneOff,
+    budgetUnit: asEnum(
+      task.budget?.unit ?? undefined,
+      TASK_BUDGET_UNITS,
+      TaskBudgetUnit.Total,
     ),
-    paymentMethod: asEnum(
-      task.budget?.paymentMethod ?? undefined,
-      Object.values(TaskPaymentMethod),
-      TaskPaymentMethod.Cash,
-    ),
+    budgetCustomUnit: task.budget?.customUnit?.trim() ?? '',
+    paymentMethods: normalizePaymentMethods(task.paymentMethods),
   }
+}
+
+/**
+ * What stops the form saving, or null. `hadPaymentMethods` is whether the task
+ * accepted any method when it was loaded: a task cannot be left with none, but
+ * an older task saved without one can still have its other fields edited.
+ */
+export function taskEditFormError(
+  values: TaskEditFormValues,
+  hadPaymentMethods: boolean,
+): string | null {
+  const amount = Number.parseFloat(values.budgetAmount)
+  if (
+    Number.isFinite(amount) &&
+    amount > 0 &&
+    values.budgetUnit === TaskBudgetUnit.Custom
+  ) {
+    const custom = values.budgetCustomUnit.trim()
+    if (!custom) return 'Enter the custom unit, for example "per room".'
+    if (custom.length > CUSTOM_UNIT_MAX) {
+      return `Keep the custom unit to ${CUSTOM_UNIT_MAX} characters or fewer.`
+    }
+  }
+  if (hadPaymentMethods && values.paymentMethods.length === 0) {
+    return 'Tick at least one payment method.'
+  }
+  return null
 }
 
 /** "Plumbing, Leaky tap" → ["Plumbing", "Leaky tap"]; the API trims, dedupes and checks 1 to 10. */
@@ -121,10 +155,16 @@ export function buildAdminUpdateTaskInput(
     input.budget = {
       amount,
       currency: values.budgetCurrency,
-      type: values.budgetType,
-      paymentMethod: values.paymentMethod,
+      unit: values.budgetUnit,
+      ...(values.budgetUnit === TaskBudgetUnit.Custom
+        ? { customUnit: values.budgetCustomUnit.trim() }
+        : {}),
     }
   }
+
+  // An empty list is refused by the API; none ticked leaves the task as it is.
+  const paymentMethods = normalizePaymentMethods(values.paymentMethods)
+  if (paymentMethods.length > 0) input.paymentMethods = paymentMethods
 
   return input
 }

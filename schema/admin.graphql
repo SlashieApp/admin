@@ -238,6 +238,13 @@ input AdminUpdateTaskInput {
   """
   categories: [String!]
   budget: TaskBudgetInput
+  """
+  Every payment method the task accepts (BE-170), as on the poster's own edit
+  (BE-148): stored in the order Cash, Bank transfer, Pay by card. Null or left
+  out changes nothing; an empty list is refused (`PAYMENT_METHOD_REQUIRED`).
+  It wins over the older `budget.paymentMethod`, which never changes this list.
+  """
+  paymentMethods: [TaskPaymentMethod!]
   location: TaskLocationInput
   """
   Date and time preference. Pass null to clear.
@@ -710,6 +717,10 @@ type WorkerMembership {
   When Stripe recorded the subscription cancellation, if available.
   """
   canceledAt: DateTime
+  """
+  True when Checkout would start the free trial: one per account, never after
+  a plan. False for an account that may not subscribe yet (see `canUpgrade`).
+  """
   canStartTrial: Boolean!
   """
   True when the worker has a Stripe customer id and can open the billing portal.
@@ -719,6 +730,8 @@ type WorkerMembership {
   True when the worker can start Checkout for Slashie Pro (no unlimited access, billing configured).
   Also true while Slashie Pro given in admin runs until a date: Checkout's first
   charge is then on that date (BE-119).
+  For now false unless the account has a worker profile with setup finished
+  (BE-145): Pro for customers is coming later.
   """
   canUpgrade: Boolean!
 }
@@ -731,22 +744,120 @@ type PortalSessionPayload {
   url: String!
 }
 
+"""
+Why a promo code can't be used (BE-140). Clients word these.
+"""
+enum PromoCodeProblem {
+  """
+  No such active code.
+  """
+  NOT_FOUND
+  """
+  The code has passed its end date.
+  """
+  EXPIRED
+  """
+  The code has been used as many times as it may be.
+  """
+  USED_UP
+  """
+  The code is for another plan, currency or a larger amount.
+  """
+  NOT_FOR_THIS_PLAN
+  """
+  A first-time-only code can't be used with a free trial.
+  """
+  FIRST_TIME_ONLY
+}
+
+"""
+How long a promo code's discount lasts (BE-140).
+"""
+enum PromoCodeDuration {
+  """
+  The first paid invoice only.
+  """
+  ONCE
+  """
+  `durationInMonths` months of paid invoices.
+  """
+  REPEATING
+  FOREVER
+}
+
+"""
+What a promo code gives this worker (BE-140). With a free trial
+(`startsAfterTrial`), the discount is added as the trial ends, so its months
+are paid months.
+"""
+type PromoCodeCheck {
+  """
+  The code as typed, trimmed.
+  """
+  code: String!
+  valid: Boolean!
+  """
+  Why it can't be used; null when valid.
+  """
+  problem: PromoCodeProblem
+  """
+  Percent off, e.g. 50; null for an amount off.
+  """
+  percentOff: Float
+  """
+  Amount off in minor units (pence); null for a percent off.
+  """
+  amountOff: Int
+  """
+  The amount off's currency (ISO, lower case).
+  """
+  currency: String
+  duration: PromoCodeDuration
+  durationInMonths: Int
+  """
+  The worker's Checkout would start a free trial, so the discount starts after it.
+  """
+  startsAfterTrial: Boolean!
+}
+
+extend type Query {
+  """
+  Check a promo code for the signed-in account before Checkout (BE-140).
+  Slashie Pro belongs to the account (BE-145), so no worker profile is needed
+  to check. At most 10 checks (here and in Checkout) per 15 minutes
+  (`PROMO_CODE_RATE_LIMITED`).
+  """
+  checkPromoCode(code: String!): PromoCodeCheck! @auth
+}
+
 extend type Mutation {
   """
-  Start Stripe Checkout for Slashie Pro. Requires an existing Worker profile.
+  Start Stripe Checkout for the account's Slashie Pro (BE-145: Pro belongs to
+  the account). For now only a worker who has finished setup may subscribe:
+  anyone else gets `WORKER_SETUP_REQUIRED` (`membership.canUpgrade` is false).
+  `ALREADY_SUBSCRIBED` while Pro is live; `CHECKOUT_NOT_ALLOWED` otherwise.
+
+  `promoCode` (BE-140): a code typed on our page. Without a trial it is applied
+  at Checkout; with one it is saved and added as the trial ends. A code that
+  can't be used fails with `PROMO_CODE_INVALID` (`extensions.problem` is a
+  `PromoCodeProblem`); checks are limited as for `checkPromoCode`. With no
+  code, Stripe's own code field shows only when there's no trial.
   """
   createWorkerSubscriptionCheckout(
     successUrl: String!
     cancelUrl: String!
+    promoCode: String
   ): CheckoutSessionPayload! @auth
 
   """
-  Open Stripe Customer Portal for the worker's subscription. Requires stripeCustomerId.
+  Open Stripe Customer Portal for the account's Slashie Pro. Requires a Stripe
+  customer (`BILLING_CUSTOMER_REQUIRED`).
   """
   createWorkerBillingPortal(returnUrl: String!): PortalSessionPayload! @auth
 
   """
-  Force Stripe subscription reconcile and return fresh membership (e.g. after Checkout return).
+  Force Stripe subscription reconcile and return the account's fresh membership
+  (e.g. after Checkout return).
   """
   syncWorkerBilling: WorkerMembership! @auth
 }
@@ -894,6 +1005,24 @@ enum FlashKind {
   ORDER_COMPLETED
   ORDER_CANCELLED
   """
+  The worker sent an invoice, or replaced it (BE-155). Carries `orderId`; read
+  the live invoice from the order.
+  """
+  INVOICE_SENT
+  """
+  The customer disputed the invoice.
+  """
+  INVOICE_DISPUTED
+  """
+  The invoice was marked paid: the job is completed.
+  """
+  INVOICE_PAID
+  """
+  For the worker only, after the booked end, a day later and a week later
+  while no invoice is paid: send your invoice, or mark it paid.
+  """
+  INVOICE_REMINDER
+  """
   Ask the viewer to review the other party. Carries `orderId`.
   """
   REVIEW_PROMPT
@@ -964,6 +1093,36 @@ type ThreadParty {
   Completed bookings this person did as the worker. 0 when the account is deleted.
   """
   completedJobsCount: Int!
+  """
+  The public tick (`worker.isVerified`), for the worker in this conversation
+  (BE-169). True only on `Thread.otherParty` when that person is the worker
+  and is verified. False for the customer, for a deleted account, and on a
+  message's author.
+  """
+  isVerified: Boolean!
+}
+
+"""
+The worker an invitation to quote went to, as the customer's card in Messages
+shows them (BE-151): public details only, the same as their public profile. A
+deleted account shows as `name: "Deleted user"` with `deleted: true`, no
+avatar, no rating and no Pro.
+"""
+type ThreadInvitedWorker {
+  userId: ID!
+  name: String!
+  avatarUrl: String
+  deleted: Boolean!
+  """
+  Unlocked reviews about this person, the same summary as the public profile.
+  `average` stays null until `count` is at least 3.
+  """
+  ratingSummary: WorkerRatingSummary!
+  """
+  Has Slashie Pro now: the Pro badge, by the same rule as `Worker.hasPro`
+  (from what is stored, never asks Stripe).
+  """
+  hasPro: Boolean!
 }
 
 """
@@ -973,10 +1132,33 @@ enum ThreadAttentionKind {
   COMPARE_QUOTES
   ANSWER_RESCHEDULE
   ANSWER_CANCEL
+  """
+  Retired with Done and Failed (BE-155): `MARK_DONE`, `CONFIRM_DONE`,
+  `ANSWER_FAILED` and `CONFLICT` are never returned.
+  """
   MARK_DONE
   CONFIRM_DONE
   ANSWER_FAILED
   CONFLICT
+  """
+  The viewer (the booked worker) can send their invoice: the booked start has
+  passed and none is sent.
+  """
+  SEND_INVOICE
+  """
+  The viewer (the worker) sent an invoice that is not paid yet: mark it paid
+  once they have been paid.
+  """
+  MARK_INVOICE_PAID
+  """
+  The viewer (the worker) has an unpaid invoice the customer disputed.
+  """
+  INVOICE_DISPUTED
+  """
+  The viewer (the customer) has an invoice to pay: sent, not paid and not
+  disputed.
+  """
+  PAY_INVOICE
   """
   The viewer (a worker) was asked to quote on this OPEN task and has not
   quoted or chosen "Not for me". Never for the owner.
@@ -1109,6 +1291,12 @@ type ThreadItem
   booked.
   """
   quote: Quote
+  """
+  The worker a `QUOTE_INVITED` flash asked to quote (BE-151), for the card
+  under it. The item is only ever read by the customer who asked and that
+  worker. Null on every other item.
+  """
+  invitedWorker: ThreadInvitedWorker
   orderId: ID
   createdAt: DateTime! @column(overrideType: "Date")
 }
@@ -1327,13 +1515,19 @@ extend type Subscription {
 }
 
 """
-Order lifecycle (BE-66 / BE-67 / BE-125). Until 24 hours before the booked start either
+Order lifecycle (BE-66 / BE-125 / BE-155). Until 24 hours before the booked start either
 party may cancel on their own (`cancelOrder`, final). Before the booked start either
 party may request a reschedule or a cancellation, which the other party confirms or
 declines; the other party may also answer a reschedule with new times of their own,
-which replace it. A request nobody answers lapses at the booked start. On or after
-the booked start only Done / Failed apply: both Done → COMPLETED, Done vs Failed →
-CONFLICT, both Failed → CANCELLED. CONFLICT exits only through an accepted cancellation.
+which replace it. A request made before the booked start that nobody answers lapses
+at it.
+
+From the booked start (BE-155) the worker sends an invoice (`sendOrderInvoice`) and
+marks it paid (`markOrderInvoicePaid`): a paid invoice is the only thing that makes
+an order COMPLETED. The customer may dispute the invoice (`disputeOrderInvoice`),
+which changes no status. A job that did not happen is cancelled by request
+(`requestOrderCancellation`), which either party may make after the booked start too.
+Done, Failed and the 7-day auto-Done are retired.
 """
 enum OrderStatus {
   ACTIVE
@@ -1348,7 +1542,9 @@ enum OrderStatus {
   """
   CANCEL_REQUESTED
   """
-  One party marked Done and the other Failed.
+  Retired (BE-155): one party had marked Done and the other Failed. No order
+  enters it any more. One still in it takes an invoice like an ACTIVE order,
+  and is ACTIVE once it has one; it can also be cancelled by request.
   """
   CONFLICT
   COMPLETED
@@ -1421,7 +1617,16 @@ type OrderSnapshot {
   contactMethod: String
   quoteMessage: String
   budgetAmount: Float
+  """
+  Every payment method the task accepted when the quote was accepted
+  (BE-148). An order from before it answers its one method, or none.
+  """
+  paymentMethods: [TaskPaymentMethod!]!
+  """
+  The first of Cash and Bank transfer among them; null for card only.
+  """
   paymentMethod: TaskPaymentMethod
+    @deprecated(reason: "Use `paymentMethods` (BE-148).")
 }
 
 type OrderPendingRequest {
@@ -1453,6 +1658,73 @@ type OrderCloseAction {
   Only set on the viewer's own action.
   """
   failedReason: OrderFailedReason
+}
+
+"""
+The customer disagrees with the invoice (BE-155). Slashie does not step in: it
+is a mark both parties see, with the customer's reason.
+"""
+type OrderInvoiceDispute {
+  reason: String!
+  at: DateTime!
+}
+
+"""
+The worker's invoice for a booking (BE-155): a payment request between the two
+people. Slashie takes and holds no payment, and this is not a VAT invoice.
+There is one live invoice per order; sending again replaces it until it is
+paid.
+"""
+type OrderInvoice {
+  """
+  The total the worker asks for. Starts at the agreed price; the worker may
+  change it.
+  """
+  amount: Float!
+  currency: Currency!
+  """
+  The worker's short note (500 characters). Null when they wrote none.
+  """
+  note: String
+  """
+  How the worker wants to be paid: one or more, in the fixed order Cash, Bank
+  transfer, Pay by card. No bank details are stored; the worker shares those
+  in chat or in `note`.
+  """
+  paymentMethods: [TaskPaymentMethod!]!
+  """
+  1 for the first invoice sent on this order, 2 for its replacement, and so on.
+  """
+  number: Int!
+  sentAt: DateTime!
+  """
+  When the worker marked it paid. Final. The order is COMPLETED from then.
+  """
+  paidAt: DateTime
+  """
+  Set while the customer disputes this invoice. A replacement clears it.
+  """
+  dispute: OrderInvoiceDispute
+}
+
+"""
+A total (defaults to the agreed price), an optional note and the payment
+methods (default: the worker's saved `preferredPaymentMethods`, else the ones
+the task accepted, else Cash).
+"""
+input SendOrderInvoiceInput {
+  """
+  In pounds, at most two decimals, above 0 and at most 100000.
+  """
+  amount: Float
+  """
+  At most 500 characters. Blank reads as none.
+  """
+  note: String
+  """
+  At least one when given. Unknown values are dropped.
+  """
+  paymentMethods: [TaskPaymentMethod!]
 }
 
 """
@@ -1490,6 +1762,12 @@ type Order
       }
       { path: "autoDoneAt", type: "Date | null" }
       { path: "closedAt", type: "Date | null" }
+      {
+        path: "invoice?"
+        type: "{ amountPence: number, currency: string, note: string | null, paymentMethods: string[], number: number, sentAt: Date, paidAt: Date | null, dispute: { reason: string, at: Date } | null } | null"
+      }
+      { path: "reviewsOpenedAt?", type: "Date | null" }
+      { path: "invoiceRemindersSent?", type: "number" }
       { path: "rev", type: "number" }
     ]
   )
@@ -1503,18 +1781,46 @@ type Order
   agreedPrice: OrderAgreedPrice!
   snapshot: OrderSnapshot!
   """
-  Exact booked start (the accepted or rescheduled slot). Gates Done / Failed.
+  Exact booked start (the accepted or rescheduled slot). The invoice can be
+  sent from it.
   """
   bookedStart: DateTime!
   bookedEnd: DateTime
   pendingRequest: OrderPendingRequest
   rescheduleHistory: [OrderReschedule!]!
   myCloseAction: OrderCloseAction
+    @deprecated(reason: "Done and Failed are retired (BE-155). Always null.")
   counterpartyCloseAction: OrderCloseAction
-  """
-  When the other party is auto-marked Done (7 days after a one-sided Done).
-  """
+    @deprecated(reason: "Done and Failed are retired (BE-155). Always null.")
   autoDoneAt: DateTime
+    @deprecated(reason: "The auto-Done is retired (BE-155). Always null.")
+  """
+  The live invoice (BE-155), for the order's two parties. Null until the
+  worker sends one.
+  """
+  invoice: OrderInvoice
+  """
+  The viewer is the worker and may send an invoice now, or replace the one
+  sent: the booked start has passed, the order is ACTIVE (or a retired
+  CONFLICT) with no request pending, the invoice is not paid and has not been
+  sent 10 times. A frozen booking still refuses the mutation.
+  """
+  canSendInvoice: Boolean!
+  """
+  The viewer is the worker and may mark the invoice paid now: one is sent and
+  not paid, and the order is ACTIVE.
+  """
+  canMarkInvoicePaid: Boolean!
+  """
+  The viewer is the customer and may dispute the invoice now: one is sent
+  (paid or not), it is not disputed yet, and the order is not cancelled.
+  """
+  canDisputeInvoice: Boolean!
+  """
+  When reviews opened for both parties (BE-155): the invoice was marked paid,
+  or the customer disputed it, whichever came first. Null until then.
+  """
+  reviewsOpenedAt: DateTime
   """
   When the order reached COMPLETED or CANCELLED.
   """
@@ -1522,9 +1828,10 @@ type Order
   """
   Until when either party may cancel on their own (`cancelOrder`): 24 hours
   before the booked start (BE-125). Null when the booking cannot be cancelled
-  that way any more: it is over (COMPLETED, CANCELLED) or in CONFLICT. Inside
-  the last 24 hours only `requestOrderCancellation` (the other party agrees)
-  is left. Apps show the one-sided cancel while `now` is before this time.
+  that way any more: it is over (COMPLETED, CANCELLED) or in a retired
+  CONFLICT. From 24 hours before the booked start, and after it, only
+  `requestOrderCancellation` (the other party agrees) is left. Apps show the
+  one-sided cancel while `now` is before this time.
   """
   oneSidedCancelUntil: DateTime
   createdAt: DateTime! @column(overrideType: "Date")
@@ -1607,9 +1914,11 @@ extend type Mutation {
   """
   cancelOrder(orderId: ID!): Order! @auth
   """
-  Either party asks to cancel: before the booked start (→ CANCEL_REQUESTED), or while CONFLICT.
-  The other party has to agree. From BE-125 apps offer it inside the last 24 hours before the
-  booked start only (`cancelOrder` before that); the API still takes it earlier, for installed apps.
+  Either party asks to cancel while the order is ACTIVE (→ CANCEL_REQUESTED) or in a retired
+  CONFLICT; the other party has to agree. Apps offer it from 24 hours before the booked start
+  (`cancelOrder` before that), and after the booked start too (BE-155): it is how a job that
+  did not happen is closed. A request made before the booked start lapses at it; one made
+  after it waits until it is answered or withdrawn. Refused once the invoice is paid.
   """
   requestOrderCancellation(orderId: ID!): Order! @auth
   """
@@ -1625,14 +1934,45 @@ extend type Mutation {
   """
   withdrawOrderCancellation(orderId: ID!): Order! @auth
   """
-  Either party, on or after the booked start, while ACTIVE. Done means the work is
-  finished and the C2C payment is settled.
+  Retired (BE-155): always `ORDER_CLOSE_RETIRED`. A booking completes when the
+  worker's invoice is paid. Kept so an installed app gets an error it can show.
   """
-  markOrderDone(orderId: ID!): Order! @auth
+  markOrderDone(orderId: ID!): Order!
+    @auth
+    @deprecated(reason: "Retired (BE-155). Use the invoice mutations.")
   """
-  Either party, on or after the booked start, while ACTIVE. The reason stays private.
+  Retired (BE-155): always `ORDER_CLOSE_RETIRED`. Use `requestOrderCancellation`
+  for a job that did not happen.
   """
-  markOrderFailed(orderId: ID!, reason: OrderFailedReason!): Order! @auth
+  markOrderFailed(orderId: ID!, reason: OrderFailedReason!): Order!
+    @auth
+    @deprecated(reason: "Retired (BE-155). Use `requestOrderCancellation`.")
+  """
+  The booked worker sends the invoice, or replaces the one sent (BE-155). From the booked
+  start, while the order is ACTIVE (or a retired CONFLICT, which becomes ACTIVE). The
+  customer is told (`INVOICE_SENT`). A replacement clears a dispute.
+  Errors: `FORBIDDEN` (not the worker), `ORDER_NOT_STARTED`, `ORDER_NOT_ACTIVE` (a request
+  is pending, or the order is over), `INVOICE_ALREADY_PAID`, `INVOICE_AMOUNT_INVALID`,
+  `INVOICE_NOTE_TOO_LONG`, `INVOICE_PAYMENT_METHOD_REQUIRED`, `INVOICE_LIMIT_REACHED` (sent
+  10 times on this order).
+  """
+  sendOrderInvoice(orderId: ID!, input: SendOrderInvoiceInput): Order! @auth
+  """
+  The booked worker marks the invoice paid (BE-155): the order is COMPLETED, both parties
+  are told (`INVOICE_PAID`) and asked to review. Final.
+  Errors: `FORBIDDEN`, `INVOICE_REQUIRED` (none sent), `INVOICE_ALREADY_PAID`,
+  `ORDER_NOT_ACTIVE`.
+  """
+  markOrderInvoicePaid(orderId: ID!): Order! @auth
+  """
+  The customer disputes the invoice with a reason (BE-155): it is marked disputed and the
+  worker is told (`INVOICE_DISPUTED`). No status changes: an unpaid invoice can still be
+  replaced or marked paid, and a paid one stays paid. Reviews open for both parties.
+  Errors: `FORBIDDEN` (not the customer), `INVOICE_REQUIRED`, `INVOICE_ALREADY_DISPUTED`,
+  `INVOICE_DISPUTE_REASON_REQUIRED`, `INVOICE_DISPUTE_REASON_TOO_LONG` (500 characters),
+  `ORDER_CANCELLED`.
+  """
+  disputeOrderInvoice(orderId: ID!, reason: String!): Order! @auth
 }
 
 """
@@ -1655,8 +1995,9 @@ type Pricing {
   """
   priceIntervalCount: Int!
   """
-  Free-trial length in days (e.g. 180 for a 6-month trial).
-  The Price's own trial when it has one, otherwise 180. Same source as Checkout.
+  Free-trial length in days: the Slashie Pro Price's own `trial_period_days` in
+  Stripe, 0 when it has none (BE-144; 60 now). Checkout gives a first
+  subscription exactly this.
   """
   trialDays: Int
   """
@@ -1893,9 +2234,54 @@ type AskableTask {
   alreadyAsked: Boolean!
   """
   False when already asked, when the worker has a live quote on the task, or
-  when the task already has 5 invitations.
+  when the task has reached the viewer's limit (`Task.quoteInvitationLimit`).
   """
   canAsk: Boolean!
+}
+
+"""
+A worker who fits one of the viewer's own OPEN tasks (BE-149, Find worker).
+"""
+type TaskWorkerMatch {
+  """
+  The worker, as their public profile shows them.
+  """
+  worker: worker!
+  """
+  The task's categories this worker fits, as the poster typed them: by their
+  trade, or by one of their skills. Never empty.
+  """
+  matchedCategories: [String!]!
+  """
+  Miles from the task to the worker's public point (never their exact base),
+  to one decimal place.
+  """
+  distanceMiles: Float!
+  """
+  The owner already asked this worker about this task (also after "Not for
+  me"): show them as asked, with no way to ask again.
+  """
+  alreadyAsked: Boolean!
+}
+
+extend type Query {
+  """
+  Find worker (BE-149), a Slashie Pro feature of the poster's account: the
+  workers the owner can ask to quote on their OPEN task, best match first
+  and at most 50.
+
+  Only workers who fit the task: its location is inside the area they cover,
+  and their trade or one of their skills names at least one of its
+  categories. Only workers who can be asked (`askWorkerToQuote`): a public
+  profile on an active account that accepts invitations, no block either
+  way, no live quote on the task. A worker already asked stays in the list
+  with `alreadyAsked`. Sorted by how many categories they fit (a trade counts
+  more than a skill), then the nearest, then by name.
+
+  Errors: `TASK_NOT_FOUND`, `FORBIDDEN` (not the owner), `TASK_NOT_OPEN`,
+  `TASK_SUSPENDED`, `PRO_REQUIRED` (the account has no Slashie Pro).
+  """
+  taskWorkerMatches(taskId: ID!): [TaskWorkerMatch!]! @auth
 }
 
 extend type Task {
@@ -1906,6 +2292,20 @@ extend type Task {
   the task is not OPEN.
   """
   quoteInvitations: [TaskQuoteInvitation!]
+  """
+  Owner only; null for everyone else. How many workers the owner may ask about
+  this task now (BE-149): 1 without Slashie Pro, 30 with it, read from the
+  account's Pro.
+  """
+  quoteInvitationLimit: Int
+  """
+  Owner only; null for everyone else. How many more workers the owner may ask
+  about this task: the limit less every invitation sent on it, also one the
+  worker dismissed or answered with a quote (so it can be lower than
+  `quoteInvitationLimit` less the length of `quoteInvitations`). Never below
+  0: an account whose Pro ended keeps what it sent.
+  """
+  quoteInvitationsLeft: Int
   """
   Only for the invited worker; null for everyone else. Null as well when the
   task is not OPEN or suspended, or when the worker has a live quote on it.
@@ -1933,8 +2333,9 @@ extend type Mutation {
   Ask a worker to quote on one of the viewer's own OPEN tasks. The worker gets
   a `QUOTE_INVITED` flash in the task's thread plus push; the owner sees the
   same flash worded for them. Once per task and worker (also after the worker
-  dismissed it), at most 5 per task, at most 10 per customer in any rolling 24
-  hours.
+  dismissed it). Anyone may ask; the limits follow the account's Slashie Pro
+  (BE-149): 1 per task without it and 30 with it, and 10 or 60 per customer
+  in any rolling 24 hours.
 
   Errors: `TASK_NOT_FOUND`, `FORBIDDEN` (not the owner), `TASK_NOT_OPEN`,
   `TASK_SUSPENDED`, `QUOTE_INVITE_ALREADY_SENT`, `QUOTE_INVITE_TASK_LIMIT`,
@@ -2112,6 +2513,12 @@ type Review
   or has no name. Not the legal name.
   """
   authorFirstName: String
+  """
+  First letter of the last word of the author's public name, in upper case,
+  for avatar initials. Null when the account is deleted, has no name, or
+  the public name is one word. The full last name is never sent.
+  """
+  authorLastInitial: String
   """
   Author's public photo. Null when the account is deleted or has none.
   """
@@ -2344,10 +2751,31 @@ enum TaskDateTimeType {
   EXACT
 }
 
+"""
+Deprecated with `TaskBudget.type` (BE-139): read `TaskBudget.unit`.
+"""
 enum TaskBudgetType {
   ONE_OFF
   PER_DAY
   PER_HOUR
+}
+
+"""
+What the budget's amount is for (BE-139). Clients show the known units in the
+reader's language; `CUSTOM` is the poster's own words, in
+`TaskBudget.customUnit`, shown as typed.
+"""
+enum TaskBudgetUnit {
+  """
+  A price for the whole job.
+  """
+  TOTAL
+  PER_HOUR
+  PER_DAY
+  PER_WEEK
+  PER_VISIT
+  PER_ITEM
+  CUSTOM
 }
 
 """
@@ -2404,18 +2832,52 @@ input TaskDateTimeInput {
   type: TaskDateTimeType!
 }
 
+"""
+A task's price. A task with no budget (`Task.budget` null) has an open budget:
+workers quote their own price (BE-139).
+"""
 type TaskBudget {
   amount: Float!
   currency: Currency!
   type: TaskBudgetType!
+    @deprecated(
+      reason: "Use `unit` (BE-139). PER_HOUR and PER_DAY as before; every other unit reads ONE_OFF."
+    )
+  """
+  What the amount is for. Older tasks read from their `type`: per hour, per day,
+  else `TOTAL`.
+  """
+  unit: TaskBudgetUnit!
+  """
+  The poster's own unit (e.g. "per room"), only with `CUSTOM`; null otherwise.
+  """
+  customUnit: String
   paymentMethod: TaskPaymentMethod!
+    @deprecated(
+      reason: "Use `Task.paymentMethod` (BE-139), set on open-budget tasks too."
+    )
 }
 
+"""
+A price for a task (BE-139). `amount` above zero (`INVALID_BUDGET`). Send
+`unit` (and `customUnit` with `CUSTOM`: 1 to 30 characters on one line, else
+`INVALID_BUDGET_UNIT`); without `unit`, the older `type` is read as per hour,
+per day or `TOTAL`. `paymentMethod` here is for older apps: send the task's
+`paymentMethod` instead.
+
+A `unit` other than `TOTAL` is a Slashie Pro feature (BE-149): without Pro on
+the poster's account it is refused with `PRO_REQUIRED`. On `updateTask` the
+unit the task already has (with the same `customUnit`) is always accepted, so
+its amount can still change, and `TOTAL` never needs Pro. An input with no
+`unit` (an app released before units) is not gated yet.
+"""
 input TaskBudgetInput {
   amount: Float!
   currency: Currency!
-  type: TaskBudgetType!
-  paymentMethod: TaskPaymentMethod!
+  type: TaskBudgetType
+  unit: TaskBudgetUnit
+  customUnit: String
+  paymentMethod: TaskPaymentMethod
 }
 
 input AcceptQuoteInput {
@@ -2473,6 +2935,10 @@ enum TaskBookingStatus {
   COMPLETED
 }
 
+"""
+A way the poster will pay the worker. The customer pays the worker directly:
+Slashie takes no cut and never processes, holds or settles a job's payment.
+"""
 enum TaskPaymentMethod {
   """
   Cash payment on completion or as agreed.
@@ -2482,6 +2948,12 @@ enum TaskPaymentMethod {
   Payment by bank transfer.
   """
   BANK_TRANSFER
+  """
+  Pay by card (BE-148), directly to the worker, by whatever means the two of
+  them use. Not a card charged through Slashie. Only in `paymentMethods`: the
+  older single `paymentMethod` fields never answer it.
+  """
+  CARD
 }
 
 type Task
@@ -2495,19 +2967,30 @@ type Task
         path: "datetime"
         type: "{ date?: string, time?: string, type: string } | null"
       }
+      # Missing or null: an open budget (BE-139).
       {
         path: "budget"
-        type: "{ amount: number, currency: string, type: string, paymentMethod: string }"
+        type: "{ amount: number, currency: string, type: string, unit?: string, customUnit?: string | null, paymentMethod: string } | null"
       }
+      # How the poster pays (BE-139); older tasks have it only in `budget`.
+      # Since BE-148 the single method apps released before it can show.
+      { path: "paymentMethod?", type: "string | null" }
+      # Every method the poster accepts (BE-148). Missing on older tasks,
+      # which read as their single `paymentMethod`.
+      { path: "paymentMethods?", type: "string[] | null" }
+      # Marked urgent by a poster with Slashie Pro (BE-149). Missing: not urgent.
+      { path: "isUrgent?", type: "boolean | null" }
       { path: "createdByUserId", type: "IdDoc['_id']" }
       { path: "contactMethod", type: "string | null" }
       { path: "createdAt", type: "Date" }
       # Activity log, see `TaskTimelineEvent`. `workerUserId`, `quoteId` and
       # `orderId` record who the event concerns, so visibility never depends on
       # the current state. `actorUserId` is null for system events.
+      # `actorLabel` is set only on an ops change made with an AI key
+      # (BE-165) and is shown to ops only (`AdminTaskActivity.actorLabel`).
       {
         path: "timeline"
-        type: "{ type: string, timestamp: Date, actorUserId: IdDoc['_id'] | null, workerUserId: IdDoc['_id'] | null, quoteId: IdDoc['_id'] | null, orderId: IdDoc['_id'] | null, data: Record<string, unknown> }[]"
+        type: "{ type: string, timestamp: Date, actorUserId: IdDoc['_id'] | null, workerUserId: IdDoc['_id'] | null, quoteId: IdDoc['_id'] | null, orderId: IdDoc['_id'] | null, data: Record<string, unknown>, actorLabel?: string | null }[]"
       }
       # Suspension (BE-108), see `TaskSuspension`. One timestamp per reason so
       # lifting one leaves the other. Missing or null: not suspended.
@@ -2525,7 +3008,10 @@ type Task
   """
   title: String! @column
   """
-  Longer description of the work required.
+  Longer description of the work required. Optional: an empty string when the
+  poster wrote none (BE-153). Plain text, or HTML limited to `p`, `br`, `b`,
+  `strong`, `i`, `em`, `u`, `ul`, `ol`, `li` and `div` with no attributes;
+  the API removes everything else on save.
   """
   description: String! @column
   """
@@ -2534,9 +3020,29 @@ type Task
   """
   categories: [String!]! @column
   """
-  Task budget.
+  The task's price. Null: an open budget, where workers quote their own price
+  (BE-139).
   """
   budget: TaskBudget
+  """
+  Every payment method the poster accepts (BE-148), in the order Cash, Bank
+  transfer, Pay by card. An older task answers its one method. Empty only on
+  a task saved without one.
+  """
+  paymentMethods: [TaskPaymentMethod!]!
+  """
+  The first of Cash and Bank transfer the poster accepts. Null when they
+  accept card only, or on a task saved without a method.
+  """
+  paymentMethod: TaskPaymentMethod
+    @deprecated(
+      reason: "Use `paymentMethods` (BE-148): a task can accept several."
+    )
+  """
+  The poster marked the task urgent (BE-149), which needs Slashie Pro when it
+  is set. Clients show an "Urgent" tag. It stays if the poster's Pro ends.
+  """
+  isUrgent: Boolean!
   """
   Task date/time preference.
   """
@@ -2829,10 +3335,23 @@ enum TaskTimelineEventType {
   """
   ORDER_CONFLICT
   """
-  The job is completed: both parties marked it done (the actor second), or
-  7 days passed after one did (no actor).
+  Before BE-155: the job was completed by both parties marking it done, or 7
+  days after one did (no actor). No longer logged; see `INVOICE_PAID`.
   """
   ORDER_COMPLETED
+  """
+  The worker (the actor) sent an invoice, or replaced it (BE-155). The log
+  never has the amount or the note.
+  """
+  INVOICE_SENT
+  """
+  The customer (the actor) disputed the invoice. The reason is never in the log.
+  """
+  INVOICE_DISPUTED
+  """
+  The worker (the actor) marked the invoice paid: the job is completed.
+  """
+  INVOICE_PAID
   """
   The actor left a review. The log never has the stars or the text.
   """
@@ -2854,6 +3373,10 @@ enum TaskEditableField {
   CONTACT_METHOD
   STATUS
   HIDDEN
+  """
+  The urgent mark was added or removed (BE-149).
+  """
+  URGENT
 }
 
 input CreateTaskInput {
@@ -2862,7 +3385,8 @@ input CreateTaskInput {
   """
   title: String!
   """
-  Detailed description of the job.
+  Detailed description of the job. Optional: send an empty string for none
+  (BE-153). Cleaned on save: see `Task.description`.
   """
   description: String!
   """
@@ -2874,9 +3398,21 @@ input CreateTaskInput {
   """
   categories: [String!]!
   """
-  Budget and currency.
+  The price. Null or left out: an open budget, where workers quote their own
+  price (BE-139).
   """
-  budget: TaskBudgetInput!
+  budget: TaskBudgetInput
+  """
+  Every payment method the poster accepts (BE-148): at least one of Cash,
+  Bank transfer and Pay by card. Repeats are dropped. Required here or, from
+  older apps, as the single `paymentMethod` (`PAYMENT_METHOD_REQUIRED`).
+  """
+  paymentMethods: [TaskPaymentMethod!]
+  """
+  One method, from apps released before `paymentMethods`. Ignored when
+  `paymentMethods` is sent. Older still: `budget.paymentMethod`.
+  """
+  paymentMethod: TaskPaymentMethod
   """
   Map-derived coordinates and address. `name` is reduced to the town on save.
   """
@@ -2885,6 +3421,11 @@ input CreateTaskInput {
   Date and time preference (before/flexible/exact).
   """
   datetime: TaskDateTimeInput
+  """
+  Mark the task urgent (BE-149). True needs Slashie Pro on the poster's
+  account (`PRO_REQUIRED`); false or left out is not urgent.
+  """
+  isUrgent: Boolean
   """
   Which profile contact channel may be shared with workers.
   """
@@ -2906,7 +3447,8 @@ input UpdateTaskInput {
   """
   title: String
   """
-  Detailed description of the job.
+  Detailed description of the job. An empty string clears it (BE-153).
+  Cleaned on save: see `Task.description`.
   """
   description: String
   """
@@ -2914,9 +3456,20 @@ input UpdateTaskInput {
   """
   categories: [String!]
   """
-  Budget and currency.
+  A new price. Pass null to open the budget (workers quote their own price);
+  leave it out to keep the current one (BE-139).
   """
   budget: TaskBudgetInput
+  """
+  Replaces the payment methods the poster accepts (BE-148): at least one
+  (`PAYMENT_METHOD_REQUIRED` for an empty list). Leave it out to keep them.
+  """
+  paymentMethods: [TaskPaymentMethod!]
+  """
+  One method, from apps released before `paymentMethods`: it replaces the
+  whole list. Ignored when `paymentMethods` is sent.
+  """
+  paymentMethod: TaskPaymentMethod
   """
   Map-derived coordinates and place name for search.
   """
@@ -2925,6 +3478,11 @@ input UpdateTaskInput {
   Date and time preference (before/flexible/exact). Pass null to clear.
   """
   datetime: TaskDateTimeInput
+  """
+  Add or remove the urgent mark (BE-149). Adding it needs Slashie Pro
+  (`PRO_REQUIRED`); removing it always works. Leave it out to keep it.
+  """
+  isUrgent: Boolean
   """
   Which profile contact channel may be shared with workers (re-snapshotted from profile).
   """
@@ -3013,8 +3571,9 @@ input TaskFilter {
   """
   scheduledBefore: DateTime
   """
-  Inclusive lower bound on the raw `budget.amount`, whatever the budget type
-  (one-off, per hour, per day). Must be >= 0 and <= `budgetMax` (`INVALID_BUDGET_RANGE`).
+  Inclusive lower bound on the raw `budget.amount`, whatever the budget's unit.
+  Must be >= 0 and <= `budgetMax` (`INVALID_BUDGET_RANGE`). Open-budget tasks
+  always match (BE-139).
   """
   budgetMin: Float
   """
@@ -3231,6 +3790,13 @@ type User
       { path: "termsAcceptedAt?", type: "Date | null" }
       { path: "termsVersion?", type: "string | null" }
       { path: "ageConfirmedAt?", type: "Date | null" }
+      # Slashie Pro (BE-145): it belongs to the account. Absent until the first
+      # read moves it from the worker record (which keeps a copy, mirrored on
+      # every write, for the public badge and rollback). See `proAccount.ts`.
+      {
+        path: "pro?"
+        type: "{ stripeCustomerId?: string | null; subscriptionId?: string | null; subscriptionStatus?: string | null; trialEndsAt?: Date | null; currentPeriodEnd?: Date | null; cancelAtPeriodEnd?: boolean; canceledAt?: Date | null; adminUnlimited?: { until: Date | null; grantedAt: Date; grantedByUserId: ObjectId } | null }"
+      }
     ]
   )
 {
@@ -3389,6 +3955,17 @@ type User
   and admins also see a profile still in setup.
   """
   worker: worker
+  """
+  Slashie Pro and quote usage for this account (BE-145): Pro belongs to the
+  account, not the worker profile, so a customer has one too. Checked against
+  Stripe. Owner (`me`) and admin only; null for every other viewer, and
+  nothing is read for them. `worker.membership` reads the same.
+
+  For now only a worker who has finished setup may subscribe: for anyone else
+  `canUpgrade` and `canStartTrial` are false (customers get Pro features
+  later). Quote counts are for quotes sent as a worker.
+  """
+  membership: WorkerMembership
   """
   Owner (`me`) and admin only. Every other viewer gets the default shell
   (`isProfilePrivate: true`, `marketingEmails: false`,
@@ -3570,6 +4147,12 @@ type PublicProfileWorker {
   Pro now; then show "Worker".
   """
   title: WorkerPrimaryCategory
+  """
+  Whether the worker has Slashie Pro now, for the badge on their profile
+  (BE-137). Anyone can read it. Same rule as `title` and `worker.hasPro`, from
+  what is stored (never asks Stripe).
+  """
+  hasPro: Boolean!
   skills: [String!]!
   qualifications: [String!]!
   """
@@ -3583,6 +4166,9 @@ type PublicProfileWorker {
   never listed here, for any viewer (BE-120).
   """
   portfolioUrls: [String!]!
+  """
+  The public tick: the same as `worker.isVerified` (BE-163).
+  """
   isVerified: Boolean!
   """
   Trust flag only. The phone number is not on this type.
@@ -4261,6 +4847,14 @@ type WorkerTaxDetailsStatus {
   dateOfBirthOnFile: Boolean!
 }
 
+input SetWorkerTaxDetailsInput {
+  kind: WorkerTaxDetailsKind!
+  """
+  The number as typed. Spaces and dashes are ignored.
+  """
+  value: String!
+}
+
 """
 Where one verification check stands (BE-158).
 """
@@ -4375,9 +4969,35 @@ type WorkerVerification {
 }
 
 """
+Server settings for worker verification. No personal data.
+"""
+type WorkerVerificationSettings {
+  """
+  Whether quoting and booking need the three checks now.
+  """
+  gateEnabled: Boolean!
+  """
+  Whether a share code and tax details can be saved (the encryption key is
+  set). Clients show the verification steps when this or `gateEnabled` is true.
+  """
+  storageAvailable: Boolean!
+  identityProviderAvailable: Boolean!
+  passportProviderAvailable: Boolean!
+}
+
+"""
+Where to send the worker to do a provider check.
+"""
+type WorkerVerificationSession {
+  provider: String!
+  url: String
+  clientToken: String
+}
+
+"""
 Identity verification progress for a worker. `NOT_STARTED` until the worker
 begins identity checks; `PENDING` while checks are in review; `VERIFIED` once
-approved. `worker.isVerified` is derived from this (`VERIFIED` only).
+approved. `worker.isVerified` no longer follows this alone (BE-163).
 """
 enum IdentityVerificationStatus {
   NOT_STARTED
@@ -4529,11 +5149,22 @@ type worker
       # The title the worker picked (BE-130): a WorkerPrimaryCategory value.
       # Shown only while they have Slashie Pro; kept when it lapses.
       { path: "titleCategory?", type: "string | null" }
+      { path: "preferredPaymentMethods?", type: "string[] | null" }
       { path: "qualifications", type: "string[]" }
       { path: "travelRadiusMiles", type: "number | null" }
       { path: "serviceAreaLabel", type: "string | null" }
       { path: "portfolioUrls", type: "string[]" }
       { path: "identityVerificationStatus", type: "string | null" }
+      # BE-159: NI number or UTR, sealed (AES-256-GCM). Never sent to a client.
+      {
+        path: "taxDetails?"
+        type: "{ kind: string; sealedValue: string; submittedAt: Date } | null"
+      }
+      # BE-158: the ID and right to work checks. No documents or images.
+      {
+        path: "verification?"
+        type: "{ identity?: { status: string; provider: string | null; providerRef: string | null; updatedAt: Date } | null; rightToWork?: { method: string; status: string; sealedShareCode: string | null; provider: string | null; providerRef: string | null; submittedAt: Date; checkedAt: Date | null; checkedByUserId: ObjectId | null; expiresAt: Date | null; recheckAt: Date | null; renewal: { sealedShareCode: string; submittedAt: Date } | null } | null } | null"
+      }
       # Slashie Pro given in admin (BE-117). The Stripe sync never writes it.
       {
         path: "adminUnlimited?"
@@ -4565,16 +5196,12 @@ type worker
   locationLng: Float @column
   yearsExperience: Int @column
   """
-  Convenience flag derived from `identityVerification` — true only when
-  identity verification is `VERIFIED`.
+  The public tick (BE-163): right to work passed and not run out, and tax
+  details on file. The ID check joins the rule once an ID provider is
+  connected. Once the verification gate is on, only verified workers are
+  public, so other people only ever see true.
   """
   isVerified: Boolean!
-  """
-  The checks a worker passes before they can quote or be booked (BE-158):
-  ID, right to work and tax details. For the worker only; null for anyone
-  else. Never on the public profile.
-  """
-  verification: WorkerVerification
   """
   Identity verification progress (Trust & verification card). Distinguishes
   "not started" from "in review" so the FE can render each state.
@@ -4607,6 +5234,25 @@ type worker
   after Slashie Pro ends.
   """
   titleChoice: WorkerPrimaryCategory
+  """
+  How the worker prefers to be paid (BE-155): any of Cash, Bank transfer and
+  Pay by card, in that order. Each new invoice starts with them. The worker
+  only; empty for everyone else, and until they choose. No bank details are
+  stored.
+  """
+  preferredPaymentMethods: [TaskPaymentMethod!]!
+  """
+  Tax details on file (BE-159), for the worker only; null for anyone else.
+  Says whether they are complete and which kind was given. The number itself
+  is never sent.
+  """
+  taxDetails: WorkerTaxDetailsStatus
+  """
+  The checks a worker passes before they can quote or be booked (BE-158):
+  ID, right to work and tax details. For the worker only; null for anyone
+  else. Never on the public profile.
+  """
+  verification: WorkerVerification
   """
   Additional free-text skills/tags (setup step `services.skills`). Distinct
   from `primaryCategory`.
@@ -4708,7 +5354,8 @@ type worker
   """
   Platform subscription plan and quote usage, checked against Stripe. Only the
   worker themself (`me.worker`) and ops can read it: `FORBIDDEN` for anyone
-  else, signed in or not.
+  else, signed in or not. Slashie Pro belongs to the account (BE-145): this is
+  the same as `me.membership`.
   """
   membership: WorkerMembership!
   """
@@ -4879,7 +5526,7 @@ input WorkerFilter {
   """
   location: String
   """
-  When true, only workers whose identity verification is `VERIFIED` are returned.
+  When true, only verified workers are returned (`worker.isVerified`).
   """
   verifiedOnly: Boolean
   """
@@ -4944,6 +5591,11 @@ extend type Query {
   and optional geo radius. Nested `user` uses the public shell unless the JWT subject is that worker.
   """
   workers(filter: WorkerFilter, sort: WorkerSort): [worker!]!
+  """
+  How worker verification is set up on this server (BE-158). Public, so
+  worker setup knows which steps to show before a worker record exists.
+  """
+  workerVerificationSettings: WorkerVerificationSettings!
 }
 
 extend type Mutation {
@@ -4968,6 +5620,38 @@ extend type Mutation {
   Clearing always works. No worker profile: `NOT_A_WORKER`.
   """
   setWorkerTitle(title: WorkerPrimaryCategory): worker! @auth
+  """
+  Saves how the worker prefers to be paid (BE-155): one or more of Cash, Bank
+  transfer and Pay by card. Unknown values are dropped; an empty list clears
+  the choice. Errors: `NOT_A_WORKER`.
+  """
+  setWorkerPaymentMethods(methods: [TaskPaymentMethod!]!): worker! @auth
+  """
+  Saves the worker's National Insurance number or UTR (BE-159), replacing any
+  on file. Stored encrypted; read back only as `worker.taxDetails`. Errors:
+  `NOT_A_WORKER`, `DATE_OF_BIRTH_REQUIRED`, `TAX_DETAILS_NI_NUMBER_INVALID`,
+  `TAX_DETAILS_UTR_INVALID`, `TAX_DETAILS_UNAVAILABLE` (this server cannot
+  store them safely yet; nothing was saved).
+  """
+  setWorkerTaxDetails(input: SetWorkerTaxDetailsInput!): worker! @auth
+  """
+  Sends a right to work share code to be checked by hand (BE-158). It waits
+  as `PENDING` until an admin records the result. Sent while a verified right
+  is due a recheck, it is kept as a renewal and the worker stays verified.
+  Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_SHARE_CODE_INVALID` (nine characters
+  starting with W), `DATE_OF_BIRTH_REQUIRED`,
+  `RIGHT_TO_WORK_ALREADY_VERIFIED`, `VERIFICATION_UNAVAILABLE` (this server
+  cannot store it safely yet; nothing was saved).
+  """
+  submitWorkerRightToWorkShareCode(shareCode: String!): worker! @auth
+  """
+  Opens an ID or passport check with the provider (BE-158). No provider is
+  connected yet, so this returns `VERIFICATION_PROVIDER_UNAVAILABLE`. Errors:
+  `NOT_A_WORKER`.
+  """
+  startWorkerVerificationCheck(
+    check: WorkerProviderCheck!
+  ): WorkerVerificationSession! @auth
   """
   Save this worker to the viewer's list. Idempotent; cannot save yourself.
   """
