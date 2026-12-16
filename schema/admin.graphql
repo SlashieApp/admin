@@ -86,6 +86,57 @@ type Admin
 }
 
 """
+A key an AI assistant uses to call the `@admin` operations through the admin
+MCP (BE-165). The key itself is shown once, when it is made; only its
+SHA-256 hash is stored. A key is sent as `Authorization: Bearer <key>` and
+works until it is revoked, whatever happens to the sign-in of the admin who
+made it. It stops working while that admin is not an active admin.
+
+A request with a key can call `@admin` operations only, and cannot make,
+list or revoke keys.
+"""
+type AdminAiKey
+  @entity(
+    additionalFields: [
+      { path: "keyHash", type: "string" }
+      { path: "createdByUserId", type: "IdDoc['_id']" }
+    ]
+  )
+{
+  id: ID! @id
+  name: String! @column
+  """
+  The last 4 characters of the key, to tell keys apart.
+  """
+  last4: String! @column
+  """
+  Email of the admin who made the key.
+  """
+  madeBy: String! @column
+  createdAt: DateTime! @column(overrideType: "Date")
+  """
+  The last time the key was accepted, to the nearest minute. Null: never used.
+  """
+  lastUsedAt: DateTime @column(overrideType: "Date | null")
+  """
+  Set once and for good. A revoked key is refused like a wrong one.
+  """
+  revokedAt: DateTime @column(overrideType: "Date | null")
+  """
+  Email of the admin who revoked the key.
+  """
+  revokedBy: String @column(overrideType: "string | null")
+}
+
+type AdminCreateAiKeyPayload {
+  """
+  The whole key. This response is the only place it ever appears.
+  """
+  key: String!
+  aiKey: AdminAiKey!
+}
+
+"""
 Ops search across all tasks (including suspended, cancelled, and non-OPEN).
 """
 input AdminTaskFilter {
@@ -220,6 +271,11 @@ type AdminTaskActivity {
   title: String
   body: String
   actorUserId: ID
+  """
+  Set when the change was made with an AI key: `AI key <name>, made by
+  <email>`. `actorUserId` is then the admin who made the key. Null otherwise.
+  """
+  actorLabel: String
   """
   Flashes: who can see it. Empty for timeline rows.
   """
@@ -394,6 +450,18 @@ type AdminFeedbackDraftReply {
 
 extend type Query {
   """
+  Every AI key, newest first, revoked ones included (BE-165). Signed-in
+  admins only: a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
+  """
+  adminAiKeys: [AdminAiKey!]! @admin
+  """
+  The AI key this request was made with (BE-165). The admin MCP calls it to
+  check a key before it runs a tool. A missing, wrong or revoked key gets
+  `UNAUTHENTICATED`; a key whose maker is no longer an active admin gets
+  `NOT_ADMIN`; an admin sign-in instead of a key gets `AI_KEY_REQUIRED`.
+  """
+  adminAiKeyCheck: AdminAiKey! @admin
+  """
   Ops task search. Requires `@admin` (auth + @slashie.app + active Admin row).
   Newest first. Empty or omitted `filter.search` returns the newest tasks.
   `first` defaults to 50 (clamped 1–100). `after` is the previous page's last
@@ -481,6 +549,19 @@ extend type Query {
 }
 
 extend type Mutation {
+  """
+  Makes an AI key (BE-165) and returns it once. `name` is 1 to 60 characters
+  after trimming. Signed-in admins only: a request made with an AI key gets
+  `AI_KEY_CANNOT_MANAGE_KEYS`. Errors: `AI_KEY_NAME_REQUIRED`,
+  `AI_KEY_NAME_TOO_LONG`.
+  """
+  adminCreateAiKey(name: String!): AdminCreateAiKeyPayload! @admin
+  """
+  Revokes an AI key for good (BE-165). Any signed-in admin can revoke any
+  key; a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
+  Errors: `AI_KEY_NOT_FOUND`, `AI_KEY_ALREADY_REVOKED`.
+  """
+  adminRevokeAiKey(id: ID!): AdminAiKey! @admin
   """
   God-mode task update for ops. Does not require poster ownership.
   """
@@ -1099,6 +1180,11 @@ type AdminSystemFlashAudit
 {
   id: ID! @id
   actorUserId: ID!
+  """
+  The admin's email. For an announcement sent with an AI key (BE-165):
+  `AI key <name>, made by <email>`, and `actorUserId` is the admin who made
+  the key.
+  """
   actorEmail: String! @column
   title: String! @column
   body: String! @column

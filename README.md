@@ -24,7 +24,7 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 ## Nav
 
-**Dashboard | Tasks | Users | Reports | Feedback | Announcements**. Landing `/` is Tasks with a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox (default: task reports). `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Admin/god-mode) with a live public Slashie link and a Suspend task / Unsuspend task button.
+**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI keys**. Landing `/` is Tasks with a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox (default: task reports). `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai-keys` makes and revokes the keys an AI assistant uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Admin/god-mode) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
 ## GraphQL
 
@@ -51,6 +51,8 @@ bun run codegen && bun run test
 | `adminReports(status, targetType, first, after): ReportPage` / `adminUpdateReportStatus` | Reports inbox |
 | `adminFeedbackSummary`, `adminFeedbacks(status, category, first, after)`, `adminUpdateFeedbackStatus`, `adminFeedbackDraftReply` (query) | Feedback inbox |
 | `adminSendSystemFlash(input): AdminSendSystemFlashPayload` | Announcements: Check recipients (`dryRun: true`), then Send (`dryRun: false`) after a confirm step |
+| `adminAiKeys`, `adminCreateAiKey(name)`, `adminRevokeAiKey(id)` | AI keys: list, make (the key comes back once), revoke for good. Signed-in admins only |
+| `adminAiKeyCheck` | Admin MCP: checks the AI key a request was sent with |
 
 Every list filter is sent to the API and lists page with `after` / `nextCursor`. Column sort orders the fetched page only. The panel has no filter the API cannot apply.
 
@@ -60,6 +62,7 @@ Every list filter is sent to the API and lists page with `after` / `nextCursor`.
 - **Reports**: status and target type (`TASK | WORKER | USER | REVIEW | MESSAGE`). Tasks and users link inside admin; workers and reviews link to the public `targetUrl`; `MESSAGE` rows show the reported text (`targetLabel`, no URL).
 - **Feedback**: status and category. Selecting an item loads `adminFeedbackDraftReply` (subject/body with Copy + optional `mailto:`). The panel does not send the reply.
 - **Announcements** (BE-69, FE-611): a title (120), a message (500) and an optional https image, sent to typed user IDs (up to 200), cohorts (`AdminCohortKey`), or both. It lands in each person's Slashie thread in Messages, with a push. There is no send-to-everyone: an empty audience is rejected by the page and by the API. Sending is two steps. Check recipients runs the mutation with `dryRun: true`, which sends nothing and returns the count and an audit id. Send is offered only while the form still matches that check and the count is above 0, and it asks "Send to N people?" first. If a send gets no answer from the API, the page says it could not be confirmed and asks for a new check, because it may have gone out. This is the only place announcements are sent from; the web app has no admin pages. `announcement.test.ts` fails when the API gains a cohort the page does not list.
+- **AI keys** (BE-165, FE-658): a signed-in admin names a key (1 to 60 characters), confirms, and sees the key once with a copy button. It is kept in the page's memory only until Done, never in the browser's storage, a log or an address. The list shows every key, newest first: name and last 4 characters, made by, made, last used ("Never" if unused), and Revoke. Revoking asks first and is final; a revoked key stays listed, greyed out, with when and by whom. A key can do everything this panel can through the admin MCP, and cannot make, list or revoke keys.
 
 ## PostHog
 
@@ -69,7 +72,7 @@ Some `*_success` event names may be incomplete until [FE-153](https://linear.app
 
 ## Admin MCP
 
-Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Bearer auth is `ADMIN_MCP_TOKEN`. GraphQL calls forward `ADMIN_GRAPHQL_TOKEN`, an admin session JWT, because Apollo has no machine admin credential. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
+Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Every request needs an AI key in `Authorization: Bearer`. A signed-in admin makes, lists and revokes keys on the **AI keys** page (`/ai-keys`); a key is shown once and Apollo stores only a hash of it. The MCP asks Apollo to check the key on every request and sends tool calls with that same key, so no admin sign-in is copied anywhere. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
 
 ## Env
 
@@ -86,8 +89,8 @@ Copy `.env.example` to `.env.local`:
 | `NEXT_PUBLIC_APP_URL` | no | Public Slashie origin for live task links. Defaults to `https://slashie.app`. |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | for Tasks map | Same Mapbox token as `SlashieApp/web`. Map shows a placeholder without it. |
 | `NEXT_PUBLIC_MAPBOX_STYLE_LIGHT` | no | Defaults to `mapbox://styles/mapbox/streets-v12`. |
-| `ADMIN_MCP_TOKEN` | for `/api/mcp` | Bearer secret for the admin MCP. The endpoint rejects every request when this is unset. |
-| `ADMIN_GRAPHQL_TOKEN` | for MCP tools that call Apollo | Admin session JWT (the `auth` cookie value), forwarded as `Authorization: Bearer` to Apollo. Not the MCP bearer. |
+
+The admin MCP needs no setting of its own: assistants use keys made on the AI keys page. `ADMIN_MCP_TOKEN` and `ADMIN_GRAPHQL_TOKEN` are no longer read and can be removed from Vercel.
 
 ## Run
 

@@ -1,11 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import {
-  GRAPHQL_TOKEN_UNSET,
-  adminGraphqlToken,
-  bearerToken,
-  tokenEquals,
-} from './auth'
+import { AI_KEY_PREFIX, bearerToken, presentedAiKey } from './auth'
 
 describe('bearerToken', () => {
   it('reads a bearer credential and ignores the scheme case', () => {
@@ -22,30 +17,23 @@ describe('bearerToken', () => {
   })
 })
 
-describe('tokenEquals', () => {
-  it('matches equal secrets and rejects other lengths without throwing', () => {
-    expect(tokenEquals('same-secret', 'same-secret')).toBe(true)
-    expect(tokenEquals('same-secret', 'same-secret ')).toBe(false)
-    expect(tokenEquals('short', 'a-much-longer-secret')).toBe(false)
-    expect(tokenEquals('', 'secret')).toBe(false)
-  })
-})
-
-describe('adminGraphqlToken', () => {
-  const previous = process.env.ADMIN_GRAPHQL_TOKEN
-
-  afterEach(() => {
-    if (previous === undefined) delete process.env.ADMIN_GRAPHQL_TOKEN
-    else process.env.ADMIN_GRAPHQL_TOKEN = previous
+describe('presentedAiKey', () => {
+  it('reads an AI key from a bearer header', () => {
+    expect(presentedAiKey(`Bearer ${AI_KEY_PREFIX}abc123`)).toBe(
+      `${AI_KEY_PREFIX}abc123`,
+    )
+    expect(presentedAiKey(`bearer  ${AI_KEY_PREFIX}abc123 `)).toBe(
+      `${AI_KEY_PREFIX}abc123`,
+    )
   })
 
-  it('refuses to call Apollo when the admin JWT is unset', () => {
-    delete process.env.ADMIN_GRAPHQL_TOKEN
-    expect(() => adminGraphqlToken()).toThrow(GRAPHQL_TOKEN_UNSET)
-  })
-
-  it('returns the raw JWT and strips one Bearer prefix', () => {
-    process.env.ADMIN_GRAPHQL_TOKEN = 'Bearer eyJ.admin.jwt'
-    expect(adminGraphqlToken()).toBe('eyJ.admin.jwt')
+  it('is null for anything else', () => {
+    expect(presentedAiKey(null)).toBeNull()
+    expect(presentedAiKey(`${AI_KEY_PREFIX}abc123`)).toBeNull()
+    expect(presentedAiKey(`Basic ${AI_KEY_PREFIX}abc123`)).toBeNull()
+    expect(presentedAiKey(`Bearer ${AI_KEY_PREFIX}`)).toBeNull()
+    // A sign-in token or the old shared secret is not an AI key.
+    expect(presentedAiKey('Bearer eyJ.admin.jwt')).toBeNull()
+    expect(presentedAiKey('Bearer old-shared-secret')).toBeNull()
   })
 })

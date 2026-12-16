@@ -1,13 +1,11 @@
-import { createAdminMcpClient } from '@/server/mcp/client'
+import { adminMcpAccess } from '@/server/mcp/client'
 import { handleMcpHttp } from '@/server/mcp/http'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const client = createAdminMcpClient()
-
 function handle(request: Request) {
-  return handleMcpHttp(request, client)
+  return handleMcpHttp(request, adminMcpAccess)
 }
 
 export const GET = handle

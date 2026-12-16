@@ -695,7 +695,8 @@ async function getTask(client: AdminMcpClient, args: unknown) {
 async function listCategories(client: AdminMcpClient, args: unknown) {
   const record = argsOf(args, ['first'])
   const first = optInt(record, 'first', { min: 1, max: 100 }) ?? 30
-  const data = await client.graphql<{ popularTaskCategories: string[] }>(
+  // Not an `@admin` operation: Apollo refuses an AI key on it, so no key is sent.
+  const data = await client.publicGraphql<{ popularTaskCategories: string[] }>(
     PopularTaskCategories,
     { first },
   )

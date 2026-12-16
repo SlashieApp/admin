@@ -10,6 +10,8 @@ import type { AdminMcpClient } from './types'
 
 function fakeClient(results: Record<string, unknown> = {}) {
   const calls: { name: string; query: string; variables: unknown }[] = []
+  /** Operations sent with no credential (`publicGraphql`). */
+  const publicCalls: string[] = []
   const client: AdminMcpClient = {
     async graphql(document: DocumentNode, variables?: object) {
       const query = print(document)
@@ -18,6 +20,11 @@ function fakeClient(results: Record<string, unknown> = {}) {
       if (name === 'AdminOpsSummary' && results.throwOps) {
         throw new Error('ops down')
       }
+      return (results[name] ?? {}) as never
+    },
+    async publicGraphql(document: DocumentNode) {
+      const name = /(?:query|mutation)\s+(\w+)/.exec(print(document))?.[1] ?? ''
+      publicCalls.push(name)
       return (results[name] ?? {}) as never
     },
     async dashboardProduct(range) {
@@ -30,7 +37,7 @@ function fakeClient(results: Record<string, unknown> = {}) {
       return { configured: false, events: [], counts: [], taskId }
     },
   }
-  return { client, calls }
+  return { client, calls, publicCalls }
 }
 
 function text(result: Record<string, unknown>): string {
@@ -45,8 +52,32 @@ describe('admin MCP tools', () => {
       expect(doc).toContain(tool.name)
     }
     expect(doc).toContain('/api/mcp')
-    expect(doc).toContain('ADMIN_MCP_TOKEN')
-    expect(doc).toContain('ADMIN_GRAPHQL_TOKEN')
+    expect(doc).toContain('/ai-keys')
+    expect(doc).toContain('Authorization: Bearer')
+  })
+
+  it('has no tool that makes, lists or revokes AI keys', () => {
+    expect(ADMIN_MCP_TOOLS.filter((tool) => /key/i.test(tool.name))).toEqual([])
+    const source = readFileSync(new URL('./tools.ts', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/AdminAiKeys|AdminCreateAiKey|AdminRevokeAiKey/)
+  })
+
+  it('reads the public category list without the key', async () => {
+    const { client, calls, publicCalls } = fakeClient({
+      PopularTaskCategories: { popularTaskCategories: ['Handy'] },
+    })
+    const result = await callTool(client, 'list_task_categories', {})
+    expect(text(result)).toContain('Handy')
+    expect(publicCalls).toEqual(['PopularTaskCategories'])
+    expect(calls).toEqual([])
+  })
+
+  it('sends every other tool call with the key', async () => {
+    const { client, calls, publicCalls } = fakeClient()
+    await callTool(client, 'list_tasks', {})
+    await callTool(client, 'list_users', {})
+    expect(calls.map((call) => call.name)).toEqual(['AdminTasks', 'AdminUsers'])
+    expect(publicCalls).toEqual([])
   })
 
   it('requires confirm on bans, suspensions, Pro changes, and a live announcement', () => {

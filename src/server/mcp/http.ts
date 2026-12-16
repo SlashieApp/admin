@@ -1,6 +1,6 @@
 import { toolList, callTool, INSTRUCTIONS, ProtocolError } from './tools'
-import { bearerToken, configuredMcpToken, tokenEquals } from './auth'
-import type { AdminMcpClient } from './types'
+import { presentedAiKey } from './auth'
+import type { AdminMcpAccess, AdminMcpClient } from './types'
 
 /** Protocol versions this server answers, newest first. */
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
@@ -10,11 +10,16 @@ const MAX_BODY = 64 * 1024
 /**
  * Streamable HTTP for a serverless host: one JSON-RPC message in, one JSON
  * object out, no session and no event stream. A browser `Origin` is refused
- * so a page cannot call this with a token it holds.
+ * so a page cannot call this with a key it holds.
+ *
+ * Every request needs an AI key made on the AI keys page (FE-658), sent as
+ * `Authorization: Bearer <key>`. Apollo checks it on every request, so a
+ * revoked key is refused from its next one. A missing, wrong or revoked key
+ * gets the same 401.
  */
 export async function handleMcpHttp(
   request: Request,
-  client: AdminMcpClient,
+  access: AdminMcpAccess,
 ): Promise<Response> {
   if (request.method !== 'POST') {
     return json({ error: 'POST MCP requests here.' }, 405, { allow: 'POST' })
@@ -25,14 +30,14 @@ export async function handleMcpHttp(
       403,
     )
   }
-  const secret = configuredMcpToken()
-  if (!secret) {
-    return json({ error: 'ADMIN_MCP_TOKEN is unset.' }, 503)
+  const key = presentedAiKey(request.headers.get('authorization'))
+  if (!key) return json({ error: 'Unauthorized.' }, 401)
+  const check = await access.checkKey(key)
+  if (check === 'refused') return json({ error: 'Unauthorized.' }, 401)
+  if (check !== 'ok') {
+    return json({ error: 'The key could not be checked. Try again.' }, 503)
   }
-  const presented = bearerToken(request.headers.get('authorization'))
-  if (!presented || !tokenEquals(presented, secret)) {
-    return json({ error: 'Unauthorized.' }, 401)
-  }
+  const client = access.clientFor(key)
 
   const version = request.headers.get('mcp-protocol-version')
   if (version && !MCP_VERSIONS.includes(version as (typeof MCP_VERSIONS)[number])) {

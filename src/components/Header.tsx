@@ -111,6 +111,9 @@ function HeaderNavFallback({ stacked = false }: { stacked?: boolean }) {
       <Link href="/announcements" className="tab">
         Announcements
       </Link>
+      <Link href="/ai-keys" className="tab">
+        AI keys
+      </Link>
     </nav>
   )
 }
@@ -128,12 +131,14 @@ function HeaderNav({
   const feedbackActive = pathname.startsWith('/feedback')
   const usersActive = pathname.startsWith('/users')
   const announcementsActive = pathname.startsWith('/announcements')
+  const aiKeysActive = pathname.startsWith('/ai-keys')
   const tasksActive =
     !dashboardActive &&
     !usersActive &&
     !reportsActive &&
     !feedbackActive &&
-    !announcementsActive
+    !announcementsActive &&
+    !aiKeysActive
 
   return (
     <nav className={stacked ? 'header-nav is-stacked' : 'header-nav'} aria-label="Admin sections">
@@ -184,6 +189,14 @@ function HeaderNav({
         onClick={onNavigate}
       >
         Announcements
+      </Link>
+      <Link
+        href="/ai-keys"
+        className={aiKeysActive ? 'tab is-active' : 'tab'}
+        aria-current={aiKeysActive ? 'page' : undefined}
+        onClick={onNavigate}
+      >
+        AI keys
       </Link>
     </nav>
   )

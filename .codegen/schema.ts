@@ -73,6 +73,32 @@ export type Admin = {
 };
 
 /**
+ * A key an AI assistant uses to call the `@admin` operations through the admin
+ * MCP (BE-165). The key itself is shown once, when it is made; only its
+ * SHA-256 hash is stored. A key is sent as `Authorization: Bearer <key>` and
+ * works until it is revoked, whatever happens to the sign-in of the admin who
+ * made it. It stops working while that admin is not an active admin.
+ *
+ * A request with a key can call `@admin` operations only, and cannot make,
+ * list or revoke keys.
+ */
+export type AdminAiKey = {
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  /** The last 4 characters of the key, to tell keys apart. */
+  last4: Scalars['String']['output'];
+  /** The last time the key was accepted, to the nearest minute. Null: never used. */
+  lastUsedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** Email of the admin who made the key. */
+  madeBy: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  /** Set once and for good. A revoked key is refused like a wrong one. */
+  revokedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** Email of the admin who revoked the key. */
+  revokedBy?: Maybe<Scalars['String']['output']>;
+};
+
+/**
  * Segments an admin may target. Unioned with explicit `userIds`. There is no
  * all-users value: omitting both targets is rejected.
  */
@@ -80,6 +106,12 @@ export enum AdminCohortKey {
   FoundingWorkers = 'founding_workers',
   GeoWatfordBushey = 'geo_watford_bushey'
 }
+
+export type AdminCreateAiKeyPayload = {
+  aiKey: AdminAiKey;
+  /** The whole key. This response is the only place it ever appears. */
+  key: Scalars['String']['output'];
+};
 
 /**
  * Templated ops reply for a feedback row. Not sent automatically — copy and
@@ -233,6 +265,11 @@ export type AdminSendSystemFlashPayload = {
 
 /** Audit row for an ops announcement sent to `SYSTEM` threads. */
 export type AdminSystemFlashAudit = {
+  /**
+   * The admin's email. For an announcement sent with an AI key (BE-165):
+   * `AI key <name>, made by <email>`, and `actorUserId` is the admin who made
+   * the key.
+   */
   actorEmail: Scalars['String']['output'];
   actorUserId: Scalars['ID']['output'];
   body: Scalars['String']['output'];
@@ -252,6 +289,11 @@ export type AdminSystemFlashAudit = {
 };
 
 export type AdminTaskActivity = {
+  /**
+   * Set when the change was made with an AI key: `AI key <name>, made by
+   * <email>`. `actorUserId` is then the admin who made the key. Null otherwise.
+   */
+  actorLabel?: Maybe<Scalars['String']['output']>;
   actorUserId?: Maybe<Scalars['ID']['output']>;
   body?: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['DateTime']['output'];
@@ -796,6 +838,13 @@ export type Mutation = {
    */
   addQuote: Quote;
   /**
+   * Makes an AI key (BE-165) and returns it once. `name` is 1 to 60 characters
+   * after trimming. Signed-in admins only: a request made with an AI key gets
+   * `AI_KEY_CANNOT_MANAGE_KEYS`. Errors: `AI_KEY_NAME_REQUIRED`,
+   * `AI_KEY_NAME_TOO_LONG`.
+   */
+  adminCreateAiKey: AdminCreateAiKeyPayload;
+  /**
    * Ends an admin-given Slashie Pro now (BE-117). A no-op when there is none.
    * Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`.
    */
@@ -817,6 +866,12 @@ export type Mutation = {
    * `INVALID_RIGHT_TO_WORK_RECHECK`.
    */
   adminRecordRightToWorkCheck: User;
+  /**
+   * Revokes an AI key for good (BE-165). Any signed-in admin can revoke any
+   * key; a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
+   * Errors: `AI_KEY_NOT_FOUND`, `AI_KEY_ALREADY_REVOKED`.
+   */
+  adminRevokeAiKey: AdminAiKey;
   /**
    * Ops announcement as a flash in each recipient's `SYSTEM` thread, with push.
    *
@@ -1273,6 +1328,11 @@ export type MutationAddQuoteArgs = {
 };
 
 
+export type MutationAdminCreateAiKeyArgs = {
+  name: Scalars['String']['input'];
+};
+
+
 export type MutationAdminEndWorkerProArgs = {
   userId: Scalars['ID']['input'];
 };
@@ -1293,6 +1353,11 @@ export type MutationAdminRecordRightToWorkCheckArgs = {
   passed: Scalars['Boolean']['input'];
   recheckAt?: InputMaybe<Scalars['DateTime']['input']>;
   userId: Scalars['ID']['input'];
+};
+
+
+export type MutationAdminRevokeAiKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -2307,6 +2372,18 @@ export enum PushPlatform {
 }
 
 export type Query = {
+  /**
+   * The AI key this request was made with (BE-165). The admin MCP calls it to
+   * check a key before it runs a tool. A missing, wrong or revoked key gets
+   * `UNAUTHENTICATED`; a key whose maker is no longer an active admin gets
+   * `NOT_ADMIN`; an admin sign-in instead of a key gets `AI_KEY_REQUIRED`.
+   */
+  adminAiKeyCheck: AdminAiKey;
+  /**
+   * Every AI key, newest first, revoked ones included (BE-165). Signed-in
+   * admins only: a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
+   */
+  adminAiKeys: Array<AdminAiKey>;
   /** Templated draft reply quoting this feedback. Does not send email. */
   adminFeedbackDraftReply: AdminFeedbackDraftReply;
   /** Point-in-time product-feedback counts. Distinct from trust reports. */
@@ -4641,3 +4718,29 @@ export type PopularTaskCategoriesQueryVariables = Exact<{
 
 
 export type PopularTaskCategoriesQuery = { popularTaskCategories: Array<string> };
+
+export type AiKeyFieldsFragment = { id: string, name: string, last4: string, madeBy: string, createdAt: any, lastUsedAt?: any | null, revokedAt?: any | null, revokedBy?: string | null };
+
+export type AdminAiKeysQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminAiKeysQuery = { adminAiKeys: Array<{ id: string, name: string, last4: string, madeBy: string, createdAt: any, lastUsedAt?: any | null, revokedAt?: any | null, revokedBy?: string | null }> };
+
+export type AdminCreateAiKeyMutationVariables = Exact<{
+  name: Scalars['String']['input'];
+}>;
+
+
+export type AdminCreateAiKeyMutation = { adminCreateAiKey: { key: string, aiKey: { id: string, name: string, last4: string, madeBy: string, createdAt: any, lastUsedAt?: any | null, revokedAt?: any | null, revokedBy?: string | null } } };
+
+export type AdminRevokeAiKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminRevokeAiKeyMutation = { adminRevokeAiKey: { id: string, name: string, last4: string, madeBy: string, createdAt: any, lastUsedAt?: any | null, revokedAt?: any | null, revokedBy?: string | null } };
+
+export type AdminAiKeyCheckQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminAiKeyCheckQuery = { adminAiKeyCheck: { id: string, name: string } };

@@ -1320,3 +1320,62 @@ select.input {
     scroll-behavior: auto !important;
   }
 }
+
+/* AI keys (FE-658) */
+.ai-key-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  align-items: center;
+  margin: 0;
+}
+
+.ai-key-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-key-facts dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-key-value {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.ai-key-secret {
+  display: block;
+  background: var(--bg-elev);
+  color: var(--text, inherit);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.ai-key-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-key-about p,
+.banner.stack p {
+  margin: 0;
+}
+
+@media (max-width: 520px) {
+  .ai-key-facts {
+    grid-template-columns: 1fr;
+    gap: 2px 0;
+  }
+
+  .ai-key-facts dd {
+    margin-bottom: 8px;
+  }
+}

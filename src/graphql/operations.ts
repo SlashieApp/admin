@@ -623,3 +623,61 @@ export const PopularTaskCategories = gql`
     popularTaskCategories(first: $first)
   }
 `
+
+const AI_KEY_FIELDS = gql`
+  fragment AiKeyFields on AdminAiKey {
+    id
+    name
+    last4
+    madeBy
+    createdAt
+    lastUsedAt
+    revokedAt
+    revokedBy
+  }
+`
+
+/** Every AI key, newest first, revoked ones included (BE-165). */
+export const AdminAiKeys = gql`
+  query AdminAiKeys {
+    adminAiKeys {
+      ...AiKeyFields
+    }
+  }
+  ${AI_KEY_FIELDS}
+`
+
+/** `key` is the whole key. This response is the only place it appears. */
+export const AdminCreateAiKey = gql`
+  mutation AdminCreateAiKey($name: String!) {
+    adminCreateAiKey(name: $name) {
+      key
+      aiKey {
+        ...AiKeyFields
+      }
+    }
+  }
+  ${AI_KEY_FIELDS}
+`
+
+export const AdminRevokeAiKey = gql`
+  mutation AdminRevokeAiKey($id: ID!) {
+    adminRevokeAiKey(id: $id) {
+      ...AiKeyFields
+    }
+  }
+  ${AI_KEY_FIELDS}
+`
+
+/**
+ * The key this request was made with. The admin MCP sends it with an
+ * assistant's key as the bearer value, to check the key (BE-165).
+ */
+export const AdminAiKeyCheck = gql`
+  query AdminAiKeyCheck {
+    adminAiKeyCheck {
+      id
+      name
+    }
+  }
+`
