@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs'
+
+import { print, type DocumentNode } from 'graphql'
+import { describe, expect, it } from 'vitest'
+
+import { toTaskListQueryVariables } from '@/lib/taskList'
+
+import { ADMIN_MCP_TOOLS, callTool } from './tools'
+import type { AdminMcpClient } from './types'
+
+function fakeClient(results: Record<string, unknown> = {}) {
+  const calls: { name: string; query: string; variables: unknown }[] = []
+  const client: AdminMcpClient = {
+    async graphql(document: DocumentNode, variables?: object) {
+      const query = print(document)
+      const name = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? ''
+      calls.push({ name, query, variables })
+      if (name === 'AdminOpsSummary' && results.throwOps) {
+        throw new Error('ops down')
+      }
+      return (results[name] ?? {}) as never
+    },
+    async dashboardProduct(range) {
+      return { configured: false, totals: [], dau: [], range }
+    },
+    async personAnalytics(input) {
+      return { configured: false, events: [], counts: [], input }
+    },
+    async taskAnalytics(taskId) {
+      return { configured: false, events: [], counts: [], taskId }
+    },
+  }
+  return { client, calls }
+}
+
+function text(result: Record<string, unknown>): string {
+  const content = result.content as Array<{ text: string }>
+  return content[0]?.text ?? ''
+}
+
+describe('admin MCP tools', () => {
+  it('names every panel control in the doc', () => {
+    const doc = readFileSync(new URL('../../../docs/admin-mcp.md', import.meta.url), 'utf8')
+    for (const tool of ADMIN_MCP_TOOLS) {
+      expect(doc).toContain(tool.name)
+    }
+    expect(doc).toContain('/api/mcp')
+    expect(doc).toContain('ADMIN_MCP_TOKEN')
+    expect(doc).toContain('ADMIN_GRAPHQL_TOKEN')
+  })
+
+  it('requires confirm on bans, suspensions, Pro changes, and a live announcement', () => {
+    for (const name of [
+      'set_task_suspended',
+      'set_user_disabled',
+      'set_worker_pro',
+      'end_worker_pro',
+      'send_announcement',
+    ]) {
+      const tool = ADMIN_MCP_TOOLS.find((item) => item.name === name)
+      expect(tool?.description).toContain('confirm: true')
+      expect(JSON.stringify(tool?.inputSchema)).toContain('confirm')
+    }
+  })
+
+  it('does not call Apollo when a ban is missing confirm', async () => {
+    const { client, calls } = fakeClient()
+    const result = await callTool(client, 'set_user_disabled', {
+      id: 'user-1',
+      disabled: true,
+    })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('confirm: true')
+    expect(calls).toEqual([])
+  })
+
+  it('disables a user only after confirm, through adminSetUserDisabled', async () => {
+    const { client, calls } = fakeClient({
+      AdminSetUserDisabled: { adminSetUserDisabled: { id: 'user-1', disabled: true } },
+    })
+    const result = await callTool(client, 'set_user_disabled', {
+      id: 'user-1',
+      disabled: true,
+      confirm: true,
+    })
+    expect(result.isError).toBe(false)
+    expect(calls[0]).toMatchObject({
+      name: 'AdminSetUserDisabled',
+      variables: { id: 'user-1', disabled: true },
+    })
+    expect(text(result)).toContain('User disabled')
+  })
+
+  it('rejects the deprecated hidden flag and sends only the fields given', async () => {
+    const hidden = fakeClient()
+    const refused = await callTool(hidden.client, 'update_task', {
+      id: 'task-1',
+      hidden: true,
+    })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('hidden')
+    expect(hidden.calls).toEqual([])
+
+    const { client, calls } = fakeClient({
+      AdminUpdateTask: { adminUpdateTask: { id: 'task-1', status: 'CANCELLED' } },
+    })
+    const result = await callTool(client, 'update_task', {
+      id: 'task-1',
+      status: 'CANCELLED',
+    })
+    expect(result.isError).toBe(false)
+    expect(calls[0]?.name).toBe('AdminUpdateTask')
+    expect(calls[0]?.variables).toEqual({
+      id: 'task-1',
+      input: { status: 'CANCELLED' },
+    })
+    expect(calls[0]?.query).not.toMatch(/\bhidden\b/)
+  })
+
+  it('lists tasks with the same variables as the panel', async () => {
+    const { client, calls } = fakeClient({
+      AdminTasks: { adminTasks: { items: [], nextCursor: null } },
+    })
+    const filters = {
+      q: '507f1f77bcf86cd799439011',
+      status: 'OPEN' as const,
+      suspended: 'yes' as const,
+      category: 'Plumbing',
+      poster: '',
+      budgetMin: null,
+      budgetMax: null,
+      budgetType: 'ALL' as const,
+      from: '2026-01-01',
+      to: '',
+      bbox: null,
+      after: '',
+      first: 10,
+      sort: '',
+      dir: 'desc' as const,
+    }
+    await callTool(client, 'list_tasks', {
+      search: filters.q,
+      status: 'OPEN',
+      suspended: true,
+      category: 'Plumbing',
+      from: '2026-01-01',
+      first: 10,
+    })
+    expect(calls[0]?.variables).toEqual(toTaskListQueryVariables(filters))
+  })
+
+  it('dry-runs an announcement by default and will not send without confirm', async () => {
+    const checked = fakeClient({
+      AdminSendSystemFlash: {
+        adminSendSystemFlash: {
+          dryRun: true,
+          recipientCount: 2,
+          audit: { id: 'audit-1' },
+        },
+      },
+    })
+    const dry = await callTool(checked.client, 'send_announcement', {
+      title: 'Hello',
+      body: 'A short note.',
+      userIds: ['user-1'],
+    })
+    expect(dry.isError).toBe(false)
+    expect(checked.calls).toHaveLength(1)
+    expect(inputOf(checked.calls[0]).dryRun).toBe(true)
+
+    const unconfirmed = fakeClient()
+    const refused = await callTool(unconfirmed.client, 'send_announcement', {
+      title: 'Hello',
+      body: 'A short note.',
+      userIds: ['user-1'],
+      dryRun: false,
+    })
+    expect(refused.isError).toBe(true)
+    expect(unconfirmed.calls).toEqual([])
+
+    const empty = fakeClient()
+    const nobody = await callTool(empty.client, 'send_announcement', {
+      title: 'Hello',
+      body: 'A short note.',
+    })
+    expect(nobody.isError).toBe(true)
+    expect(text(nobody)).toContain('no send-to-everyone')
+    expect(empty.calls).toEqual([])
+  })
+
+  it('sends only after a recipient check that found someone', async () => {
+    const sent = fakeClient({
+      AdminSendSystemFlash: {
+        adminSendSystemFlash: {
+          dryRun: false,
+          recipientCount: 2,
+          audit: { id: 'audit-2' },
+        },
+      },
+    })
+    const result = await callTool(sent.client, 'send_announcement', {
+      title: 'Hello',
+      body: 'A short note.',
+      cohortKeys: ['founding_workers'],
+      dryRun: false,
+      confirm: true,
+    })
+    expect(result.isError).toBe(false)
+    expect(sent.calls.map((call) => inputOf(call).dryRun)).toEqual([true, false])
+
+    const none = fakeClient({
+      AdminSendSystemFlash: {
+        adminSendSystemFlash: {
+          dryRun: true,
+          recipientCount: 0,
+          audit: { id: 'audit-3' },
+        },
+      },
+    })
+    const blocked = await callTool(none.client, 'send_announcement', {
+      title: 'Hello',
+      body: 'A short note.',
+      userIds: ['user-1'],
+      dryRun: false,
+      confirm: true,
+    })
+    expect(blocked.isError).toBe(true)
+    expect(text(blocked)).toContain('Nothing was sent')
+    expect(none.calls).toHaveLength(1)
+  })
+
+  it('keeps dashboard product numbers when the ops query fails', async () => {
+    const { client } = fakeClient({ throwOps: true })
+    const result = await callTool(client, 'ops_summary', { range: 'LAST_30_DAYS' })
+    expect(result.isError).toBe(false)
+    const body = result.structuredContent as {
+      ops: null
+      opsError: string
+      product: { configured: boolean }
+    }
+    expect(body.ops).toBeNull()
+    expect(body.opsError).toBe('ops down')
+    expect(body.product.configured).toBe(false)
+  })
+
+  it('reports a missing user instead of an empty edit', async () => {
+    const { client } = fakeClient({
+      AdminUserDetail: { adminUsers: { items: [] } },
+    })
+    const result = await callTool(client, 'get_user', { id: 'missing' })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toBe('User not found.')
+  })
+})
+
+function inputOf(call: { variables: unknown } | undefined): { dryRun: boolean } {
+  const variables = call?.variables as { input: { dryRun: boolean } }
+  return variables.input
+}
