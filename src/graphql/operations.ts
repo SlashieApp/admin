@@ -307,6 +307,32 @@ export const AdminUserDetail = gql`
             grantedAt
             grantedBy
           }
+          # The checks (BE-158). Right to work is recorded by hand here (FE-646).
+          verification {
+            complete
+            identity {
+              status
+            }
+            rightToWork {
+              status
+              shareCode
+              submittedAt
+              checkedAt
+              expiresAt
+              recheckAt
+              recheckDue
+              renewalPending
+              renewalShareCode
+            }
+            taxDetails {
+              complete
+              kind
+            }
+          }
+        }
+        # Private: the date of birth a share code is checked with on gov.uk.
+        profile {
+          dateOfBirth
         }
         tasksPosted {
           id
@@ -350,6 +376,24 @@ export const AdminUpdateUser = gql`
 export const AdminSetWorkerPro = gql`
   mutation AdminSetWorkerPro($userId: ID!, $until: DateTime) {
     adminSetWorkerPro(userId: $userId, until: $until) {
+      id
+    }
+  }
+`
+
+export const AdminRecordRightToWorkCheck = gql`
+  mutation AdminRecordRightToWorkCheck(
+    $userId: ID!
+    $passed: Boolean!
+    $expiresAt: DateTime
+    $recheckAt: DateTime
+  ) {
+    adminRecordRightToWorkCheck(
+      userId: $userId
+      passed: $passed
+      expiresAt: $expiresAt
+      recheckAt: $recheckAt
+    ) {
       id
     }
   }

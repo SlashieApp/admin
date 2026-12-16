@@ -808,6 +808,16 @@ export type Mutation = {
   /** Ops soft-hide. Keeps the row. Does not add the author review-then-delete flag. */
   adminHideReview: Review;
   /**
+   * Records the result of a right to work share code checked on gov.uk
+   * (BE-158). `expiresAt` is the end of a time-limited right (null: no time
+   * limit). `recheckAt` defaults to 30 days before it. The code and the date of
+   * birth to check with are on the user's `worker.verification` and
+   * `dateOfBirth`. Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`,
+   * `RIGHT_TO_WORK_NOT_SUBMITTED`, `INVALID_RIGHT_TO_WORK_EXPIRY`,
+   * `INVALID_RIGHT_TO_WORK_RECHECK`.
+   */
+  adminRecordRightToWorkCheck: User;
+  /**
    * Ops announcement as a flash in each recipient's `SYSTEM` thread, with push.
    *
    * Targets are the union of `userIds` and `cohortKeys`. Omitting both is rejected
@@ -1275,6 +1285,14 @@ export type MutationAdminEndWorkerUnlimitedArgs = {
 
 export type MutationAdminHideReviewArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationAdminRecordRightToWorkCheckArgs = {
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  passed: Scalars['Boolean']['input'];
+  recheckAt?: InputMaybe<Scalars['DateTime']['input']>;
+  userId: Scalars['ID']['input'];
 };
 
 
@@ -2816,6 +2834,13 @@ export enum ReviewPartyRole {
   Worker = 'WORKER'
 }
 
+export enum RightToWorkMethod {
+  /** A British or Irish passport, checked by a provider. */
+  Passport = 'PASSPORT',
+  /** A Home Office share code, checked by hand on gov.uk. */
+  ShareCode = 'SHARE_CODE'
+}
+
 export type SaveWorkerSetupStepInput = {
   bio?: InputMaybe<Scalars['String']['input']>;
   /** Private DOB on the user (`profile.details`). */
@@ -3871,6 +3896,18 @@ export type WebPushSubscription = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+/** Where one verification check stands (BE-158). */
+export enum WorkerCheckStatus {
+  /** A time-limited right to work has run out. The worker sends a new share code. */
+  Expired = 'EXPIRED',
+  /** Checked and not passed. The worker can try again. */
+  Failed = 'FAILED',
+  NotStarted = 'NOT_STARTED',
+  /** Sent and waiting: with the provider, or for an admin to check a share code. */
+  Pending = 'PENDING',
+  Verified = 'VERIFIED'
+}
+
 /**
  * A completed platform job shown on the public worker profile ("Work on
  * Slashie"). Public-safe fields only.
@@ -3937,6 +3974,15 @@ export type WorkerFilter = {
   search?: InputMaybe<Scalars['String']['input']>;
   /** When true, only workers whose identity verification is `VERIFIED` are returned. */
   verifiedOnly?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type WorkerIdentityCheck = {
+  /**
+   * False until an ID provider is connected: show "coming soon" and do not call
+   * `startWorkerVerificationCheck`.
+   */
+  providerAvailable: Scalars['Boolean']['output'];
+  status: WorkerCheckStatus;
 };
 
 export type WorkerMembership = {
@@ -4034,6 +4080,12 @@ export type WorkerProfileViewer = {
   reviewTaskId?: Maybe<Scalars['ID']['output']>;
 };
 
+/** A check an outside provider runs (BE-158). */
+export enum WorkerProviderCheck {
+  Identity = 'IDENTITY',
+  RightToWorkPassport = 'RIGHT_TO_WORK_PASSPORT'
+}
+
 /** How the viewer can contact this worker from the profile page. */
 export enum WorkerPublishState {
   Draft = 'DRAFT',
@@ -4048,6 +4100,29 @@ export enum WorkerPublishState {
 export type WorkerRatingSummary = {
   average?: Maybe<Scalars['Float']['output']>;
   count: Scalars['Int']['output'];
+};
+
+export type WorkerRightToWorkCheck = {
+  checkedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** When a time-limited right ends. Null: no time limit, or not checked yet. */
+  expiresAt?: Maybe<Scalars['DateTime']['output']>;
+  method?: Maybe<RightToWorkMethod>;
+  /** False until a passport provider is connected. */
+  passportAvailable: Scalars['Boolean']['output'];
+  /** From this date the worker is asked for a new share code. */
+  recheckAt?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * True from `recheckAt` until a new code is checked. Still verified until
+   * `expiresAt`.
+   */
+  recheckDue: Scalars['Boolean']['output'];
+  /** A new share code was sent for the recheck and is waiting to be checked. */
+  renewalPending: Scalars['Boolean']['output'];
+  renewalShareCode?: Maybe<Scalars['String']['output']>;
+  /** The share code the worker sent, so they can see and correct it. */
+  shareCode?: Maybe<Scalars['String']['output']>;
+  status: WorkerCheckStatus;
+  submittedAt?: Maybe<Scalars['DateTime']['output']>;
 };
 
 export type WorkerSetupProgress = {
@@ -4149,6 +4224,56 @@ export type WorkerTaskAchievements = {
    */
   streakWeeks: Scalars['Int']['output'];
 };
+
+/** Which tax reference a worker gave (BE-159). One is enough. */
+export enum WorkerTaxDetailsKind {
+  /** National Insurance number, e.g. `QQ 12 34 56 C`. */
+  NiNumber = 'NI_NUMBER',
+  /** Unique Taxpayer Reference: ten digits. */
+  Utr = 'UTR'
+}
+
+/**
+ * What a worker reads back about their tax details (BE-159). The number is
+ * stored encrypted and is never returned.
+ */
+export type WorkerTaxDetailsStatus = {
+  /** True when a number is on file and the account has a date of birth. */
+  complete: Scalars['Boolean']['output'];
+  /** Whether the account has a date of birth (saved in worker setup). */
+  dateOfBirthOnFile: Scalars['Boolean']['output'];
+  /** Which kind is on file. Null when none. */
+  kind?: Maybe<WorkerTaxDetailsKind>;
+  submittedAt?: Maybe<Scalars['DateTime']['output']>;
+};
+
+export type WorkerVerification = {
+  /** All three checks are passed. */
+  complete: Scalars['Boolean']['output'];
+  /**
+   * Whether quoting and booking need these checks now. While false, nothing is
+   * blocked and the screens are for getting ready.
+   */
+  gateEnabled: Scalars['Boolean']['output'];
+  identity: WorkerIdentityCheck;
+  /** The checks still to pass, in order. */
+  missing: Array<WorkerVerificationCheck>;
+  rightToWork: WorkerRightToWorkCheck;
+  /**
+   * Whether this server can store a share code and tax details (its encryption
+   * key is set). While false, `submitWorkerRightToWorkShareCode` and
+   * `setWorkerTaxDetails` are refused, so clients do not show those steps
+   * unless `gateEnabled` is true.
+   */
+  storageAvailable: Scalars['Boolean']['output'];
+  taxDetails: WorkerTaxDetailsStatus;
+};
+
+export enum WorkerVerificationCheck {
+  Identity = 'IDENTITY',
+  RightToWork = 'RIGHT_TO_WORK',
+  TaxDetails = 'TAX_DETAILS'
+}
 
 export type Worker = {
   /**
@@ -4308,6 +4433,12 @@ export type Worker = {
   travelRadiusMiles?: Maybe<Scalars['Float']['output']>;
   user: User;
   userId: Scalars['ID']['output'];
+  /**
+   * The checks a worker passes before they can quote or be booked (BE-158):
+   * ID, right to work and tax details. For the worker only; null for anyone
+   * else. Never on the public profile.
+   */
+  verification?: Maybe<WorkerVerification>;
   /** Viewer-specific context (save / review / contact states). Null when anonymous. */
   viewer?: Maybe<WorkerProfileViewer>;
   yearsExperience?: Maybe<Scalars['Int']['output']>;
@@ -4379,7 +4510,7 @@ export type AdminUserDetailQueryVariables = Exact<{
 }>;
 
 
-export type AdminUserDetailQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null } }> } };
+export type AdminUserDetailQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, verification?: { complete: boolean, identity: { status: WorkerCheckStatus }, rightToWork: { status: WorkerCheckStatus, shareCode?: string | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean, renewalShareCode?: string | null }, taxDetails: { complete: boolean, kind?: WorkerTaxDetailsKind | null } } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, profile: { dateOfBirth?: any | null, name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }> }> } };
 
 export type AdminUpdateTaskMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -4412,6 +4543,16 @@ export type AdminSetWorkerProMutationVariables = Exact<{
 
 
 export type AdminSetWorkerProMutation = { adminSetWorkerPro: { id: string } };
+
+export type AdminRecordRightToWorkCheckMutationVariables = Exact<{
+  userId: Scalars['ID']['input'];
+  passed: Scalars['Boolean']['input'];
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  recheckAt?: InputMaybe<Scalars['DateTime']['input']>;
+}>;
+
+
+export type AdminRecordRightToWorkCheckMutation = { adminRecordRightToWorkCheck: { id: string } };
 
 export type AdminEndWorkerProMutationVariables = Exact<{
   userId: Scalars['ID']['input'];

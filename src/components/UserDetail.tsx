@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
+import { WorkerRightToWork } from '@/components/WorkerRightToWork'
 import { WorkerUnlimited } from '@/components/WorkerUnlimited'
 import {
   AdminSetUserDisabled,
@@ -263,6 +264,12 @@ export function UserDetail({ userId }: { userId: string }) {
                 {worker.skills?.length ? (
                   <p className="meta">Skills: {worker.skills.join(', ')}</p>
                 ) : null}
+                <WorkerRightToWork
+                  userId={userId}
+                  worker={worker}
+                  dateOfBirth={user.profile?.dateOfBirth}
+                  onChanged={() => setReloadKey((key) => key + 1)}
+                />
                 <WorkerUnlimited
                   userId={userId}
                   worker={worker}

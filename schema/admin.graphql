@@ -525,6 +525,21 @@ extend type Mutation {
   """
   adminEndWorkerPro(userId: ID!): User! @admin
   """
+  Records the result of a right to work share code checked on gov.uk
+  (BE-158). `expiresAt` is the end of a time-limited right (null: no time
+  limit). `recheckAt` defaults to 30 days before it. The code and the date of
+  birth to check with are on the user's `worker.verification` and
+  `dateOfBirth`. Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`,
+  `RIGHT_TO_WORK_NOT_SUBMITTED`, `INVALID_RIGHT_TO_WORK_EXPIRY`,
+  `INVALID_RIGHT_TO_WORK_RECHECK`.
+  """
+  adminRecordRightToWorkCheck(
+    userId: ID!
+    passed: Boolean!
+    expiresAt: DateTime
+    recheckAt: DateTime
+  ): User! @admin
+  """
   The same as `adminSetWorkerPro`, under its old name.
   """
   adminSetWorkerUnlimited(userId: ID!, until: DateTime): User!
@@ -4127,6 +4142,153 @@ input ServiceAreaInput {
 }
 
 """
+Which tax reference a worker gave (BE-159). One is enough.
+"""
+enum WorkerTaxDetailsKind {
+  """
+  National Insurance number, e.g. `QQ 12 34 56 C`.
+  """
+  NI_NUMBER
+  """
+  Unique Taxpayer Reference: ten digits.
+  """
+  UTR
+}
+
+"""
+What a worker reads back about their tax details (BE-159). The number is
+stored encrypted and is never returned.
+"""
+type WorkerTaxDetailsStatus {
+  """
+  True when a number is on file and the account has a date of birth.
+  """
+  complete: Boolean!
+  """
+  Which kind is on file. Null when none.
+  """
+  kind: WorkerTaxDetailsKind
+  submittedAt: DateTime
+  """
+  Whether the account has a date of birth (saved in worker setup).
+  """
+  dateOfBirthOnFile: Boolean!
+}
+
+"""
+Where one verification check stands (BE-158).
+"""
+enum WorkerCheckStatus {
+  NOT_STARTED
+  """
+  Sent and waiting: with the provider, or for an admin to check a share code.
+  """
+  PENDING
+  VERIFIED
+  """
+  Checked and not passed. The worker can try again.
+  """
+  FAILED
+  """
+  A time-limited right to work has run out. The worker sends a new share code.
+  """
+  EXPIRED
+}
+
+enum WorkerVerificationCheck {
+  IDENTITY
+  RIGHT_TO_WORK
+  TAX_DETAILS
+}
+
+enum RightToWorkMethod {
+  """
+  A Home Office share code, checked by hand on gov.uk.
+  """
+  SHARE_CODE
+  """
+  A British or Irish passport, checked by a provider.
+  """
+  PASSPORT
+}
+
+"""
+A check an outside provider runs (BE-158).
+"""
+enum WorkerProviderCheck {
+  IDENTITY
+  RIGHT_TO_WORK_PASSPORT
+}
+
+type WorkerIdentityCheck {
+  status: WorkerCheckStatus!
+  """
+  False until an ID provider is connected: show "coming soon" and do not call
+  `startWorkerVerificationCheck`.
+  """
+  providerAvailable: Boolean!
+}
+
+type WorkerRightToWorkCheck {
+  status: WorkerCheckStatus!
+  method: RightToWorkMethod
+  """
+  The share code the worker sent, so they can see and correct it.
+  """
+  shareCode: String
+  submittedAt: DateTime
+  checkedAt: DateTime
+  """
+  When a time-limited right ends. Null: no time limit, or not checked yet.
+  """
+  expiresAt: DateTime
+  """
+  From this date the worker is asked for a new share code.
+  """
+  recheckAt: DateTime
+  """
+  True from `recheckAt` until a new code is checked. Still verified until
+  `expiresAt`.
+  """
+  recheckDue: Boolean!
+  """
+  A new share code was sent for the recheck and is waiting to be checked.
+  """
+  renewalPending: Boolean!
+  renewalShareCode: String
+  """
+  False until a passport provider is connected.
+  """
+  passportAvailable: Boolean!
+}
+
+type WorkerVerification {
+  """
+  Whether quoting and booking need these checks now. While false, nothing is
+  blocked and the screens are for getting ready.
+  """
+  gateEnabled: Boolean!
+  """
+  Whether this server can store a share code and tax details (its encryption
+  key is set). While false, `submitWorkerRightToWorkShareCode` and
+  `setWorkerTaxDetails` are refused, so clients do not show those steps
+  unless `gateEnabled` is true.
+  """
+  storageAvailable: Boolean!
+  """
+  All three checks are passed.
+  """
+  complete: Boolean!
+  """
+  The checks still to pass, in order.
+  """
+  missing: [WorkerVerificationCheck!]!
+  identity: WorkerIdentityCheck!
+  rightToWork: WorkerRightToWorkCheck!
+  taxDetails: WorkerTaxDetailsStatus!
+}
+
+"""
 Identity verification progress for a worker. `NOT_STARTED` until the worker
 begins identity checks; `PENDING` while checks are in review; `VERIFIED` once
 approved. `worker.isVerified` is derived from this (`VERIFIED` only).
@@ -4321,6 +4483,12 @@ type worker
   identity verification is `VERIFIED`.
   """
   isVerified: Boolean!
+  """
+  The checks a worker passes before they can quote or be booked (BE-158):
+  ID, right to work and tax details. For the worker only; null for anyone
+  else. Never on the public profile.
+  """
+  verification: WorkerVerification
   """
   Identity verification progress (Trust & verification card). Distinguishes
   "not started" from "in review" so the FE can render each state.
