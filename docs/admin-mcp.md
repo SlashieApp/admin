@@ -61,6 +61,7 @@ Read:
 | `feedback_draft_reply` | Draft reply text. Does not send it. |
 | `task_analytics` | Task page Analytics (PostHog). |
 | `user_analytics` | User page Analytics (PostHog). Pass the email too when you have it. |
+| `delete_plan` | No panel control. What `delete_for_good` would remove (`adminDeletePlan`): every account and task that would go, a count per kind of record, `blockingTaskIds` and a `token`. Changes nothing. |
 
 Write:
 
@@ -74,6 +75,16 @@ Write:
 | `end_worker_pro` | End Slashie Pro now. Stripe is not touched. | `confirm: true` |
 | `update_report_status` | Report status: `OPEN`, `REVIEWED`, `ACTIONED`, `DISMISSED`. Does not delete the report or its target. | No |
 | `update_feedback_status` | Feedback status: `OPEN`, `REVIEWED`, `REPLIED`, `DISMISSED`. Does not send email. | No |
+| `delete_for_good` | No panel control. Deletes exactly the plan `delete_plan` showed (`adminDeleteForGood`), for good. Needs the plan's `token`. | `confirm: true` |
 | `send_announcement` | Announcements. `dryRun` defaults to true (nothing is sent; an audit row is still written). A live send needs `dryRun: false` and `confirm: true`. There is no send-to-everyone. A live send checks the recipient count first and sends only when it is above 0. If a live send errors or times out, do not send it again blindly. | `confirm: true` to send |
 
-Quotes and bookings are readable on `get_task` only. The panel has no control that edits them, changes settings, or deletes a user, task, report, or feedback item, so the MCP does not either.
+Quotes and bookings are readable on `get_task` only. The panel has no control that edits them or changes settings, so the MCP does not either.
+
+### Deleting test data
+
+`delete_plan` and `delete_for_good` have no panel control. They are for test accounts and test tasks, not for a person's own erase request.
+
+1. Call `delete_plan` with the account ids and task ids. Nothing changes. Show the person the plan.
+2. Only when they say yes to that plan, call `delete_for_good` with the same ids, the plan's `token` and `confirm: true`.
+
+The API deletes only when the token still matches the plan, so a plan that changed in between is refused (`DELETE_PLAN_CHANGED`). Staff accounts are refused. A plan with `blockingTaskIds` cannot run until those tasks are added or the account is dropped. Nothing is added to the blocked contacts, and Stripe, PostHog and Apple are not touched. It cannot be undone.

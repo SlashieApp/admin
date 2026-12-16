@@ -192,6 +192,88 @@ describe('admin MCP tools', () => {
     }
   })
 
+  it('plans a delete without changing anything', async () => {
+    const plan = {
+      userIds: ['u1'],
+      taskIds: ['t1', 't2'],
+      blockingTaskIds: [],
+      token: 'abc',
+      counts: { users: 1, tasks: 2 },
+    }
+    const { client, calls } = fakeClient({
+      AdminDeletePlan: { adminDeletePlan: plan },
+    })
+    const result = await callTool(client, 'delete_plan', {
+      userIds: ['u1', 'u1'],
+      taskIds: ['t2'],
+    })
+    expect(result.isError).toBe(false)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.name).toBe('AdminDeletePlan')
+    expect(calls[0]?.query).toMatch(/^\s*(fragment|query)\b/)
+    expect(calls[0]?.query).not.toMatch(/\bmutation\b/)
+    expect(calls[0]?.variables).toEqual({
+      input: { userIds: ['u1'], taskIds: ['t2'] },
+    })
+    expect(text(result)).toContain('Nothing was deleted')
+    expect(text(result)).toContain('"token": "abc"')
+
+    const blocked = fakeClient({
+      AdminDeletePlan: {
+        adminDeletePlan: { ...plan, blockingTaskIds: ['t9'] },
+      },
+    })
+    const refused = await callTool(blocked.client, 'delete_plan', {
+      userIds: ['u1'],
+    })
+    expect(text(refused)).toContain('This plan cannot run')
+
+    const empty = fakeClient()
+    const none = await callTool(empty.client, 'delete_plan', {})
+    expect(none.isError).toBe(true)
+    expect(text(none)).toContain('at least one account id or task id')
+    expect(empty.calls).toEqual([])
+  })
+
+  it('deletes for good only with the plan token and confirm: true', async () => {
+    const args = { userIds: ['u1'], taskIds: ['t1'], token: 'abc' }
+    for (const [bad, message] of [
+      [{ ...args }, 'confirm: true'],
+      [{ ...args, confirm: false }, 'confirm: true'],
+      [{ userIds: ['u1'], confirm: true }, 'token'],
+      [{ token: 'abc', confirm: true }, 'at least one account id or task id'],
+    ] as Array<[Record<string, unknown>, string]>) {
+      const { client, calls } = fakeClient()
+      const refused = await callTool(client, 'delete_for_good', bad)
+      expect(refused.isError).toBe(true)
+      expect(text(refused)).toContain(message)
+      expect(calls).toEqual([])
+    }
+
+    const { client, calls } = fakeClient({
+      AdminDeleteForGood: {
+        adminDeleteForGood: {
+          userIds: ['u1'],
+          taskIds: ['t1'],
+          storedFilesRemoved: true,
+          counts: { users: 1, tasks: 1 },
+        },
+      },
+    })
+    const result = await callTool(client, 'delete_for_good', {
+      ...args,
+      confirm: true,
+    })
+    expect(result.isError).toBe(false)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.name).toBe('AdminDeleteForGood')
+    expect(calls[0]?.variables).toEqual({
+      input: { userIds: ['u1'], taskIds: ['t1'] },
+      token: 'abc',
+    })
+    expect(text(result)).toContain('Deleted for good.')
+  })
+
   it('lists tasks with the same variables as the panel', async () => {
     const { client, calls } = fakeClient({
       AdminTasks: { adminTasks: { items: [], nextCursor: null } },

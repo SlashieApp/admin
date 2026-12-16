@@ -50,6 +50,8 @@ import { toTaskListQueryVariables, type TaskListFilters } from '@/lib/taskList'
 import { unlimitedUntil } from '@/lib/unlimited'
 import { toUserListQueryVariables, type UserListFilters } from '@/lib/userList'
 import {
+  AdminDeleteForGood,
+  AdminDeletePlan,
   AdminEndWorkerPro,
   AdminFeedbackDraftReply,
   AdminFeedbackSummary,
@@ -121,6 +123,30 @@ const SEND = {
   destructiveHint: true,
   idempotentHint: false,
   openWorldHint: false,
+}
+
+const DELETE = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
+}
+
+const DELETE_BECAUSE =
+  'This deletes the accounts and tasks for good, with their quotes, bookings, conversations, reviews and files. It cannot be undone.'
+const DELETE_IDS = {
+  userIds: {
+    type: 'array',
+    items: { type: 'string' },
+    maxItems: 50,
+    description: 'Account ids. Every task an account posted is added to the plan.',
+  },
+  taskIds: {
+    type: 'array',
+    items: { type: 'string' },
+    maxItems: 200,
+    description: 'Task ids to delete on their own, whoever posted them.',
+  },
 }
 
 const CONFIRM = {
@@ -366,6 +392,15 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     run: userAnalytics,
   },
   {
+    name: 'delete_plan',
+    title: 'Plan a delete of test data',
+    description:
+      'What delete_for_good would remove (adminDeletePlan). Changes nothing. Give account ids and/or task ids: the plan answers every account and task that would go (tasks the accounts posted are added), a count per kind of record (worker profiles, quotes, bookings, invitations, conversations, messages, reviews, reports, feedback, saved workers, blocks, push tokens), blockingTaskIds, and a token. blockingTaskIds are tasks outside the plan where one of the accounts has a quote or a booking; while there are any, the delete is refused. Staff accounts are refused (DELETE_STAFF_REFUSED).',
+    inputSchema: schema(DELETE_IDS, []),
+    annotations: READ_ONLY,
+    run: deletePlan,
+  },
+  {
     name: 'update_task',
     title: 'Update a task',
     description:
@@ -538,6 +573,21 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     ),
     annotations: EDIT,
     run: updateFeedbackStatus,
+  },
+  {
+    name: 'delete_for_good',
+    title: 'Delete test data for good',
+    description: `Delete test accounts and test tasks for good (adminDeleteForGood). ${DELETE_BECAUSE} Run delete_plan first, show the person the plan, and only call this when they have said yes to that plan: pass the same userIds and taskIds, the plan’s token, and confirm: true. The API deletes only when the token still matches, so a plan that changed is refused (DELETE_PLAN_CHANGED): run delete_plan again. For test data only, not for a person’s own erase request: nothing is added to the blocked contacts, and Stripe, PostHog and Apple are not touched. Staff accounts are refused.`,
+    inputSchema: schema(
+      {
+        ...DELETE_IDS,
+        token: { type: 'string', description: 'The token delete_plan answered.' },
+        confirm: CONFIRM,
+      },
+      ['token', 'confirm'],
+    ),
+    annotations: DELETE,
+    run: deleteForGood,
   },
   {
     name: 'send_announcement',
@@ -983,6 +1033,54 @@ function readPaymentMethods(
     throw new ToolInputError('Give at least one payment method.')
   }
   return methods
+}
+
+function readDeleteInput(record: Record<string, unknown>): {
+  userIds: string[]
+  taskIds: string[]
+} {
+  const userIds = [...new Set(stringList(record.userIds, 'userIds'))]
+  const taskIds = [...new Set(stringList(record.taskIds, 'taskIds'))]
+  if (userIds.length === 0 && taskIds.length === 0) {
+    throw new ToolInputError('Give at least one account id or task id.')
+  }
+  if (userIds.length > 50 || taskIds.length > 200) {
+    throw new ToolInputError('At most 50 accounts and 200 tasks in one call.')
+  }
+  return { userIds, taskIds }
+}
+
+async function deletePlan(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userIds', 'taskIds'])
+  const input = readDeleteInput(record)
+  const data = await client.graphql<{
+    adminDeletePlan: { blockingTaskIds: string[] } | null
+  }>(AdminDeletePlan, { input })
+  const plan = data.adminDeletePlan
+  if (!plan) throw new Error('adminDeletePlan returned no plan')
+  return {
+    plan,
+    message:
+      plan.blockingTaskIds.length > 0
+        ? 'Nothing was deleted. This plan cannot run: an account in it has a quote or a booking on the tasks in blockingTaskIds. Add those tasks, or drop the account.'
+        : 'Nothing was deleted. Show the person this plan and ask before calling delete_for_good with its token.',
+  }
+}
+
+async function deleteForGood(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userIds', 'taskIds', 'token', 'confirm'])
+  requireConfirm(record, DELETE_BECAUSE)
+  const token = optString(record, 'token')
+  if (!token) throw new ToolInputError('Pass the token delete_plan answered.')
+  const input = readDeleteInput(record)
+  const data = await client.graphql<{ adminDeleteForGood: unknown }>(
+    AdminDeleteForGood,
+    { input, token },
+  )
+  if (!data.adminDeleteForGood) {
+    throw new Error('adminDeleteForGood returned no result')
+  }
+  return { deleted: data.adminDeleteForGood, message: 'Deleted for good.' }
 }
 
 async function setTaskSuspended(client: AdminMcpClient, args: unknown) {

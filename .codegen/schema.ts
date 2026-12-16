@@ -113,6 +113,60 @@ export type AdminCreateAiKeyPayload = {
   key: Scalars['String']['output'];
 };
 
+/** How many records of each kind a delete removes (BE-171). */
+export type AdminDeleteCounts = {
+  blocks: Scalars['Int']['output'];
+  feedbacks: Scalars['Int']['output'];
+  messages: Scalars['Int']['output'];
+  orders: Scalars['Int']['output'];
+  pushTokens: Scalars['Int']['output'];
+  quoteInvitations: Scalars['Int']['output'];
+  quotes: Scalars['Int']['output'];
+  reports: Scalars['Int']['output'];
+  reviews: Scalars['Int']['output'];
+  savedWorkers: Scalars['Int']['output'];
+  tasks: Scalars['Int']['output'];
+  threads: Scalars['Int']['output'];
+  users: Scalars['Int']['output'];
+  workers: Scalars['Int']['output'];
+};
+
+/**
+ * Accounts and tasks to delete for good (BE-171). At most 50 accounts and 200
+ * tasks. Every task an account posted is added to the plan.
+ */
+export type AdminDeleteInput = {
+  taskIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  userIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+};
+
+export type AdminDeletePlan = {
+  /**
+   * Tasks outside the plan where one of the accounts has a quote or a booking.
+   * While there are any the delete is refused: add them to `taskIds`, or drop
+   * the account.
+   */
+  blockingTaskIds: Array<Scalars['ID']['output']>;
+  counts: AdminDeleteCounts;
+  /** The tasks asked for, plus every task those accounts posted. */
+  taskIds: Array<Scalars['ID']['output']>;
+  /** Stands for this exact plan. `adminDeleteForGood` needs it back. */
+  token: Scalars['String']['output'];
+  /** The accounts asked for. */
+  userIds: Array<Scalars['ID']['output']>;
+};
+
+export type AdminDeleteResult = {
+  counts: AdminDeleteCounts;
+  /**
+   * False when a stored file could not be removed (logged). The records are
+   * gone either way.
+   */
+  storedFilesRemoved: Scalars['Boolean']['output'];
+  taskIds: Array<Scalars['ID']['output']>;
+  userIds: Array<Scalars['ID']['output']>;
+};
+
 /**
  * Templated ops reply for a feedback row. Not sent automatically — copy and
  * personalise before sending.
@@ -888,6 +942,23 @@ export type Mutation = {
    */
   adminCreateAiKey: AdminCreateAiKeyPayload;
   /**
+   * Deletes test accounts and test tasks for good (BE-171), with everything
+   * hanging off them: worker profiles, quotes, bookings, invitations,
+   * conversations and messages, reviews, reports, feedback, saved workers,
+   * blocks, push tokens and stored files. It cannot be undone.
+   *
+   * `token` is the one `adminDeletePlan` answered for the same input, so what
+   * goes is exactly what was previewed: anything changed since is
+   * `DELETE_PLAN_CHANGED`. A plan with `blockingTaskIds` is refused
+   * (`DELETE_LEAVES_BROKEN_TASK`). Staff accounts are never deleted
+   * (`DELETE_STAFF_REFUSED`).
+   *
+   * Not the erase a person asks for (`requestAccountDeletion`): nothing is
+   * added to the blocked contacts, so the address can sign up again, and
+   * Stripe, PostHog and Apple are not touched.
+   */
+  adminDeleteForGood: AdminDeleteResult;
+  /**
    * Ends an admin-given Slashie Pro now (BE-117). A no-op when there is none.
    * Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`.
    */
@@ -1454,6 +1525,12 @@ export type MutationAddQuoteArgs = {
 
 export type MutationAdminCreateAiKeyArgs = {
   name: Scalars['String']['input'];
+};
+
+
+export type MutationAdminDeleteForGoodArgs = {
+  input: AdminDeleteInput;
+  token: Scalars['String']['input'];
 };
 
 
@@ -2691,6 +2768,13 @@ export type Query = {
    * admins only: a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
    */
   adminAiKeys: Array<AdminAiKey>;
+  /**
+   * What `adminDeleteForGood` would remove for these accounts and tasks
+   * (BE-171). Changes nothing. Errors: `DELETE_NOTHING_SELECTED`,
+   * `DELETE_TOO_MANY` (over 50 accounts or 200 tasks asked for),
+   * `USER_NOT_FOUND`, `TASK_NOT_FOUND`, `DELETE_STAFF_REFUSED`.
+   */
+  adminDeletePlan: AdminDeletePlan;
   /** Templated draft reply quoting this feedback. Does not send email. */
   adminFeedbackDraftReply: AdminFeedbackDraftReply;
   /** Point-in-time product-feedback counts. Distinct from trust reports. */
@@ -2879,6 +2963,11 @@ export type Query = {
    * and optional geo radius. Nested `user` uses the public shell unless the JWT subject is that worker.
    */
   workers: Array<Worker>;
+};
+
+
+export type QueryAdminDeletePlanArgs = {
+  input: AdminDeleteInput;
 };
 
 
@@ -5374,3 +5463,20 @@ export type AdminAiKeyCheckQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type AdminAiKeyCheckQuery = { adminAiKeyCheck: { id: string, name: string } };
+
+export type AdminDeleteCountsFieldsFragment = { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number };
+
+export type AdminDeletePlanQueryVariables = Exact<{
+  input: AdminDeleteInput;
+}>;
+
+
+export type AdminDeletePlanQuery = { adminDeletePlan: { userIds: Array<string>, taskIds: Array<string>, blockingTaskIds: Array<string>, token: string, counts: { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number } } };
+
+export type AdminDeleteForGoodMutationVariables = Exact<{
+  input: AdminDeleteInput;
+  token: Scalars['String']['input'];
+}>;
+
+
+export type AdminDeleteForGoodMutation = { adminDeleteForGood: { userIds: Array<string>, taskIds: Array<string>, storedFilesRemoved: boolean, counts: { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number } } };

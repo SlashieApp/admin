@@ -681,3 +681,53 @@ export const AdminAiKeyCheck = gql`
     }
   }
 `
+
+const ADMIN_DELETE_COUNTS = gql`
+  fragment AdminDeleteCountsFields on AdminDeleteCounts {
+    users
+    workers
+    tasks
+    quotes
+    orders
+    quoteInvitations
+    threads
+    messages
+    reviews
+    reports
+    feedbacks
+    savedWorkers
+    blocks
+    pushTokens
+  }
+`
+
+/** What a delete of test data would remove (BE-171). Changes nothing. */
+export const AdminDeletePlan = gql`
+  ${ADMIN_DELETE_COUNTS}
+  query AdminDeletePlan($input: AdminDeleteInput!) {
+    adminDeletePlan(input: $input) {
+      userIds
+      taskIds
+      blockingTaskIds
+      token
+      counts {
+        ...AdminDeleteCountsFields
+      }
+    }
+  }
+`
+
+/** Deletes exactly the plan `token` stands for (BE-171). Cannot be undone. */
+export const AdminDeleteForGood = gql`
+  ${ADMIN_DELETE_COUNTS}
+  mutation AdminDeleteForGood($input: AdminDeleteInput!, $token: String!) {
+    adminDeleteForGood(input: $input, token: $token) {
+      userIds
+      taskIds
+      storedFilesRemoved
+      counts {
+        ...AdminDeleteCountsFields
+      }
+    }
+  }
+`

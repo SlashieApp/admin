@@ -261,6 +261,68 @@ input AdminUpdateTaskInput {
 }
 
 """
+Accounts and tasks to delete for good (BE-171). At most 50 accounts and 200
+tasks. Every task an account posted is added to the plan.
+"""
+input AdminDeleteInput {
+  userIds: [ID!]
+  taskIds: [ID!]
+}
+
+"""
+How many records of each kind a delete removes (BE-171).
+"""
+type AdminDeleteCounts {
+  users: Int!
+  workers: Int!
+  tasks: Int!
+  quotes: Int!
+  orders: Int!
+  quoteInvitations: Int!
+  threads: Int!
+  messages: Int!
+  reviews: Int!
+  reports: Int!
+  feedbacks: Int!
+  savedWorkers: Int!
+  blocks: Int!
+  pushTokens: Int!
+}
+
+type AdminDeletePlan {
+  """
+  The accounts asked for.
+  """
+  userIds: [ID!]!
+  """
+  The tasks asked for, plus every task those accounts posted.
+  """
+  taskIds: [ID!]!
+  counts: AdminDeleteCounts!
+  """
+  Tasks outside the plan where one of the accounts has a quote or a booking.
+  While there are any the delete is refused: add them to `taskIds`, or drop
+  the account.
+  """
+  blockingTaskIds: [ID!]!
+  """
+  Stands for this exact plan. `adminDeleteForGood` needs it back.
+  """
+  token: String!
+}
+
+type AdminDeleteResult {
+  userIds: [ID!]!
+  taskIds: [ID!]!
+  counts: AdminDeleteCounts!
+  """
+  False when a stored file could not be removed (logged). The records are
+  gone either way.
+  """
+  storedFilesRemoved: Boolean!
+}
+
+"""
 Unified activity row for a task dossier, newest first, one row per event: the
 flash when the event raised one (with who could see it), otherwise the task
 timeline event (task edits, reviews, withdrawn or lapsed booking requests).
@@ -469,6 +531,13 @@ extend type Query {
   """
   adminAiKeyCheck: AdminAiKey! @admin
   """
+  What `adminDeleteForGood` would remove for these accounts and tasks
+  (BE-171). Changes nothing. Errors: `DELETE_NOTHING_SELECTED`,
+  `DELETE_TOO_MANY` (over 50 accounts or 200 tasks asked for),
+  `USER_NOT_FOUND`, `TASK_NOT_FOUND`, `DELETE_STAFF_REFUSED`.
+  """
+  adminDeletePlan(input: AdminDeleteInput!): AdminDeletePlan! @admin
+  """
   Ops task search. Requires `@admin` (auth + @slashie.app + active Admin row).
   Newest first. Empty or omitted `filter.search` returns the newest tasks.
   `first` defaults to 50 (clamped 1–100). `after` is the previous page's last
@@ -563,6 +632,26 @@ extend type Mutation {
   `AI_KEY_NAME_TOO_LONG`.
   """
   adminCreateAiKey(name: String!): AdminCreateAiKeyPayload! @admin
+  """
+  Deletes test accounts and test tasks for good (BE-171), with everything
+  hanging off them: worker profiles, quotes, bookings, invitations,
+  conversations and messages, reviews, reports, feedback, saved workers,
+  blocks, push tokens and stored files. It cannot be undone.
+
+  `token` is the one `adminDeletePlan` answered for the same input, so what
+  goes is exactly what was previewed: anything changed since is
+  `DELETE_PLAN_CHANGED`. A plan with `blockingTaskIds` is refused
+  (`DELETE_LEAVES_BROKEN_TASK`). Staff accounts are never deleted
+  (`DELETE_STAFF_REFUSED`).
+
+  Not the erase a person asks for (`requestAccountDeletion`): nothing is
+  added to the blocked contacts, so the address can sign up again, and
+  Stripe, PostHog and Apple are not touched.
+  """
+  adminDeleteForGood(
+    input: AdminDeleteInput!
+    token: String!
+  ): AdminDeleteResult! @admin
   """
   Revokes an AI key for good (BE-165). Any signed-in admin can revoke any
   key; a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
