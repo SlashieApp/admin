@@ -11,9 +11,14 @@ import {
   AdminRevokeAiKey,
 } from '@/graphql/operations'
 import {
+  AI_KEY_CAN_DO,
+  AI_KEY_CANNOT_DO,
   AI_KEY_HEADER,
+  AI_KEY_HEADER_VALUE,
+  AI_KEY_MCP_HOST,
   AI_KEY_MCP_URL,
   AI_KEY_NAME_MAX,
+  aiKeyEnding,
   aiKeyErrorMessage,
   aiKeyLastUsedLabel,
   aiKeyMadeLabel,
@@ -22,6 +27,7 @@ import {
   isAiKeyRevoked,
   makeKeyQuestion,
   revokeKeyQuestion,
+  workingKeysLine,
 } from '@/lib/aiKeys'
 import { apolloClient } from '@/lib/apollo'
 import type {
@@ -55,14 +61,12 @@ export function AiKeys() {
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [showNameError, setShowNameError] = useState(false)
   const [making, setMaking] = useState(false)
   const [makeError, setMakeError] = useState<string | null>(null)
   const [made, setMade] = useState<MadeKey | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const [revokeError, setRevokeError] = useState<string | null>(null)
   const nameId = useId()
-  const nameErrorId = `${nameId}-error`
   const nameHintId = `${nameId}-hint`
 
   // Bumped after a key is made or revoked, to read the list again.
@@ -103,7 +107,6 @@ export function AiKeys() {
       if (!payload) throw new Error('adminCreateAiKey returned nothing')
       setMade({ name: payload.aiKey.name, key: payload.key })
       setName('')
-      setShowNameError(false)
       setReload((count) => count + 1)
     } catch (error) {
       setMakeError(aiKeyErrorMessage(error))
@@ -137,7 +140,7 @@ export function AiKeys() {
         <strong>{key.name}</strong>
         {isAiKeyRevoked(key) ? <span className="pill pill-warn">Revoked</span> : null}
       </div>
-      <div className="meta mono">ends {key.last4}</div>
+      <div className="meta mono">{aiKeyEnding(key)}</div>
     </div>
   )
 
@@ -175,7 +178,7 @@ export function AiKeys() {
         <span className={dim(key)}>{aiKeyLastUsedLabel(key)}</span>
       ),
     },
-    { key: 'revoke', header: 'Revoke', render: revokeCell },
+    { key: 'revoke', header: '', className: 'ai-key-revoke', render: revokeCell },
   ]
 
   return (
@@ -183,91 +186,87 @@ export function AiKeys() {
       <div className="page-intro">
         <h1>AI keys</h1>
         <p className="muted">
-          A key lets an AI assistant use Slashie admin through the admin MCP.
+          A key lets an AI assistant, such as Claude Code, do what this admin
+          panel can do for you through Slashie&apos;s admin MCP. It works until
+          you revoke it. What an assistant changes is recorded under the
+          key&apos;s name.
         </p>
       </div>
 
-      <div className="section stack ai-key-about">
-        <h2>What a key can do</h2>
-        <p>
-          A key can do everything this admin panel can, through the admin MCP.
-          A key cannot make, list or revoke keys.
-        </p>
-        <p className="muted">
-          A change made with a key is recorded as &quot;AI key (its name), made
-          by (the admin who made it)&quot;. A key works until it is revoked,
-          also after the admin who made it signs out. It stops working if that
-          admin is removed.
-        </p>
-        <h2>How an assistant uses it</h2>
-        <dl className="ai-key-facts">
-          <dt>MCP address</dt>
-          <dd>
-            <code className="mono ai-key-value">{AI_KEY_MCP_URL}</code>
-            <CopyButton value={AI_KEY_MCP_URL} label="Copy address" />
-          </dd>
-          <dt>Header</dt>
-          <dd>
-            <code className="mono ai-key-value">{AI_KEY_HEADER}</code>
-          </dd>
-        </dl>
-        <p className="muted">
-          The key goes in the header only. Never put it in the address.
-        </p>
+      <div className="section ai-key-about">
+        <div>
+          <h2>What a key can do</h2>
+          <ul>
+            {AI_KEY_CAN_DO.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="muted">{AI_KEY_CANNOT_DO}</p>
+        </div>
+        <div>
+          <h2>How an assistant uses it</h2>
+          <p>
+            The MCP address is{' '}
+            <code className="ai-key-value">{AI_KEY_MCP_URL}</code>, with the
+            key in the <code>{AI_KEY_HEADER}</code> header as{' '}
+            <code>{AI_KEY_HEADER_VALUE}</code>.
+          </p>
+          <ul>
+            <li>
+              In a Claude Code cloud session: save it as the environment&apos;s
+              network secret for <code>{AI_KEY_MCP_HOST}</code>, header{' '}
+              <code>{AI_KEY_HEADER}</code>, prefix <code>Bearer</code>.
+            </li>
+            <li>
+              On your computer: add the MCP address to the assistant&apos;s MCP
+              settings, with the key in that header.
+            </li>
+          </ul>
+          <p className="muted">
+            Never put the key in the address, a chat, a document or a
+            repository.
+          </p>
+        </div>
       </div>
 
       <form
         className="section stack form"
         noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          setShowNameError(true)
-        }}
+        onSubmit={(event) => event.preventDefault()}
       >
-        <h2>Make a key</h2>
-        <div className="field">
-          <label htmlFor={nameId}>Name</label>
-          <input
-            id={nameId}
-            className="input"
-            value={name}
-            maxLength={AI_KEY_NAME_MAX}
-            disabled={making}
-            aria-describedby={
-              showNameError && nameError ? nameErrorId : nameHintId
-            }
-            aria-invalid={showNameError && nameError ? true : undefined}
-            onChange={(event) => {
-              setName(event.target.value)
-              setMakeError(null)
-            }}
-          />
-          {showNameError && nameError ? (
-            <span id={nameErrorId} className="field-error" role="alert">
-              {nameError}
-            </span>
-          ) : (
-            <span id={nameHintId} className="meta field-hint">
-              Say which assistant it is for, for example &quot;Claude on
-              Ryan&apos;s laptop&quot;. Up to {AI_KEY_NAME_MAX} characters.
-            </span>
-          )}
-        </div>
-        {makeError ? (
-          <p className="banner banner-error" role="alert">
-            {makeError}
+        <div>
+          <h2>New key</h2>
+          <p className="muted ai-key-new-hint" id={nameHintId}>
+            Name it after where it will be used, so you know which to revoke.
+            The key is shown once.
           </p>
-        ) : null}
-        <div className="confirm-actions">
+        </div>
+        <div className="search-row ai-key-new">
+          <div className="field">
+            <label htmlFor={nameId}>Name</label>
+            <input
+              id={nameId}
+              className="input"
+              value={name}
+              placeholder="Claude Code, cloud sessions"
+              maxLength={AI_KEY_NAME_MAX}
+              disabled={making}
+              aria-describedby={nameHintId}
+              onChange={(event) => {
+                setName(event.target.value)
+                setMakeError(null)
+              }}
+            />
+          </div>
           {nameError ? (
-            <button type="submit" className="btn btn-primary">
-              Make key
+            <button type="button" className="btn is-unavailable" disabled>
+              Make a key
             </button>
           ) : (
             <ConfirmAction
               // A new name is a new question: never reuse an open one.
               key={name.trim()}
-              label="Make key"
+              label="Make a key"
               busyLabel="Making…"
               confirmText={makeKeyQuestion(name)}
               busy={making}
@@ -275,6 +274,11 @@ export function AiKeys() {
             />
           )}
         </div>
+        {makeError ? (
+          <p className="banner banner-error" role="alert">
+            {makeError}
+          </p>
+        ) : null}
       </form>
 
       {made ? (
@@ -299,7 +303,6 @@ export function AiKeys() {
       ) : null}
 
       <div className="stack">
-        <h2>Keys</h2>
         {listError ? (
           <p className="banner banner-error" role="alert">
             {listError}
@@ -327,6 +330,7 @@ export function AiKeys() {
                 <div>{revokeCell(key)}</div>
               </div>
             )}
+            footer={<p className="meta">{workingKeysLine(keys)}</p>}
           />
         )}
       </div>

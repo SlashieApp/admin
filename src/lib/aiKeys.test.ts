@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AI_KEY_NAME_MAX,
+  aiKeyEnding,
   aiKeyErrorMessage,
   aiKeyLastUsedLabel,
   aiKeyMadeLabel,
@@ -10,6 +11,7 @@ import {
   isAiKeyRevoked,
   makeKeyQuestion,
   revokeKeyQuestion,
+  workingKeysLine,
 } from './aiKeys'
 
 describe('aiKeyNameError', () => {
@@ -82,6 +84,20 @@ describe('key rows', () => {
   })
 })
 
+describe('the list', () => {
+  it('shows the end of a key', () => {
+    expect(aiKeyEnding({ last4: 'cd4c' })).toBe('…cd4c')
+  })
+
+  it('counts working keys, not revoked ones', () => {
+    const working = { revokedAt: null }
+    const revoked = { revokedAt: '2026-12-17T09:00:00.000Z' }
+    expect(workingKeysLine([])).toBe('0 keys working.')
+    expect(workingKeysLine([working, revoked])).toBe('1 key working.')
+    expect(workingKeysLine([working, working, revoked])).toBe('2 keys working.')
+  })
+})
+
 describe('questions', () => {
   it('warns that a key is shown once and where it must not go', () => {
     const question = makeKeyQuestion('  Claude desktop ')
@@ -92,7 +108,7 @@ describe('questions', () => {
 
   it('says a revoke is final', () => {
     const question = revokeKeyQuestion({ name: 'Claude desktop', last4: 'a1B2' })
-    expect(question).toContain('"Claude desktop" (ends a1B2)')
+    expect(question).toContain('"Claude desktop" (…a1B2)')
     expect(question).toContain('refused from its next request')
     expect(question).toContain('cannot be turned back on')
   })

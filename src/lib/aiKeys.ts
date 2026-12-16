@@ -7,8 +7,24 @@ export const AI_KEY_NAME_MAX = 60
 /** Where an assistant sends MCP requests. */
 export const AI_KEY_MCP_URL = 'https://admin.slashie.app/api/mcp'
 
+/** The host a Claude Code cloud environment saves the key for. */
+export const AI_KEY_MCP_HOST = 'admin.slashie.app'
+
 /** The header a key goes in. Never the address or a query string. */
-export const AI_KEY_HEADER = 'Authorization: Bearer <key>'
+export const AI_KEY_HEADER = 'Authorization'
+
+/** How the header's value reads. */
+export const AI_KEY_HEADER_VALUE = 'Bearer <key>'
+
+/** What the admin MCP's tools cover, as the panel has it. */
+export const AI_KEY_CAN_DO = [
+  'Read the dashboard, tasks (with their quotes and bookings), users and workers, reports and feedback.',
+  'Edit a task or a user, suspend or unsuspend a task, and disable or re-enable a user.',
+  'Give or end Slashie Pro, set the status of a report or a feedback item, and send an announcement.',
+] as const
+
+export const AI_KEY_CANNOT_DO =
+  'Nothing else: no deleting a user, task, report or feedback item, no quote or booking edits, no Stripe changes, and no AI keys.'
 
 export type AiKeyRow = {
   id: string
@@ -81,6 +97,17 @@ export function aiKeyRevokedLine(
   return ['Revoked', when, who ? `by ${who}` : null].filter(Boolean).join(' ')
 }
 
+/** "…7iig": the end of a key, to tell keys apart. */
+export function aiKeyEnding(key: Pick<AiKeyRow, 'last4'>): string {
+  return `…${key.last4}`
+}
+
+/** "3 keys working." under the table. Revoked keys are not counted. */
+export function workingKeysLine(keys: readonly Pick<AiKeyRow, 'revokedAt'>[]): string {
+  const working = keys.filter((key) => !isAiKeyRevoked(key)).length
+  return working === 1 ? '1 key working.' : `${working} keys working.`
+}
+
 /** Asked before a key is made. */
 export function makeKeyQuestion(name: string): string {
   return `Make a key called "${name.trim()}"? The key is shown once. Copy it straight into the assistant's settings. Never put it in a chat, a document or a repository.`
@@ -88,5 +115,5 @@ export function makeKeyQuestion(name: string): string {
 
 /** Asked before a key is revoked. */
 export function revokeKeyQuestion(key: Pick<AiKeyRow, 'name' | 'last4'>): string {
-  return `Revoke "${key.name}" (ends ${key.last4})? The assistant is refused from its next request. A revoked key cannot be turned back on.`
+  return `Revoke "${key.name}" (${aiKeyEnding(key)})? The assistant is refused from its next request. A revoked key cannot be turned back on.`
 }
