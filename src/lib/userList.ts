@@ -20,10 +20,20 @@ import {
   type AdminUserListVariables,
 } from '@/lib/search'
 
+/** `waiting`: only workers with a right to work share code waiting for a check. */
+export type RightToWorkFilter = 'all' | 'waiting'
+
+export function parseRightToWorkFilter(
+  raw: string | null | undefined,
+): RightToWorkFilter {
+  return raw === 'waiting' ? 'waiting' : 'all'
+}
+
 export type UserListFilters = {
   q: string
   disabled: TriState
   worker: TriState
+  rtw: RightToWorkFilter
   from: string
   to: string
   after: string
@@ -45,6 +55,7 @@ const EMPTY_FILTERS: UserListFilters = {
   q: '',
   disabled: 'all',
   worker: 'all',
+  rtw: 'all',
   from: '',
   to: '',
   after: '',
@@ -62,6 +73,7 @@ export function userFiltersFromForm(
     q: String(data.get('q') ?? '').trim(),
     disabled: parseTriState(String(data.get('disabled') ?? '')),
     worker: parseTriState(String(data.get('worker') ?? '')),
+    rtw: parseRightToWorkFilter(String(data.get('rtw') ?? '')),
     from: parseDateInput(String(data.get('from') ?? '')),
     to: parseDateInput(String(data.get('to') ?? '')),
     after: '',
@@ -75,6 +87,7 @@ export function parseUserListFilters(
     q: parseOptionalString(params.get('q')),
     disabled: parseTriState(params.get('disabled')),
     worker: parseTriState(params.get('worker')),
+    rtw: parseRightToWorkFilter(params.get('rtw')),
     from: parseDateInput(params.get('from')),
     to: parseDateInput(params.get('to')),
     after: parseOptionalString(params.get('after')),
@@ -93,13 +106,18 @@ export function toUserListQueryVariables(
   )
   if (filters.disabled !== 'all') vars.disabled = filters.disabled === 'yes'
   if (filters.worker !== 'all') vars.isWorker = filters.worker === 'yes'
+  if (filters.rtw === 'waiting') vars.rightToWorkWaiting = true
   if (filters.from) vars.createdAfter = dayStartIso(filters.from)
   if (filters.to) vars.createdBefore = dayEndIso(filters.to)
   if (filters.after) vars.after = filters.after
   return vars
 }
 
-/** Sorts the fetched page only (column sort). Filters are all server-side. */
+/**
+ * Sorts the fetched page only (column sort). Filters are all server-side.
+ * With no column sort the API order is kept: newest first, or longest wait
+ * first when the right to work filter is on.
+ */
 export function sortUsers<T extends UserListRow>(
   rows: T[],
   filters: UserListFilters,
@@ -132,6 +150,7 @@ export function userListPath(filters: Partial<UserListFilters> = {}): string {
   if (disabled) params.set('disabled', disabled)
   const worker = triStateToParam(next.worker)
   if (worker) params.set('worker', worker)
+  if (next.rtw === 'waiting') params.set('rtw', 'waiting')
   setParam(params, 'from', next.from)
   setParam(params, 'to', next.to)
   setParam(params, 'after', next.after)
@@ -142,4 +161,19 @@ export function userListPath(filters: Partial<UserListFilters> = {}): string {
   if (next.sort && next.dir !== 'desc') params.set('dir', next.dir)
   const qs = params.toString()
   return qs ? `/users?${qs}` : '/users'
+}
+
+/** Users list with only workers whose right to work code is waiting. */
+export const RIGHT_TO_WORK_WAITING_PATH = userListPath({ rtw: 'waiting' })
+
+export function usersIntro(filters: Pick<UserListFilters, 'rtw'>): string {
+  return filters.rtw === 'waiting'
+    ? 'Workers with a right to work share code waiting for a check. Longest wait first. Open a worker to check the code.'
+    : 'Search marketplace users and workers by email, name, or id.'
+}
+
+export function usersEmptyMessage(filters: Pick<UserListFilters, 'rtw'>): string {
+  return filters.rtw === 'waiting'
+    ? 'No one is waiting for a check.'
+    : 'No users for this filter.'
 }

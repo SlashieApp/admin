@@ -262,6 +262,7 @@ export const AdminUsers = gql`
     $isWorker: Boolean
     $createdAfter: DateTime
     $createdBefore: DateTime
+    $rightToWorkWaiting: Boolean
     $first: Int
     $after: String
   ) {
@@ -272,6 +273,7 @@ export const AdminUsers = gql`
       isWorker: $isWorker
       createdAfter: $createdAfter
       createdBefore: $createdBefore
+      rightToWorkWaiting: $rightToWorkWaiting
       first: $first
       after: $after
     ) {
@@ -609,6 +611,7 @@ export const AdminOpsSummary = gql`
       openReports
       hiddenTasks
       disabledUsers
+      rightToWorkWaiting
       tasksByStatus {
         status
         count

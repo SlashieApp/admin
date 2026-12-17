@@ -19,6 +19,8 @@ import {
   toUserListQueryVariables,
   userFiltersFromForm,
   userListPath,
+  usersEmptyMessage,
+  usersIntro,
   type UserListFilters,
   type UserListRow,
 } from '@/lib/userList'
@@ -121,9 +123,7 @@ export function UsersTable() {
     <section className="stack">
       <div className="page-intro">
         <h1>Users</h1>
-        <p className="muted">
-          Search marketplace users and workers by email, name, or id.
-        </p>
+        <p className="muted">{usersIntro(filters)}</p>
       </div>
 
       <FilterToolbar
@@ -168,6 +168,13 @@ export function UsersTable() {
           </select>
         </label>
         <label className="field">
+          Right to work
+          <select className="input" name="rtw" defaultValue={filters.rtw}>
+            <option value="all">Any</option>
+            <option value="waiting">Waiting for a check</option>
+          </select>
+        </label>
+        <label className="field">
           Created from
           <input
             className="input"
@@ -197,7 +204,7 @@ export function UsersTable() {
         dir={filters.dir}
         onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
         loading={busy}
-        empty="No users for this filter."
+        empty={usersEmptyMessage(filters)}
         renderCard={(user) => <UserCard user={user} />}
         footer={
           <TablePager

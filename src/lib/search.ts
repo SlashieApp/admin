@@ -32,6 +32,7 @@ export type AdminUserListVariables = {
   isWorker?: boolean
   createdAfter?: string
   createdBefore?: string
+  rightToWorkWaiting?: boolean
   first: number
   after?: string
 }

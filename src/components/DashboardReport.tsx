@@ -17,6 +17,7 @@ import {
   isIncompleteSuccessCapture,
   productEventLabel,
 } from '@/lib/posthogEvents'
+import { RIGHT_TO_WORK_WAITING_PATH } from '@/lib/userList'
 import type { ProductDashboardMetrics } from '@/server/posthog'
 
 type OpsCount = {
@@ -97,6 +98,14 @@ export function DashboardReport({ range, ops, opsBanner, product }: Props) {
               <dd>
                 <Link href="/reports?status=OPEN" className="inline-link">
                   {ops.openReports ?? '—'}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>Waiting for a check</dt>
+              <dd>
+                <Link href={RIGHT_TO_WORK_WAITING_PATH} className="inline-link">
+                  {ops.rightToWorkWaiting ?? '—'}
                 </Link>
               </dd>
             </div>

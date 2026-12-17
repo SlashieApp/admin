@@ -258,6 +258,11 @@ export type AdminOpsSummary = {
   range: AdminOpsRange;
   /** Trust reports with `createdAt` in the window (any status). */
   reportsSubmitted: AdminOpsMetric;
+  /**
+   * Point-in-time: workers with a right to work share code waiting for a check
+   * (a first code or a renewal code).
+   */
+  rightToWorkWaiting: Scalars['Int']['output'];
   /** Point-in-time: every `TaskStatus` and its current document count. */
   tasksByStatus: Array<AdminTaskStatusCount>;
   /** Tasks with `createdAt` in the window (all statuses, including suspended/drafts). */
@@ -3034,6 +3039,7 @@ export type QueryAdminUsersArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
   id?: InputMaybe<Scalars['ID']['input']>;
   isWorker?: InputMaybe<Scalars['Boolean']['input']>;
+  rightToWorkWaiting?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -5294,6 +5300,7 @@ export type AdminUsersQueryVariables = Exact<{
   isWorker?: InputMaybe<Scalars['Boolean']['input']>;
   createdAfter?: InputMaybe<Scalars['DateTime']['input']>;
   createdBefore?: InputMaybe<Scalars['DateTime']['input']>;
+  rightToWorkWaiting?: InputMaybe<Scalars['Boolean']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
@@ -5429,7 +5436,7 @@ export type AdminOpsSummaryQueryVariables = Exact<{
 }>;
 
 
-export type AdminOpsSummaryQuery = { adminOpsSummary: { range: AdminOpsRange, dateFrom: any, dateTo: any, previousDateFrom: any, previousDateTo: any, openReports: number, hiddenTasks: number, disabledUsers: number, newUsers: { current: number, previous: number, percentChange?: number | null }, tasksCreated: { current: number, previous: number, percentChange?: number | null }, workersRegistered: { current: number, previous: number, percentChange?: number | null }, quotesSent: { current: number, previous: number, percentChange?: number | null }, quotesAccepted: { current: number, previous: number, percentChange?: number | null }, ordersOpened: { current: number, previous: number, percentChange?: number | null }, jobsCompleted: { current: number, previous: number, percentChange?: number | null }, reportsSubmitted: { current: number, previous: number, percentChange?: number | null }, tasksByStatus: Array<{ status: TaskStatus, count: number }> } };
+export type AdminOpsSummaryQuery = { adminOpsSummary: { range: AdminOpsRange, dateFrom: any, dateTo: any, previousDateFrom: any, previousDateTo: any, openReports: number, hiddenTasks: number, disabledUsers: number, rightToWorkWaiting: number, newUsers: { current: number, previous: number, percentChange?: number | null }, tasksCreated: { current: number, previous: number, percentChange?: number | null }, workersRegistered: { current: number, previous: number, percentChange?: number | null }, quotesSent: { current: number, previous: number, percentChange?: number | null }, quotesAccepted: { current: number, previous: number, percentChange?: number | null }, ordersOpened: { current: number, previous: number, percentChange?: number | null }, jobsCompleted: { current: number, previous: number, percentChange?: number | null }, reportsSubmitted: { current: number, previous: number, percentChange?: number | null }, tasksByStatus: Array<{ status: TaskStatus, count: number }> } };
 
 export type PopularTaskCategoriesQueryVariables = Exact<{
   first?: InputMaybe<Scalars['Int']['input']>;

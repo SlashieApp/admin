@@ -493,6 +493,11 @@ type AdminOpsSummary {
   Point-in-time: every `TaskStatus` and its current document count.
   """
   tasksByStatus: [AdminTaskStatusCount!]!
+  """
+  Point-in-time: workers with a right to work share code waiting for a check
+  (a first code or a renewal code).
+  """
+  rightToWorkWaiting: Int!
 }
 
 """
@@ -566,6 +571,11 @@ extend type Query {
     isWorker: Boolean
     createdAfter: DateTime
     createdBefore: DateTime
+    """
+    When true, only workers with a right to work share code waiting for a check
+    (a first code or a renewal code), longest wait first.
+    """
+    rightToWorkWaiting: Boolean
     first: Int = 50
     after: String
   ): UserPage! @admin

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   parseUserListFilters,
+  RIGHT_TO_WORK_WAITING_PATH,
+  userFiltersFromForm,
+  usersEmptyMessage,
+  usersIntro,
   sortUsers,
   toUserListQueryVariables,
   userListPath,
@@ -73,5 +77,82 @@ describe('userListPath', () => {
     expect(userListPath({ worker: 'yes', after: 'u9' })).toBe(
       '/users?worker=1&after=u9',
     )
+  })
+})
+
+describe('right to work waiting filter', () => {
+  it('asks adminUsers for waiting workers when the filter is on', () => {
+    expect(
+      toUserListQueryVariables(parseUserListFilters(params('rtw=waiting'))),
+    ).toEqual({ first: 25, rightToWorkWaiting: true })
+  })
+
+  it('sends nothing when the filter is off or the value is unknown', () => {
+    for (const query of ['', 'rtw=all', 'rtw=1', 'rtw=']) {
+      expect(
+        toUserListQueryVariables(parseUserListFilters(params(query))),
+      ).toEqual({ first: 25 })
+    }
+  })
+
+  it('works together with another filter and the cursor', () => {
+    expect(
+      toUserListQueryVariables(
+        parseUserListFilters(params('rtw=waiting&disabled=0&after=u9')),
+      ),
+    ).toEqual({
+      first: 25,
+      disabled: false,
+      rightToWorkWaiting: true,
+      after: 'u9',
+    })
+  })
+
+  it('reads the filter from the form and goes back to the first page', () => {
+    const data = new FormData()
+    data.set('rtw', 'waiting')
+    const next = userFiltersFromForm(
+      data,
+      parseUserListFilters(params('after=u9')),
+    )
+    expect(next.rtw).toBe('waiting')
+    expect(next.after).toBe('')
+  })
+
+  it('keeps the filter in the page address', () => {
+    expect(userListPath({ rtw: 'waiting' })).toBe('/users?rtw=waiting')
+    expect(userListPath({ rtw: 'all' })).toBe('/users')
+    expect(userListPath({ rtw: 'waiting', disabled: 'no', after: 'u9' })).toBe(
+      '/users?disabled=0&rtw=waiting&after=u9',
+    )
+  })
+
+  it('keeps the API order (longest wait first) when no column sort is set', () => {
+    const rows = [
+      user({ id: 'old', email: 'z@x.com' }),
+      user({ id: 'new', email: 'a@x.com' }),
+    ]
+    expect(
+      sortUsers(rows, parseUserListFilters(params('rtw=waiting'))).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['old', 'new'])
+  })
+
+  it('says so when nobody is waiting', () => {
+    expect(usersEmptyMessage({ rtw: 'waiting' })).toBe(
+      'No one is waiting for a check.',
+    )
+    expect(usersEmptyMessage({ rtw: 'all' })).toBe('No users for this filter.')
+    expect(usersIntro({ rtw: 'waiting' })).toContain('Longest wait first')
+  })
+
+  it('gives the dashboard a link that turns the filter on', () => {
+    expect(RIGHT_TO_WORK_WAITING_PATH).toBe('/users?rtw=waiting')
+    expect(
+      parseUserListFilters(
+        new URL(RIGHT_TO_WORK_WAITING_PATH, 'https://x.test').searchParams,
+      ).rtw,
+    ).toBe('waiting')
   })
 })
