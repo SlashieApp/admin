@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { AdminTasks, AdminUpdateTask } from '@/graphql/operations'
+import { useAgentChanges } from '@/lib/ai/agent'
 import { apolloClient } from '@/lib/apollo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
@@ -22,6 +23,7 @@ import {
   type TaskEditFormValues,
 } from '@/lib/taskInput'
 import { TASKS_PATH, taskStatusLabel } from '@/lib/taskList'
+import { useFormValues } from '@/lib/useFormValues'
 import { Currency, TaskBudgetUnit } from '@codegen/schema'
 import type { TaskPaymentMethod } from '@codegen/schema'
 import type {
@@ -36,24 +38,25 @@ type Props = {
 
 export function TaskEditForm({ taskId, hidePageHead }: Props) {
   const router = useRouter()
-  const [values, setValues] = useState<TaskEditFormValues | null>(null)
+  const { values, setValues, onLoaded, onSaved } =
+    useFormValues<TaskEditFormValues>()
   const [hadPaymentMethods, setHadPaymentMethods] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveOk, setSaveOk] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const agentChanges = useAgentChanges()
 
   useEffect(() => {
     let cancelled = false
     async function load() {
-      setLoading(true)
       setLoadError(null)
       try {
         const task = await loadTask(taskId)
         if (cancelled) return
         const loaded = taskToFormValues(task)
-        setValues(loaded)
+        onLoaded(loaded)
         setHadPaymentMethods(loaded.paymentMethods.length > 0)
       } catch (error) {
         if (!cancelled) setLoadError(graphqlErrorMessage(error))
@@ -65,7 +68,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
     return () => {
       cancelled = true
     }
-  }, [taskId])
+  }, [taskId, agentChanges, onLoaded])
 
   function patch<K extends keyof TaskEditFormValues>(
     key: K,
@@ -97,7 +100,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
       const updated = result.data?.adminUpdateTask
       if (!updated) throw new Error('The API did not send the task back.')
       const saved = taskToFormValues(updated)
-      setValues(saved)
+      onSaved(saved)
       setHadPaymentMethods(saved.paymentMethods.length > 0)
       setSaveOk('Saved.')
     } catch (error) {

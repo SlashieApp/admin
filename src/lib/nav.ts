@@ -20,6 +20,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: '/reports', label: 'Reports', waiting: 'reports' },
   { href: '/feedback', label: 'Feedback', waiting: 'feedback' },
   { href: '/announcements', label: 'Announcements' },
+  { href: '/ai', label: 'AI agent' },
   { href: '/ai-keys', label: 'AI keys' },
 ]
 

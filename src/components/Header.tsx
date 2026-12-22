@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useId, useState } from 'react'
 
+import { AgentButton } from '@/components/ai/AgentButton'
 import { BrandLogo } from '@/components/BrandLogo'
 import { useAuth } from '@/lib/auth'
 import { ADMIN_HOME, ADMIN_NAV, isNavActive } from '@/lib/nav'
@@ -43,21 +44,24 @@ export function Header() {
           <span className="brand-product">Admin</span>
         </Link>
         {user ? (
-          <button
-            type="button"
-            className="header-menu-btn"
-            aria-expanded={open}
-            aria-controls={menuId}
-            aria-label={menuLabel(open, waiting)}
-            onClick={() => setOpen((current) => !current)}
-          >
-            {open ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
-            {!open && waiting > 0 ? (
-              <span className="nav-count header-menu-count" aria-hidden>
-                {badgeText(waiting)}
-              </span>
-            ) : null}
-          </button>
+          <div className="header-actions">
+            <AgentButton compact />
+            <button
+              type="button"
+              className="header-menu-btn"
+              aria-expanded={open}
+              aria-controls={menuId}
+              aria-label={menuLabel(open, waiting)}
+              onClick={() => setOpen((current) => !current)}
+            >
+              {open ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
+              {!open && waiting > 0 ? (
+                <span className="nav-count header-menu-count" aria-hidden>
+                  {badgeText(waiting)}
+                </span>
+              ) : null}
+            </button>
+          </div>
         ) : null}
       </div>
       {user && open ? (
@@ -89,6 +93,7 @@ export function SideNav() {
       <NavLinks />
       {user ? (
         <div className="sidenav-footer">
+          <AgentButton />
           <span className="header-email" title={user.email}>
             {user.email}
           </span>

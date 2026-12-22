@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
+import { AgentDrawer } from '@/components/ai/AgentDrawer'
+import { AgentProvider } from '@/lib/ai/agent'
 import { Header, SideNav } from '@/components/Header'
 import { useAuth } from '@/lib/auth'
 import { ADMIN_HOME } from '@/lib/nav'
@@ -63,18 +65,21 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <WaitingProvider>
-      <div className="shell">
-        <a className="skip-link" href="#main-content">
-          Skip to main content
-        </a>
-        <SideNav />
-        <div className="app-body">
-          <Header />
-          <main id="main-content" className="main" tabIndex={-1}>
-            {children}
-          </main>
+      <AgentProvider>
+        <div className="shell">
+          <a className="skip-link" href="#main-content">
+            Skip to main content
+          </a>
+          <SideNav />
+          <div className="app-body">
+            <Header />
+            <main id="main-content" className="main" tabIndex={-1}>
+              {children}
+            </main>
+          </div>
+          <AgentDrawer />
         </div>
-      </div>
+      </AgentProvider>
     </WaitingProvider>
   )
 }

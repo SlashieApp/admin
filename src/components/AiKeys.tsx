@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 
 import { ConfirmAction } from '@/components/ConfirmAction'
@@ -190,6 +191,13 @@ export function AiKeys() {
           panel can do for you through Slashie&apos;s admin MCP. It works until
           you revoke it. What an assistant changes is recorded under the
           key&apos;s name.
+        </p>
+        <p className="muted">
+          The panel&apos;s own AI agent does not need one. It runs on your{' '}
+          <Link href="/ai/keys" className="table-link">
+            provider keys
+          </Link>
+          .
         </p>
       </div>
 

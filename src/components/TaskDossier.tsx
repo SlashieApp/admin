@@ -10,6 +10,7 @@ import { CopyButton } from '@/components/CopyButton'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
 import { TaskEditForm } from '@/components/TaskEditForm'
 import { AdminSetTaskSuspended, AdminTask } from '@/graphql/operations'
+import { useAgentChanges } from '@/lib/ai/agent'
 import { apolloClient } from '@/lib/apollo'
 import {
   activityFromDossier,
@@ -71,10 +72,12 @@ export function TaskDossier({ taskId }: { taskId: string }) {
     text: string
   } | null>(null)
 
+  // The AI agent can change this task too, from the drawer beside the page.
+  const agentChanges = useAgentChanges()
+
   useEffect(() => {
     let cancelled = false
     async function load() {
-      setLoading(true)
       setError(null)
       try {
         const result = await apolloClient.query<AdminTaskQuery>({
@@ -93,7 +96,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
     return () => {
       cancelled = true
     }
-  }, [taskId])
+  }, [taskId, agentChanges])
 
   const workers = useMemo(
     () =>

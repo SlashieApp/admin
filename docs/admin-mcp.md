@@ -2,6 +2,8 @@
 
 Remote MCP for an assistant (Ryan’s assistants). It can do what this admin panel can do, and nothing else. Every tool calls the same Apollo operations as the panel (`src/graphql/operations.ts`) or, for the Analytics sections, the same server-side PostHog queries.
 
+The panel's own AI agent uses the same tools, with a stricter rule: every write tool waits for a click ([ai-agent.md](ai-agent.md)).
+
 ## Endpoint
 
 `POST /api/mcp`

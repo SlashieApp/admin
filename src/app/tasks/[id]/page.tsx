@@ -10,7 +10,7 @@ export default async function TaskPage({
   const { id } = await params
   return (
     <Suspense fallback={<p className="muted">Loading task dossier…</p>}>
-      <TaskDossier taskId={id} />
+      <TaskDossier key={id} taskId={id} />
     </Suspense>
   )
 }

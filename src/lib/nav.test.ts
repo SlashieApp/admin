@@ -24,6 +24,8 @@ describe('the menu', () => {
     expect(active('/tasks')).toEqual(['Tasks'])
     expect(active('/tasks/64f0')).toEqual(['Tasks'])
     expect(active('/users/64f0')).toEqual(['Users'])
+    expect(active('/ai')).toEqual(['AI agent'])
+    expect(active('/ai/keys')).toEqual(['AI agent'])
     expect(active('/ai-keys')).toEqual(['AI keys'])
     expect(active('/usersome')).toEqual([])
   })

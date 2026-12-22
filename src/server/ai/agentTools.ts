@@ -1,5 +1,18 @@
 import type { ToolCall, ToolResult, WaitingCall, WaitingTarget } from '@/lib/ai/chat'
 import { displayName } from '@/lib/dossier'
+import {
+  feedbackPath,
+  feedbackPreview,
+  submitterLabel,
+  type FeedbackRow,
+} from '@/lib/feedback'
+import {
+  reporterLabel,
+  reportReasonLabel,
+  reportTargetHref,
+  taskTitle,
+  type ReportRow,
+} from '@/lib/reports'
 import { ADMIN_MCP_TOOLS, callTool } from '@/server/mcp/tools'
 import type { AdminMcpClient } from '@/server/mcp/types'
 
@@ -84,7 +97,6 @@ export async function describeWaiting(
     call: { ...call, args },
     title: tool?.title ?? call.name,
     danger: tool?.annotations.destructiveHint === true,
-    because: tool?.because ?? null,
     targets: await targetsOf(client, call.name, args),
   }
 }
@@ -148,6 +160,8 @@ const TARGETS: Record<string, Lookup> = {
   set_worker_pro: theWorker,
   end_worker_pro: theWorker,
   record_right_to_work: theWorker,
+  update_report_status: reportTarget,
+  update_feedback_status: feedbackTarget,
   send_announcement: (client, args) => userTargets(client, args.userIds),
   delete_for_good: deleteTargets,
 }
@@ -197,6 +211,55 @@ async function taskTarget(client: AdminMcpClient, id: unknown): Promise<WaitingT
   return {
     label: task.title?.trim() || 'Untitled task',
     href: `/tasks/${encodeURIComponent(String(id))}`,
+  }
+}
+
+/** The inboxes have no single lookup, so the newest page is searched. */
+const NEWEST = 100
+
+async function reportTarget(
+  client: AdminMcpClient,
+  { id }: Record<string, unknown>,
+): Promise<WaitingTarget[]> {
+  const report = await newestItem<ReportRow>(client, 'list_reports', id)
+  if (!report) return [notAmongNewest('report', id)]
+  const reason = reportReasonLabel(report.reason)
+  return [
+    {
+      label: `${taskTitle(report)}, reported as “${reason}” by ${reporterLabel(report)}`,
+      href: reportTargetHref(report),
+    },
+  ]
+}
+
+async function feedbackTarget(
+  client: AdminMcpClient,
+  { id }: Record<string, unknown>,
+): Promise<WaitingTarget[]> {
+  const row = await newestItem<FeedbackRow>(client, 'list_feedback', id)
+  if (!row) return [notAmongNewest('feedback', id)]
+  return [
+    {
+      label: `${submitterLabel(row)}: “${feedbackPreview(row.message)}”`,
+      href: feedbackPath({ id: row.id }),
+    },
+  ]
+}
+
+async function newestItem<T extends { id: string }>(
+  client: AdminMcpClient,
+  tool: string,
+  id: unknown,
+): Promise<T | undefined> {
+  const answer = await callTool(client, tool, { first: NEWEST })
+  const page = answer.structuredContent as { items?: T[] } | undefined
+  return page?.items?.find((item) => item.id === id)
+}
+
+function notAmongNewest(what: string, id: unknown): WaitingTarget {
+  return {
+    label: `The ${what} ${String(id)} is not among the newest ${NEWEST}. Check it before you confirm.`,
+    href: null,
   }
 }
 

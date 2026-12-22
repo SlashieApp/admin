@@ -6,5 +6,5 @@ export default async function UserPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  return <UserDetail userId={id} />
+  return <UserDetail key={id} userId={id} />
 }

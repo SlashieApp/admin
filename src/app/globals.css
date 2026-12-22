@@ -1713,3 +1713,488 @@ select.input {
     grid-template-columns: 1fr;
   }
 }
+
+/* AI agent (BE-174) */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ok);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.sidenav .agent-open {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: var(--header-text);
+}
+
+.sidenav .agent-open:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.worker-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.worker-line p {
+  margin: 0;
+}
+
+/* Over all of a phone, or the right side of a wider screen. Under the notices. */
+.agent-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  animation: agent-in 180ms ease-out;
+}
+
+.agent-drawer:focus {
+  outline: none;
+}
+
+@keyframes agent-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+.agent-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.agent-drawer-head h2 {
+  margin: 0 auto 0 0;
+}
+
+.agent-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  margin-right: -10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+}
+
+.agent-close:hover {
+  background: var(--bg-muted);
+}
+
+/* The page fits the screen, so the message box is always in reach. It uses most
+   of the room every page leaves at its end. */
+.agent-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100dvh - 104px);
+  min-height: 440px;
+  margin-bottom: -48px;
+}
+
+.agent-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-page-head h1 {
+  margin: 0;
+}
+
+.agent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.agent-note {
+  margin: 0;
+}
+
+.agent-note p {
+  margin: 0;
+}
+
+.agent-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.agent-picker .field {
+  min-width: 0;
+}
+
+.agent-log {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+
+/* A flex column would squash what is in it before it scrolls. */
+.agent-log > * {
+  flex: 0 0 auto;
+  scroll-margin: 16px;
+}
+
+.agent-welcome p {
+  margin: 0;
+}
+
+.agent-welcome ul {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-welcome .btn {
+  border-radius: 14px;
+  text-align: left;
+}
+
+.agent-question {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--bg-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-answer {
+  overflow-wrap: anywhere;
+}
+
+.agent-answer > :first-child {
+  margin-top: 0;
+}
+
+.agent-answer > :last-child {
+  margin-bottom: 0;
+}
+
+.agent-answer p,
+.agent-answer ul,
+.agent-answer ol {
+  margin: 8px 0;
+}
+
+.agent-answer ul,
+.agent-answer ol {
+  padding-left: 22px;
+}
+
+.agent-answer h1,
+.agent-answer h2,
+.agent-answer h3,
+.agent-answer h4 {
+  margin: 18px 0 6px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.agent-answer a {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.agent-answer a:hover {
+  text-decoration: underline;
+}
+
+.agent-answer pre {
+  overflow-x: auto;
+}
+
+.agent-table {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.agent-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.agent-table th,
+.agent-table td {
+  min-width: 72px;
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.agent-table th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.agent-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--brand);
+  animation: agent-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes agent-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.agent-stopped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.agent-stopped p {
+  margin: 0;
+}
+
+/* One line for each thing the agent did. What exactly is folded away. */
+.agent-tool {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.agent-tool summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.agent-tool summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-tool summary svg {
+  flex: 0 0 auto;
+}
+
+.agent-tool summary:hover span:not(.pill) {
+  text-decoration: underline;
+}
+
+.agent-tool-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 8px 22px;
+}
+
+.agent-tool-details pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-args {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.agent-args div {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) 1fr;
+  gap: 12px;
+}
+
+.agent-args dt {
+  color: var(--muted);
+}
+
+.agent-args dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-tool-details .agent-args {
+  font-size: 13px;
+}
+
+/* A question to the admin. Nothing happens until it is answered. */
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 2px solid var(--brand);
+  border-radius: var(--radius);
+}
+
+.agent-card p {
+  margin: 0;
+}
+
+.agent-card-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.agent-card-because {
+  font-size: 14px;
+}
+
+.agent-composer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.agent-composer .textarea {
+  min-height: 64px;
+  resize: none;
+}
+
+.agent-send {
+  width: var(--touch);
+  padding: 0;
+}
+
+.agent-send:disabled {
+  cursor: default;
+}
+
+.agent-new {
+  justify-self: start;
+  min-height: 24px;
+}
+
+@media (pointer: coarse) {
+  .agent-tool summary,
+  .agent-new {
+    min-height: var(--touch);
+  }
+}
+
+.provider-key-add .field-hint {
+  margin: 0;
+}
+
+.provider-key-facts {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.provider-key-small {
+  margin: 0;
+}
+
+.provider-key-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.provider-key-panel .search-row {
+  align-items: flex-start;
+}
+
+.provider-key-panel .field-hint {
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .agent-drawer {
+    left: auto;
+    width: 480px;
+    padding: 12px 20px 16px;
+    border-left: 1px solid var(--line);
+    box-shadow: -8px 0 32px rgba(10, 21, 18, 0.12);
+  }
+
+  .agent-page {
+    height: calc(100dvh - 40px);
+    max-width: 900px;
+  }
+}
+
+@media (max-width: 640px) {
+  .provider-key-facts {
+    grid-template-columns: 1fr;
+  }
+}

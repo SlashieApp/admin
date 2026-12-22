@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+import { useAgentChanges } from '@/lib/ai/agent'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 
 /**
  * One page of a list. It loads again when `load` changes, so wrap `load` in
- * `useCallback` over the filters it sends. The last rows stay until the next
+ * `useCallback` over the filters it sends, and when the AI agent has changed
+ * something. The last rows stay until the next
  * ones arrive. After a failed load there are none, so an old list is never read
  * as the answer to a new filter.
  */
@@ -19,6 +21,7 @@ export function useListPage<T>(
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const agentChanges = useAgentChanges()
 
   useEffect(() => {
     let cancelled = false
@@ -43,7 +46,7 @@ export function useListPage<T>(
     return () => {
       cancelled = true
     }
-  }, [load, attempt])
+  }, [load, attempt, agentChanges])
 
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
 

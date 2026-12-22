@@ -197,8 +197,6 @@ type Tool = {
   description: string
   inputSchema: Record<string, unknown>
   annotations: Record<string, boolean>
-  /** What it does to people, for whoever is asked to confirm it. */
-  because?: string
   run: ToolRun
 }
 
@@ -513,7 +511,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['id', 'suspended', 'confirm'],
     ),
     annotations: SUSPEND,
-    because: SUSPEND_BECAUSE,
     run: setTaskSuspended,
   },
   {
@@ -550,7 +547,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['id', 'disabled', 'confirm'],
     ),
     annotations: SUSPEND,
-    because: DISABLE_BECAUSE,
     run: setUserDisabled,
   },
   {
@@ -570,7 +566,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['userId', 'length', 'confirm'],
     ),
     annotations: GRANT,
-    because: GIVE_PRO_BECAUSE,
     run: setWorkerPro,
   },
   {
@@ -585,7 +580,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['userId', 'confirm'],
     ),
     annotations: SUSPEND,
-    because: END_PRO_BECAUSE,
     run: endWorkerPro,
   },
   {
@@ -611,7 +605,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['userId', 'method', 'passed', 'confirm'],
     ),
     annotations: SUSPEND,
-    because: RIGHT_TO_WORK_BECAUSE,
     run: recordRightToWork,
   },
   {
@@ -657,7 +650,6 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       ['token', 'confirm'],
     ),
     annotations: DELETE,
-    because: DELETE_BECAUSE,
     run: deleteForGood,
   },
   {

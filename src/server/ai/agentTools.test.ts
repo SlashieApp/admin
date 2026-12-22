@@ -174,7 +174,6 @@ describe('describeWaiting: what the confirmation card shows', () => {
       call,
       title: 'Disable or re-enable a user',
       danger: true,
-      because: expect.stringContaining('freezes their quotes and bookings'),
       targets: [{ label: 'Wren Example, wren@example.com', href: '/users/u1' }],
     })
   })
@@ -211,6 +210,57 @@ describe('describeWaiting: what the confirmation card shows', () => {
     })
     expect(card.targets).toEqual([
       { label: 'No task found for the id t9. Do not confirm this.', href: null },
+    ])
+  })
+
+  it('names the report', async () => {
+    const report = {
+      id: 'r1',
+      reason: 'SCAM',
+      status: 'OPEN',
+      targetType: 'TASK',
+      targetId: 't1',
+      targetLabel: 'Fix a tap',
+      reporterUserId: 'u2',
+      reporter: { id: 'u2', email: 'mika@example.com', profile: { name: 'Mika Example' } },
+      createdAt: '2026-12-01T10:00:00Z',
+    }
+    const { client } = fakeClient({ AdminReports: { adminReports: { items: [report] } } })
+    const card = (id: string) =>
+      describeWaiting(client, {
+        id: 'c1',
+        name: 'update_report_status',
+        args: { id, status: 'DISMISSED' },
+      })
+    expect((await card('r1')).targets).toEqual([
+      { label: 'Fix a tap, reported as “Scam” by Mika Example', href: '/tasks/t1' },
+    ])
+    expect((await card('r9')).targets).toEqual([
+      {
+        label: 'The report r9 is not among the newest 100. Check it before you confirm.',
+        href: null,
+      },
+    ])
+  })
+
+  it('names the feedback', async () => {
+    const row = {
+      id: 'f1',
+      email: 'wren@example.com',
+      name: 'Wren Example',
+      category: 'BUG',
+      message: 'The map does not load.',
+      status: 'OPEN',
+      createdAt: '2026-12-01T10:00:00Z',
+    }
+    const { client } = fakeClient({ AdminFeedbacks: { adminFeedbacks: { items: [row] } } })
+    const card = await describeWaiting(client, {
+      id: 'c1',
+      name: 'update_feedback_status',
+      args: { id: 'f1', status: 'REVIEWED' },
+    })
+    expect(card.targets).toEqual([
+      { label: 'Wren Example: “The map does not load.”', href: '/feedback?id=f1' },
     ])
   })
 

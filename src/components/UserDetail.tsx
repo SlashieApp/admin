@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
+import { AnalyseWithAi } from '@/components/ai/AnalyseWithAi'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
 import { WorkerRightToWork } from '@/components/WorkerRightToWork'
@@ -13,11 +14,14 @@ import {
   AdminUpdateUser,
   AdminUserDetail,
 } from '@/graphql/operations'
+import { useAgentChanges } from '@/lib/ai/agent'
+import { analyseWorkerApplication } from '@/lib/ai/questions'
 import { apolloClient } from '@/lib/apollo'
 import { displayName, formatWhen, inWords } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { userDisabledConfirm, userDisabledResult } from '@/lib/suspension'
 import { taskStatusLabel } from '@/lib/taskList'
+import { useFormValues } from '@/lib/useFormValues'
 import {
   buildAdminUpdateUserInput,
   isWorkerUser,
@@ -35,7 +39,8 @@ type UserRow = AdminUserDetailQuery['adminUsers']['items'][number]
 export function UserDetail({ userId }: { userId: string }) {
   const router = useRouter()
   const [user, setUser] = useState<UserRow | null>(null)
-  const [values, setValues] = useState<UserEditFormValues | null>(null)
+  const { values, setValues, onLoaded, onSaved } =
+    useFormValues<UserEditFormValues>()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toggling, setToggling] = useState(false)
@@ -44,12 +49,12 @@ export function UserDetail({ userId }: { userId: string }) {
   const [saveOk, setSaveOk] = useState<string | null>(null)
   // Bumped after a change the page can't patch in place (the worker's plan).
   const [reloadKey, setReloadKey] = useState(0)
+  // The AI agent can change this person too, from the drawer beside the page.
+  const agentChanges = useAgentChanges()
 
   useEffect(() => {
     let cancelled = false
     async function load() {
-      // A reload keeps the page on screen.
-      if (reloadKey === 0) setLoading(true)
       setError(null)
       try {
         const result = await apolloClient.query<AdminUserDetailQuery>({
@@ -60,7 +65,7 @@ export function UserDetail({ userId }: { userId: string }) {
         const next = result.data?.adminUsers.items[0]
         if (cancelled || !next) return
         setUser(next)
-        setValues(userToFormValues(next))
+        onLoaded(userToFormValues(next))
       } catch (err) {
         if (!cancelled) setError(graphqlErrorMessage(err))
       } finally {
@@ -71,7 +76,7 @@ export function UserDetail({ userId }: { userId: string }) {
     return () => {
       cancelled = true
     }
-  }, [userId, reloadKey])
+  }, [userId, reloadKey, agentChanges, onLoaded])
 
   function patch<K extends keyof UserEditFormValues>(
     key: K,
@@ -99,7 +104,7 @@ export function UserDetail({ userId }: { userId: string }) {
       if (!updated) throw new Error('The API did not send the person back.')
       // These mutations don't read the worker's plan; keep the loaded one.
       setUser((current) => current && { ...current, ...updated, worker: current.worker })
-      setValues(userToFormValues(updated))
+      onSaved(userToFormValues(updated))
       setSaveOk('Saved.')
     } catch (err) {
       setSaveError(graphqlErrorMessage(err))
@@ -153,10 +158,17 @@ export function UserDetail({ userId }: { userId: string }) {
       </div>
 
       {isWorkerUser(user) ? (
-        <p>
-          <span className="pill pill-ok">Worker</span>
-          <span className="muted"> This person is set up as a worker.</span>
-        </p>
+        <div className="worker-line">
+          <p>
+            <span className="pill pill-ok">Worker</span>
+            <span className="muted"> This person is set up as a worker.</span>
+          </p>
+          <AnalyseWithAi
+            question={analyseWorkerApplication({ id: userId, name: displayName(user) })}
+          >
+            Analyse worker application
+          </AnalyseWithAi>
+        </div>
       ) : (
         <p>
           <span className="pill">Not a worker</span>

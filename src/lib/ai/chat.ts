@@ -22,6 +22,8 @@ export type ToolResult = {
   name: string
   text: string
   isError: boolean
+  /** The admin said no, or wrote something else instead of answering the card. */
+  declined?: true
 }
 
 export type UserMessage = {
@@ -58,7 +60,6 @@ export type WaitingCall = {
   call: ToolCall
   title: string
   danger: boolean
-  because: string | null
   targets: WaitingTarget[]
 }
 

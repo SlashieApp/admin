@@ -2,7 +2,7 @@
 
 Private ops panel for the Slashie marketplace. Google sign-in, a dashboard that opens on what needs a person, tasks, users, reports, feedback, and task and user edits via Apollo `@admin` APIs ([BE-42](https://linear.app/slashie/issue/BE-42), [BE-43](https://linear.app/slashie/issue/BE-43), [BE-44](https://linear.app/slashie/issue/BE-44)).
 
-Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-on-login-task-dossier-user-searchmanagement), [FE-157](https://linear.app/slashie/issue/FE-157/admin-dashboard-weekly-report-posthog-on-detail-pages), [FE-158](https://linear.app/slashie/issue/FE-158/admin-ui-slashie-brand-charts-mobile-responsive-layout), [FE-160](https://linear.app/slashie/issue/FE-160/admin-panel-reports-inbox-all-reported-tasks), [FE-165](https://linear.app/slashie/issue/FE-165/admin-product-feedback-inbox-draft-reply), [FE-170](https://linear.app/slashie/issue/FE-170/admin-practical-dashboard-paginated-filterable-tables-full-bleed-shell), [FE-171](https://linear.app/slashie/issue/FE-171/admin-tasks-map-pins-area-browse-task-detail-tabs-live-links), [FE-203](https://linear.app/slashie/issue/FE-203/fix-admin-panel-api-out-of-sync-panel-too-old), [FE-385](https://linear.app/slashie/issue/FE-385) (task suspension, API [BE-108](https://linear.app/slashie/issue/BE-108)), [FE-699](https://linear.app/slashie/issue/FE-699) (opens on what needs a person).
+Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-on-login-task-dossier-user-searchmanagement), [FE-157](https://linear.app/slashie/issue/FE-157/admin-dashboard-weekly-report-posthog-on-detail-pages), [FE-158](https://linear.app/slashie/issue/FE-158/admin-ui-slashie-brand-charts-mobile-responsive-layout), [FE-160](https://linear.app/slashie/issue/FE-160/admin-panel-reports-inbox-all-reported-tasks), [FE-165](https://linear.app/slashie/issue/FE-165/admin-product-feedback-inbox-draft-reply), [FE-170](https://linear.app/slashie/issue/FE-170/admin-practical-dashboard-paginated-filterable-tables-full-bleed-shell), [FE-171](https://linear.app/slashie/issue/FE-171/admin-tasks-map-pins-area-browse-task-detail-tabs-live-links), [FE-203](https://linear.app/slashie/issue/FE-203/fix-admin-panel-api-out-of-sync-panel-too-old), [FE-385](https://linear.app/slashie/issue/FE-385) (task suspension, API [BE-108](https://linear.app/slashie/issue/BE-108)), [FE-699](https://linear.app/slashie/issue/FE-699) (opens on what needs a person), [BE-174](https://linear.app/slashie/issue/BE-174) (manual right to work check, AI agent).
 
 ## Stack
 
@@ -24,7 +24,7 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 ## Nav
 
-**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI keys**. `/` opens the dashboard (an old link to `/` with task filters goes to the same filters on `/tasks`). The menu shows how many open reports, workers waiting for a right to work check and open feedback messages there are (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute). `/tasks` has a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai-keys` makes and revokes the keys an AI assistant uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
+**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI agent | AI keys**, and **Ask AI**, which opens the agent beside any page. `/` opens the dashboard (an old link to `/` with task filters goes to the same filters on `/tasks`). The menu shows how many open reports, workers waiting for a right to work check and open feedback messages there are (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute). `/tasks` has a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
 ## GraphQL
 
@@ -54,6 +54,9 @@ bun run codegen && bun run test
 | `adminSendSystemFlash(input): AdminSendSystemFlashPayload` | Announcements: Check recipients (`dryRun: true`), then Send (`dryRun: false`) after a confirm step |
 | `adminAiKeys`, `adminCreateAiKey(name)`, `adminRevokeAiKey(id)` | AI keys: list, make (the key comes back once), revoke for good. Signed-in admins only |
 | `adminAiKeyCheck` | Admin MCP: checks the AI key a request was sent with |
+| `adminRecordRightToWorkCheck(userId, passed, method, expiresAt, recheckAt)` | Right to work on user detail: Passed or Failed, for a share code or a passport |
+| `adminLlmKeys`, `adminAddLlmKey`, `adminUpdateLlmKey`, `adminReplaceLlmKey`, `adminDeleteLlmKey` | Provider keys: list, add, edit or make default, replace, delete. Never returns a key |
+| `adminOpenLlmKey(id)` | AI agent, on this server only: the key for one request. Needs `ADMIN_SERVER_SECRET` |
 
 Every list filter is sent to the API and lists page with `after` / `nextCursor`. Column sort orders the fetched page only. The panel has no filter the API cannot apply.
 
@@ -66,6 +69,7 @@ Filters apply as you choose them, with no Apply button (`src/components/FilterTo
 - **Feedback**: status and category. A changed status saves at once and offers Undo. Selecting an item loads `adminFeedbackDraftReply` (subject/body with Copy + optional `mailto:`). The panel does not send the reply.
 - **Announcements** (BE-69, FE-611): a title (120), a message (500) and an optional https image, sent to typed user IDs (up to 200), cohorts (`AdminCohortKey`), or both. It lands in each person's Slashie thread in Messages, with a push. There is no send-to-everyone: an empty audience is rejected by the page and by the API. Sending is two steps. Check recipients runs the mutation with `dryRun: true`, which sends nothing and returns the count and an audit id. Send is offered only while the form still matches that check and the count is above 0, and it asks "Send to N people?" first. If a send gets no answer from the API, the page says it could not be confirmed and asks for a new check, because it may have gone out. This is the only place announcements are sent from; the web app has no admin pages. `announcement.test.ts` fails when the API gains a cohort the page does not list.
 - **AI keys** (BE-165, FE-658): a signed-in admin names a key (1 to 60 characters), confirms, and sees the key once with a copy button. It is kept in the page's memory only until Done, never in the browser's storage, a log or an address. The page is laid out like Dan's AI keys page: what a key can do beside how an assistant uses it, a New key card, then the list. The list shows every key, newest first: name and last 4 characters, made by, made, last used ("Never" if unused), and Revoke. Under the list it says how many keys are working. Revoking asks first and is final; a revoked key stays listed, greyed out, with when and by whom. A key can do everything this panel can through the admin MCP, and cannot make, list or revoke keys.
+- **Right to work** (FE-646, FE-662, BE-174): a worker sends a share code, or asks for a manual check of a British or Irish passport. The waiting list (`/users?rtw=waiting`, longest wait first) and the panel on the worker's page say which one waits. **Passed** and **Failed** each ask first. A passport check needs no code, no end date and no request: it can be recorded directly when nothing waits. No photo, copy or number of a passport is kept.
 
 ## PostHog
 
@@ -77,6 +81,10 @@ They count only people who accept analytics. The phone app uses other event name
 
 Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Every request needs an AI key in `Authorization: Bearer`. A signed-in admin makes, lists and revokes keys on the **AI keys** page (`/ai-keys`); a key is shown once and Apollo stores only a hash of it. The MCP asks Apollo to check the key on every request and sends tool calls with that same key, so no admin sign-in is copied anywhere. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
 
+## AI agent
+
+An assistant inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)): **Ask AI** beside any page, `/ai` for a page to itself, and **Analyse worker application** on a worker's page. It uses the admin MCP's tools on the admins' own keys from AI providers (`/ai/keys`). Lookups run by themselves. Every change waits on a card until an admin clicks Confirm. Details are in [docs/ai-agent.md](docs/ai-agent.md).
+
 ## Env
 
 Copy `.env.example` to `.env.local`:
@@ -86,6 +94,7 @@ Copy `.env.example` to `.env.local`:
 | `NEXT_PUBLIC_GRAPHQL_URL` | yes | Apollo origin, no trailing slash. Client calls `${url}/graphql`. Default in code: `https://api.slashie.app`. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | yes | GIS client ID. |
 | `SCHEMA_ACCESS_TOKEN` | for live codegen | Sent as `X-Schema-Token` when fetching the live SDL (`/schema`). Local `schema/admin.graphql` is used when unset. |
+| `ADMIN_SERVER_SECRET` | for the AI agent | Server-only. The same value as in Apollo, at least 32 characters. Without it the agent says it is not set up. |
 | `POSTHOG_PERSONAL_API_KEY` | for analytics | Server-only personal API key. |
 | `POSTHOG_PROJECT_ID` | for analytics | PostHog project id. |
 | `POSTHOG_HOST` | no | Defaults to `https://eu.posthog.com`. |
