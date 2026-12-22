@@ -153,10 +153,15 @@ type ActivityLike = {
   visibleToUserIds?: string[] | null
 }
 
-/** `RESCHEDULE_WITHDRAWN` → "Reschedule withdrawn" (task activity log types, BE-106). */
+/** `RESCHEDULE_WITHDRAWN` → "Reschedule withdrawn". */
+export function inWords(value: string | null | undefined): string {
+  const words = String(value ?? '').trim().toLowerCase().replace(/_/g, ' ')
+  return words ? words[0].toUpperCase() + words.slice(1) : ''
+}
+
+/** Task activity log types in words (BE-106). */
 export function timelineTitle(type: string | null | undefined): string {
-  const words = String(type ?? '').trim().toLowerCase().replace(/_/g, ' ')
-  return words ? words[0].toUpperCase() + words.slice(1) : 'Activity'
+  return inWords(type) || 'Activity'
 }
 
 /** `TaskSuspensionReason` values on `TASK_SUSPENDED` / `TASK_UNSUSPENDED` rows (BE-108), in words. */
@@ -233,7 +238,37 @@ export function formatWhen(value: unknown): string {
   if (value == null || value === '') return '—'
   const date = new Date(String(value))
   if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString()
+  return date.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+const AGO_STEPS: Array<[unit: Intl.RelativeTimeFormatUnit, seconds: number]> = [
+  ['year', 365 * 86_400],
+  ['month', 30 * 86_400],
+  ['day', 86_400],
+  ['hour', 3_600],
+  ['minute', 60],
+]
+
+/** "3 hours ago". Reads the same in every time zone, so the server can write it. */
+export function formatAgo(value: unknown, now: number = Date.now()): string {
+  const at = value == null || value === '' ? NaN : Date.parse(String(value))
+  if (Number.isNaN(at)) return ''
+  const seconds = Math.max(0, Math.round((now - at) / 1000))
+  for (const [unit, size] of AGO_STEPS) {
+    if (seconds >= size) {
+      return new Intl.RelativeTimeFormat('en-GB').format(
+        -Math.floor(seconds / size),
+        unit,
+      )
+    }
+  }
+  return 'just now'
 }
 
 export function formatMoney(

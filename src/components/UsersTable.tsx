@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
@@ -10,13 +10,16 @@ import { TablePager } from '@/components/TablePager'
 import { AdminUsers } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import { displayName, formatWhen } from '@/lib/dossier'
-import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { showFilters } from '@/lib/filterForm'
 import { nextSort } from '@/lib/listParams'
+import { useListPage } from '@/lib/useListPage'
 import { isWorkerUser } from '@/lib/userInput'
 import {
+  moreUserFilters,
   parseUserListFilters,
   sortUsers,
   toUserListQueryVariables,
+  userFilterKey,
   userFiltersFromForm,
   userListPath,
   usersEmptyMessage,
@@ -24,6 +27,7 @@ import {
   type UserListFilters,
   type UserListRow,
 } from '@/lib/userList'
+import { useWaiting } from '@/lib/waitingCounts'
 import type { AdminUsersQuery } from '@codegen/schema'
 
 type UserHit = AdminUsersQuery['adminUsers']['items'][number]
@@ -32,37 +36,21 @@ export function UsersTable() {
   const params = useSearchParams()
   const router = useRouter()
   const filters = useMemo(() => parseUserListFilters(params), [params])
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [rows, setRows] = useState<UserHit[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const { counts } = useWaiting()
   const [cursorStack, setCursorStack] = useState<string[]>([])
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setBusy(true)
-      setError(null)
-      try {
-        const result = await apolloClient.query<AdminUsersQuery>({
-          query: AdminUsers,
-          variables: toUserListQueryVariables(filters),
-          fetchPolicy: 'network-only',
-        })
-        if (cancelled) return
-        setRows(result.data?.adminUsers.items ?? [])
-        setNextCursor(result.data?.adminUsers.nextCursor ?? null)
-      } catch (err) {
-        if (!cancelled) setError(graphqlErrorMessage(err))
-      } finally {
-        if (!cancelled) setBusy(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
+  const load = useCallback(async () => {
+    const result = await apolloClient.query<AdminUsersQuery>({
+      query: AdminUsers,
+      variables: toUserListQueryVariables(filters),
+      fetchPolicy: 'network-only',
+    })
+    return {
+      items: result.data?.adminUsers.items ?? [],
+      nextCursor: result.data?.adminUsers.nextCursor,
     }
   }, [filters])
+  const { rows, nextCursor, busy, error, retry } = useListPage<UserHit>(load)
 
   function go(next: Partial<UserListFilters>, keepAfter = false) {
     const merged = { ...filters, ...next }
@@ -70,7 +58,8 @@ export function UsersTable() {
     router.push(userListPath(merged))
   }
 
-  const visible = sortUsers(rows, filters)
+  const visible = rows && sortUsers(rows, filters)
+  const filterKey = userFilterKey(filters)
 
   const columns: DataColumn<UserHit>[] = [
     {
@@ -95,9 +84,9 @@ export function UsersTable() {
       sortKey: 'role',
       render: (user) =>
         isWorkerUser(user) ? (
-          <span className="pill pill-ok">worker</span>
+          <span className="pill pill-ok">Worker</span>
         ) : (
-          <span className="pill">not a worker</span>
+          <span className="pill">Not a worker</span>
         ),
     },
     {
@@ -106,14 +95,14 @@ export function UsersTable() {
       sortKey: 'status',
       render: (user) =>
         user.disabled ? (
-          <span className="pill pill-warn">disabled</span>
+          <span className="pill pill-warn">Disabled</span>
         ) : (
-          <span className="pill pill-ok">active</span>
+          <span className="pill pill-ok">Active</span>
         ),
     },
     {
       key: 'created',
-      header: 'Created',
+      header: 'Joined',
       sortKey: 'created',
       render: (user) => formatWhen(user.createdAt),
     },
@@ -127,17 +116,49 @@ export function UsersTable() {
       </div>
 
       <FilterToolbar
-        key={userListPath({ ...filters, sort: '', dir: 'desc' })}
-        busy={busy}
-        onSubmit={(event) => {
-          event.preventDefault()
-          setCursorStack([])
-          go(userFiltersFromForm(new FormData(event.currentTarget), filters))
+        value={filterKey}
+        read={(data) => {
+          const next = userFiltersFromForm(data, filters)
+          return { value: userFilterKey(next), path: userListPath(next) }
         }}
-        onClear={() => {
-          setCursorStack([])
-          router.push('/users')
-        }}
+        onClear={
+          filterKey === userListPath() ? undefined : () => showFilters(userListPath())
+        }
+        moreCount={moreUserFilters(filters)}
+        more={
+          <>
+            <label className="field">
+              Worker
+              <select
+                className="input"
+                name="worker"
+                defaultValue={filters.worker}
+              >
+                <option value="all">Any</option>
+                <option value="yes">Workers</option>
+                <option value="no">Not workers</option>
+              </select>
+            </label>
+            <label className="field">
+              Joined from
+              <input
+                className="input"
+                name="from"
+                type="date"
+                defaultValue={filters.from}
+              />
+            </label>
+            <label className="field">
+              Joined to
+              <input
+                className="input"
+                name="to"
+                type="date"
+                defaultValue={filters.to}
+              />
+            </label>
+          </>
+        }
       >
         <label className="field field-wide">
           Search
@@ -154,47 +175,23 @@ export function UsersTable() {
         <label className="field">
           Account
           <select className="input" name="disabled" defaultValue={filters.disabled}>
-            <option value="all">Active + disabled</option>
+            <option value="all">Any</option>
             <option value="no">Active</option>
             <option value="yes">Disabled</option>
-          </select>
-        </label>
-        <label className="field">
-          Worker
-          <select className="input" name="worker" defaultValue={filters.worker}>
-            <option value="all">Any</option>
-            <option value="yes">Workers</option>
-            <option value="no">Not workers</option>
           </select>
         </label>
         <label className="field">
           Right to work
           <select className="input" name="rtw" defaultValue={filters.rtw}>
             <option value="all">Any</option>
-            <option value="waiting">Waiting for a check</option>
+            <option value="waiting">
+              {counts
+                ? `Waiting for a check (${counts.checks})`
+                : 'Waiting for a check'}
+            </option>
           </select>
         </label>
-        <label className="field">
-          Created from
-          <input
-            className="input"
-            name="from"
-            type="date"
-            defaultValue={filters.from}
-          />
-        </label>
-        <label className="field">
-          Created to
-          <input
-            className="input"
-            name="to"
-            type="date"
-            defaultValue={filters.to}
-          />
-        </label>
       </FilterToolbar>
-
-      {error ? <p className="banner banner-error">{error}</p> : null}
 
       <DataTable
         rows={visible}
@@ -204,12 +201,14 @@ export function UsersTable() {
         dir={filters.dir}
         onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
         loading={busy}
+        error={error}
+        onRetry={retry}
         empty={usersEmptyMessage(filters)}
         renderCard={(user) => <UserCard user={user} />}
         footer={
           <TablePager
-            shown={visible.length}
-            fetched={rows.length}
+            shown={visible?.length ?? 0}
+            fetched={rows?.length ?? 0}
             pageSize={filters.first}
             hasNext={Boolean(nextCursor)}
             hasPrev={Boolean(filters.after)}
@@ -246,14 +245,14 @@ function UserCard({ user }: { user: UserListRow }) {
           {displayName(user)}
         </Link>
         {user.disabled ? (
-          <span className="pill pill-warn">disabled</span>
+          <span className="pill pill-warn">Disabled</span>
         ) : (
-          <span className="pill pill-ok">active</span>
+          <span className="pill pill-ok">Active</span>
         )}
       </div>
       <p className="meta">
         {user.email}
-        {isWorkerUser(user) ? ' · worker' : ''}
+        {isWorkerUser(user) ? ' · Worker' : ''}
       </p>
     </>
   )

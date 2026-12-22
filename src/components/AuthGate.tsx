@@ -5,6 +5,8 @@ import { useEffect } from 'react'
 
 import { Header, SideNav } from '@/components/Header'
 import { useAuth } from '@/lib/auth'
+import { ADMIN_HOME } from '@/lib/nav'
+import { WaitingProvider } from '@/lib/waitingCounts'
 
 const PUBLIC_PATHS = new Set(['/login', '/forbidden'])
 
@@ -20,7 +22,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       router.replace('/login')
     }
     if (user && pathname === '/login') {
-      router.replace('/')
+      router.replace(ADMIN_HOME)
     }
   }, [isPublic, loading, pathname, router, user])
 
@@ -34,7 +36,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </a>
         <Header />
         <main id="main-content" className="main" tabIndex={-1}>
-          <p className="muted">Checking admin session…</p>
+          <p className="muted">Checking you are signed in…</p>
           <div className="kpi-grid" aria-hidden>
             <div className="metric skeleton-card" />
             <div className="metric skeleton-card" />
@@ -60,17 +62,19 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main-content">
-        Skip to main content
-      </a>
-      <SideNav />
-      <div className="app-body">
-        <Header />
-        <main id="main-content" className="main" tabIndex={-1}>
-          {children}
-        </main>
+    <WaitingProvider>
+      <div className="shell">
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+        <SideNav />
+        <div className="app-body">
+          <Header />
+          <main id="main-content" className="main" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </WaitingProvider>
   )
 }

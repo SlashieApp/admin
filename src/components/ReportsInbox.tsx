@@ -2,26 +2,39 @@
 
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { TablePager } from '@/components/TablePager'
+import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
 import { feedbackPreview } from '@/lib/feedback'
-import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { showFilters } from '@/lib/filterForm'
 import { nextSort } from '@/lib/listParams'
 import {
   listAdminReports,
   updateAdminReportStatus,
 } from '@/lib/reportInbox'
 import {
+  isReportSettled,
   parseReportListFilters,
+  reportFilterKey,
   reportFiltersFromForm,
+  reportReasonLabel,
   reporterHref,
   reporterLabel,
   reportsPath,
+  reportStatusLabel,
   reportTargetHref,
+  reportTypeLabel,
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
   sortReports,
@@ -30,6 +43,8 @@ import {
   type ReportRow,
   type ReportStatus,
 } from '@/lib/reports'
+import { useListPage } from '@/lib/useListPage'
+import { useStatusChange } from '@/lib/useStatusChange'
 
 export function ReportsInbox() {
   const params = useSearchParams()
@@ -39,40 +54,35 @@ export function ReportsInbox() {
 
 function ReportsPanel({ filters }: { filters: ReportListFilters }) {
   const router = useRouter()
-  const [rows, setRows] = useState<ReportRow[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [cursorStack, setCursorStack] = useState<string[]>([])
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [updatingId, setUpdatingId] = useState<string | null>(null)
-  const [updateError, setUpdateError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setBusy(true)
-      setError(null)
-      try {
-        const result = await listAdminReports({
-          status: filters.status,
-          targetType: filters.targetType,
-          after: filters.after || null,
-          first: filters.first,
-        })
-        if (cancelled) return
-        setRows(result.items)
-        setNextCursor(result.nextCursor ?? null)
-      } catch (err) {
-        if (!cancelled) setError(graphqlErrorMessage(err))
-      } finally {
-        if (!cancelled) setBusy(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [filters.status, filters.targetType, filters.after, filters.first])
+  const load = useCallback(
+    () =>
+      listAdminReports({
+        status: filters.status,
+        targetType: filters.targetType,
+        after: filters.after || null,
+        first: filters.first,
+      }),
+    [filters.status, filters.targetType, filters.after, filters.first],
+  )
+  const { rows, setRows, nextCursor, busy, error, retry } =
+    useListPage<ReportRow>(load)
+
+  // The row stays where it is, so the next one does not move under the pointer.
+  const { change, notice, closeNotice } = useStatusChange<
+    ReportStatus,
+    ReportRow
+  >({
+    save: updateAdminReportStatus,
+    statusLabel: reportStatusLabel,
+    rowLabel: taskTitle,
+    onSaved: (saved) =>
+      setRows(
+        (current) =>
+          current && current.map((row) => (row.id === saved.id ? saved : row)),
+      ),
+  })
 
   function go(next: Partial<ReportListFilters>, keepAfter = false) {
     const merged = { ...filters, ...next }
@@ -80,27 +90,13 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
     router.push(reportsPath(merged))
   }
 
-  async function onStatusChange(id: string, next: ReportStatus) {
-    setUpdatingId(id)
-    setUpdateError(null)
-    try {
-      const updated = await updateAdminReportStatus(id, next)
-      setRows((current) =>
-        current.map((row) => (row.id === id ? updated : row)),
-      )
-    } catch (err) {
-      setUpdateError(graphqlErrorMessage(err))
-    } finally {
-      setUpdatingId(null)
-    }
-  }
-
-  const visible = sortReports(rows, filters)
+  const visible = rows && sortReports(rows, filters)
+  const filterKey = reportFilterKey(filters)
 
   const columns: DataColumn<ReportRow>[] = [
     {
       key: 'target',
-      header: 'Target',
+      header: 'About',
       sortKey: 'target',
       render: (row) => <ReportTarget row={row} />,
     },
@@ -108,29 +104,19 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       key: 'status',
       header: 'Status',
       sortKey: 'status',
+      className: 'report-status',
       render: (row) => (
-        <select
-          className="input table-select"
-          value={row.status}
-          disabled={updatingId === row.id}
-          aria-label={`Update status for ${taskTitle(row)}`}
-          onChange={(event) =>
-            void onStatusChange(row.id, event.target.value as ReportStatus)
-          }
-        >
-          {REPORT_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        <>
+          <ReportStatusPill status={row.status} />
+          <ReportActions row={row} onChange={change} />
+        </>
       ),
     },
     {
       key: 'type',
       header: 'Type',
       sortKey: 'type',
-      render: (row) => row.targetType,
+      render: (row) => reportTypeLabel(row.targetType),
     },
     {
       key: 'reason',
@@ -139,14 +125,14 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       className: 'report-reason',
       render: (row) => (
         <>
-          {row.reason}
+          {reportReasonLabel(row.reason)}
           <ReporterWords text={row.details} />
         </>
       ),
     },
     {
       key: 'reporter',
-      header: 'Reporter',
+      header: 'Sent by',
       sortKey: 'reporter',
       render: (row) => {
         const href = reporterHref(row)
@@ -161,7 +147,7 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
     },
     {
       key: 'created',
-      header: 'Created',
+      header: 'Sent',
       sortKey: 'created',
       render: (row) => formatWhen(row.createdAt),
     },
@@ -172,54 +158,49 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       <div className="page-intro">
         <h1>Reports</h1>
         <p className="muted">
-          Reports about tasks, workers, users, reviews and messages. It opens on
-          every type and status, with open reports first on each page.
+          What people reported, open ones first. Resolve a report once you have
+          acted on it. Dismiss it when nothing is wrong. Neither one removes
+          anything or suspends anyone.
         </p>
       </div>
 
       <FilterToolbar
-        key={reportsPath({ ...filters, after: '', sort: '', dir: 'desc' })}
-        busy={busy}
-        onSubmit={(event) => {
-          event.preventDefault()
-          setCursorStack([])
-          go(reportFiltersFromForm(new FormData(event.currentTarget), filters))
+        value={filterKey}
+        read={(data) => {
+          const next = reportFiltersFromForm(data, filters)
+          return { value: reportFilterKey(next), path: reportsPath(next) }
         }}
-        onClear={() => {
-          setCursorStack([])
-          router.push('/reports')
-        }}
+        onClear={
+          filterKey === reportsPath() ? undefined : () => showFilters(reportsPath())
+        }
       >
         <label className="field">
           Status
           <select className="input" name="status" defaultValue={filters.status}>
-            <option value="ALL">All statuses</option>
+            <option value="ALL">Any</option>
             {REPORT_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {reportStatusLabel(status)}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          Target
+          Type
           <select
             className="input"
             name="targetType"
             defaultValue={filters.targetType}
           >
-            <option value="ALL">All types</option>
+            <option value="ALL">Any</option>
             {REPORT_TARGET_TYPES.map((type) => (
               <option key={type} value={type}>
-                {type}
+                {reportTypeLabel(type)}
               </option>
             ))}
           </select>
         </label>
       </FilterToolbar>
-
-      {error ? <p className="banner banner-error">{error}</p> : null}
-      {updateError ? <p className="banner banner-error">{updateError}</p> : null}
 
       <DataTable
         rows={visible}
@@ -229,12 +210,18 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
         dir={filters.dir}
         onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
         loading={busy}
-        empty="No reports for this filter."
-        renderCard={(row) => <ReportCard row={row} />}
+        error={error}
+        onRetry={retry}
+        empty={
+          filters.status === 'OPEN' && filters.targetType === 'ALL'
+            ? 'No open reports.'
+            : 'No reports for this filter.'
+        }
+        renderCard={(row) => <ReportCard row={row} onChange={change} />}
         footer={
           <TablePager
-            shown={visible.length}
-            fetched={rows.length}
+            shown={visible?.length ?? 0}
+            fetched={rows?.length ?? 0}
             pageSize={filters.first}
             hasNext={Boolean(nextCursor)}
             hasPrev={Boolean(filters.after)}
@@ -259,7 +246,77 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
           />
         }
       />
+
+      <UndoNotice notice={notice} onClose={closeNotice} />
     </section>
+  )
+}
+
+type ChangeReport = (row: ReportRow, next: ReportStatus) => Promise<boolean>
+
+function ReportStatusPill({ status }: { status: ReportStatus }) {
+  return (
+    <span className={status === 'OPEN' ? 'pill pill-warn' : 'pill'}>
+      {reportStatusLabel(status)}
+    </span>
+  )
+}
+
+/** Resolve and Dismiss, or Reopen once a person has decided. */
+function ReportActions({
+  row,
+  onChange,
+}: {
+  row: ReportRow
+  onChange: ChangeReport
+}) {
+  const [saving, setSaving] = useState(false)
+  const group = useRef<HTMLDivElement>(null)
+  const refocus = useRef(false)
+  const settled = isReportSettled(row.status)
+
+  // A saved change swaps the buttons. Someone on the keyboard stays in the row.
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    group.current?.querySelector('button')?.focus()
+  }, [row.status])
+
+  async function set(event: MouseEvent<HTMLButtonElement>, next: ReportStatus) {
+    // The second click of a double click lands on the button that comes next.
+    if (saving || event.detail > 1) return
+    refocus.current = event.detail === 0
+    setSaving(true)
+    const saved = await onChange(row, next)
+    if (!saved) refocus.current = false
+    setSaving(false)
+  }
+
+  function button(label: string, next: ReportStatus) {
+    return (
+      <button
+        type="button"
+        className="btn btn-small"
+        aria-disabled={saving}
+        aria-label={`${label}: ${taskTitle(row)}`}
+        onClick={(event) => void set(event, next)}
+      >
+        {label}
+      </button>
+    )
+  }
+
+  return (
+    <div ref={group} className="report-actions">
+      {settled ? (
+        button('Reopen', 'OPEN')
+      ) : (
+        <>
+          {button('Resolve', 'ACTIONED')}
+          {button('Dismiss', 'DISMISSED')}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -309,19 +366,25 @@ function ReporterWords({ text }: { text?: string | null }) {
   )
 }
 
-function ReportCard({ row }: { row: ReportRow }) {
+function ReportCard({
+  row,
+  onChange,
+}: {
+  row: ReportRow
+  onChange: ChangeReport
+}) {
   return (
     <>
       <div className="card-top">
         <ReportTarget row={row} />
-        <span className={row.status === 'OPEN' ? 'pill pill-warn' : 'pill'}>
-          {row.status}
-        </span>
+        <ReportStatusPill status={row.status} />
       </div>
       <p className="meta">
-        {row.reason} · {row.targetType} · {reporterLabel(row)}
+        {reportReasonLabel(row.reason)} · {reportTypeLabel(row.targetType)} ·{' '}
+        {reporterLabel(row)} · {formatWhen(row.createdAt)}
       </p>
       <ReporterWords text={row.details} />
+      <ReportActions row={row} onChange={onChange} />
     </>
   )
 }

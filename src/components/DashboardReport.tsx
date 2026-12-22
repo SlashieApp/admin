@@ -1,192 +1,70 @@
 import Link from 'next/link'
 
-import type { AdminOpsSummaryQuery } from '@codegen/schema'
-import { DashboardCharts } from '@/components/DashboardCharts'
 import {
-  ADMIN_OPS_RANGES,
-  formatChangePct,
-  type AdminOpsRange,
-} from '@/lib/opsRange'
+  ComparisonChart,
+  KpiTiles,
+  StatusChart,
+  VisitorsChart,
+} from '@/components/DashboardCharts'
+import { LoadError } from '@/components/DashboardControls'
 import {
   toComparisonBars,
   toCoreKpis,
   toDauSeries,
   toStatusBars,
+  type OpsCount,
 } from '@/lib/dashboardCharts'
-import {
-  isIncompleteSuccessCapture,
-  productEventLabel,
-} from '@/lib/posthogEvents'
-import { RIGHT_TO_WORK_WAITING_PATH } from '@/lib/userList'
+import { changeWords } from '@/lib/opsRange'
+import { DASHBOARD_PRODUCT_EVENTS } from '@/lib/posthogEvents'
+import { userListPath } from '@/lib/userList'
 import type { ProductDashboardMetrics } from '@/server/posthog'
+import type { AdminOpsSummaryQuery } from '@codegen/schema'
 
-type OpsCount = {
-  current: number
-  previous?: number | null
-  percentChange?: number | null
-}
-
-type Props = {
-  range: AdminOpsRange
-  ops: AdminOpsSummaryQuery['adminOpsSummary'] | null
-  opsBanner: string | null
-  product: ProductDashboardMetrics
-}
-
-export function DashboardReport({ range, ops, opsBanner, product }: Props) {
+/** Counted from Slashie's own records, so these are exact. */
+export function SlashieNumbers({
+  ops,
+}: {
+  ops: AdminOpsSummaryQuery['adminOpsSummary']
+}) {
   const kpis = toCoreKpis(ops)
-  const comparison = toComparisonBars(kpis)
-  const status = toStatusBars(ops?.tasksByStatus)
-  const dau = toDauSeries(product.dau)
-
   return (
-    <section className="stack">
-      <div className="page-intro">
-        <h1>Dashboard</h1>
-        <p className="muted">
-          Weekly / monthly ops report. Mongo counts from{' '}
-          <code>adminOpsSummary</code> are the source of truth. PostHog is
-          complementary product analytics.
-        </p>
+    <>
+      <KpiTiles kpis={kpis} />
+      <ComparisonChart bars={toComparisonBars(kpis)} />
+
+      <h3 className="section-heading">Quotes, bookings and reports</h3>
+      <div className="metrics">
+        <CountTile label="Quotes sent" count={ops.quotesSent} />
+        <CountTile label="Quotes accepted" count={ops.quotesAccepted} />
+        <CountTile label="Bookings made" count={ops.ordersOpened} />
+        <CountTile label="Jobs completed" count={ops.jobsCompleted} />
+        <CountTile label="Reports sent" count={ops.reportsSubmitted} />
       </div>
 
-      <nav className="tabs" aria-label="Ops range">
-        {ADMIN_OPS_RANGES.map((row) => (
-          <Link
-            key={row.value}
-            href={`/dashboard?range=${row.value}`}
-            className={range === row.value ? 'tab is-active' : 'tab'}
-            aria-current={range === row.value ? 'page' : undefined}
-          >
-            {row.label}
-          </Link>
-        ))}
-      </nav>
-
-      {opsBanner ? <p className="banner banner-warn">{opsBanner}</p> : null}
-
-      <h2 className="section-heading">Key metrics</h2>
-      <DashboardCharts
-        kpis={kpis}
-        comparison={comparison}
-        status={status}
-        dau={dau}
-        emptyReason={
-          ops
-            ? null
-            : 'Charts use Mongo ops totals when available. Status bars and PostHog DAU still render if those sources return data.'
-        }
-      />
-
-      {ops ? (
-        <>
-          <h2 className="section-heading">Other ops counts</h2>
-          <div className="metrics">
-            <OptionalCount label="Quotes sent" count={ops.quotesSent} />
-            <OptionalCount label="Quotes accepted" count={ops.quotesAccepted} />
-            <OptionalCount label="Orders opened" count={ops.ordersOpened} />
-            <OptionalCount label="Jobs completed" count={ops.jobsCompleted} />
-            <OptionalCount
-              label="Reports submitted"
-              count={ops.reportsSubmitted}
-            />
-          </div>
-          <h2 className="section-heading">Marketplace snapshot</h2>
-          <dl className="kv">
-            <div>
-              <dt>Open reports</dt>
-              <dd>
-                <Link href="/reports?status=OPEN" className="inline-link">
-                  {ops.openReports ?? '—'}
-                </Link>
-              </dd>
-            </div>
-            <div>
-              <dt>Waiting for a check</dt>
-              <dd>
-                <Link href={RIGHT_TO_WORK_WAITING_PATH} className="inline-link">
-                  {ops.rightToWorkWaiting ?? '—'}
-                </Link>
-              </dd>
-            </div>
-            <div>
-              <dt>Suspended by Slashie</dt>
-              <dd>{ops.hiddenTasks ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Disabled users</dt>
-              <dd>{ops.disabledUsers ?? '—'}</dd>
-            </div>
-          </dl>
-        </>
-      ) : (
-        <p className="muted">No Mongo ops summary for this range.</p>
-      )}
-
-      <h2 className="section-heading">PostHog product metrics</h2>
-      <p className="muted">
-        Some <code>*_success</code> captures may be incomplete until{' '}
-        <a
-          className="inline-link"
-          href="https://linear.app/slashie/issue/FE-153"
-        >
-          FE-153
-        </a>
-        . Queried server-side with a personal API key (never sent to the
-        browser).
-      </p>
-      {!product.configured ? (
-        <p className="banner banner-warn">
-          PostHog env is not set. Add <code>POSTHOG_PERSONAL_API_KEY</code> and{' '}
-          <code>POSTHOG_PROJECT_ID</code> (optional <code>POSTHOG_HOST</code>,
-          defaults to eu.posthog.com).
-        </p>
-      ) : null}
-      {product.error ? (
-        <p className="banner banner-error">{product.error}</p>
-      ) : null}
-      {product.configured && !product.error ? (
-        <div className="metrics">
-          {product.totals.length === 0
-            ? DASHBOARD_EMPTY_EVENTS.map((event) => (
-                <article key={event} className="metric">
-                  <p className="metric-label">
-                    {productEventLabel(event)}
-                    {isIncompleteSuccessCapture(event) ? (
-                      <span className="pill">FE-153</span>
-                    ) : null}
-                  </p>
-                  <p className="metric-value">0</p>
-                  <p className="meta">0 unique</p>
-                </article>
-              ))
-            : product.totals.map((row) => (
-                <article key={row.event} className="metric">
-                  <p className="metric-label">
-                    {productEventLabel(row.event)}
-                    {isIncompleteSuccessCapture(row.event) ? (
-                      <span className="pill">FE-153</span>
-                    ) : null}
-                  </p>
-                  <p className="metric-value">{row.count}</p>
-                  <p className="meta">{row.users} unique</p>
-                </article>
-              ))}
+      <h3 className="section-heading">Right now</h3>
+      <dl className="kv">
+        <div>
+          <dt>Tasks suspended by Slashie</dt>
+          <dd>{ops.hiddenTasks}</dd>
         </div>
-      ) : null}
-    </section>
+        <div>
+          <dt>Disabled users</dt>
+          <dd>
+            <Link
+              href={userListPath({ disabled: 'yes' })}
+              className="inline-link"
+            >
+              {ops.disabledUsers}
+            </Link>
+          </dd>
+        </div>
+      </dl>
+      <StatusChart bars={toStatusBars(ops.tasksByStatus)} />
+    </>
   )
 }
 
-const DASHBOARD_EMPTY_EVENTS = [
-  'register_success',
-  'login_success',
-  'task_create_success',
-  'worker_setup_success',
-  '$pageview',
-]
-
-function OptionalCount({
+function CountTile({
   label,
   count,
 }: {
@@ -194,22 +72,76 @@ function OptionalCount({
   count?: OpsCount | null
 }) {
   if (!count) return null
-  return <MetricCard label={label} count={count} />
-}
-
-function MetricCard({ label, count }: { label: string; count: OpsCount }) {
-  const delta = formatChangePct(count.percentChange)
-  const up = (count.percentChange ?? 0) > 0
-  const down = (count.percentChange ?? 0) < 0
   return (
     <article className="metric">
       <p className="metric-label">{label}</p>
       <p className="metric-value">{count.current}</p>
-      <p className={up ? 'meta is-up' : down ? 'meta is-down' : 'meta'}>
-        {delta}
-        {up ? ' up' : down ? ' down' : ''}
-        {count.previous != null ? ` vs ${count.previous} prior` : ''}
-      </p>
+      <p className="meta">{changeWords(count)}</p>
     </article>
+  )
+}
+
+/** From the website's analytics, which only see people who said yes to them. */
+export function WebsiteNumbers({
+  product,
+}: {
+  product: ProductDashboardMetrics
+}) {
+  return (
+    <>
+      <h3 className="section-heading">On the website</h3>
+      <p className="muted">
+        Only people who accept analytics cookies are counted, so the real
+        numbers are higher. The phone app is not counted here.
+      </p>
+      <WebsiteBody product={product} />
+    </>
+  )
+}
+
+function WebsiteBody({ product }: { product: ProductDashboardMetrics }) {
+  if (!product.configured) {
+    return (
+      <p className="banner banner-warn">
+        These numbers are not set up here yet. A developer needs to add{' '}
+        <code>POSTHOG_PERSONAL_API_KEY</code> and{' '}
+        <code>POSTHOG_PROJECT_ID</code> to this site.
+      </p>
+    )
+  }
+  if (product.error) {
+    return (
+      <LoadError what="The website numbers" reason={product.error} />
+    )
+  }
+  const totals = new Map(product.totals.map((row) => [row.event, row]))
+  return (
+    <>
+      <VisitorsChart points={toDauSeries(product.dau)} />
+      <article className="section">
+        <h3>What people did</h3>
+        <div className="chart-table-wrap">
+          <table className="chart-table is-numbers">
+            <thead>
+              <tr>
+                <th scope="col">What</th>
+                <th scope="col">Times</th>
+                <th scope="col">People</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* Every step in the order it happens, so a 0 is easy to see. */}
+              {DASHBOARD_PRODUCT_EVENTS.map(({ event, label }) => (
+                <tr key={event}>
+                  <th scope="row">{label}</th>
+                  <td>{totals.get(event)?.count ?? 0}</td>
+                  <td>{totals.get(event)?.users ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </>
   )
 }

@@ -16,6 +16,7 @@ import {
   displayName,
   formatMoney,
   formatWhen,
+  inWords,
   linkedWorkersFromDossier,
   ordersNewestFirst,
 } from '@/lib/dossier'
@@ -34,6 +35,7 @@ import {
   taskSuspensionResult,
   unsuspendTaskConfirm,
 } from '@/lib/suspension'
+import { TASKS_PATH, taskStatusLabel, taskWhen } from '@/lib/taskList'
 import {
   parseTaskDossierTab,
   TASK_DOSSIER_TABS,
@@ -53,7 +55,7 @@ const TAB_LABELS: Record<TaskDossierTab, string> = {
   overview: 'Overview',
   quotes: 'Quotes',
   activity: 'Activity',
-  admin: 'Admin',
+  admin: 'Edit',
 }
 
 export function TaskDossier({ taskId }: { taskId: string }) {
@@ -116,7 +118,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
         variables: { id: taskId, suspended },
       })
       const updated = result.data?.adminSetTaskSuspended
-      if (!updated) throw new Error('adminSetTaskSuspended returned no task')
+      if (!updated) throw new Error('The API did not send the task back.')
       setDossier((current) => current && { ...current, task: updated })
       setNotice({
         tone: 'ok',
@@ -144,7 +146,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
     }
   }
 
-  if (loading) return <p className="muted">Loading task dossier…</p>
+  if (loading) return <p className="muted">Loading task…</p>
   if (error) return <p className="banner banner-error">{error}</p>
   if (!dossier) return <p className="muted">Task not found.</p>
 
@@ -158,7 +160,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
   return (
     <section className="stack">
       <div className="page-head">
-        <Link href="/" className="btn btn-ghost">
+        <Link href={TASKS_PATH} className="btn btn-ghost">
           ← Tasks
         </Link>
         <h1>{task.title}</h1>
@@ -171,11 +173,11 @@ export function TaskDossier({ taskId }: { taskId: string }) {
             rel="noreferrer"
           >
             <ExternalLink size={16} aria-hidden />
-            Open live task
+            Open on slashie.app
           </a>
           {poster?.id ? (
             <Link href={`/users/${poster.id}`} className="btn btn-ghost">
-              Poster in admin
+              Person who posted it
             </Link>
           ) : null}
           <CopyButton value={taskId} label="Copy id" />
@@ -218,7 +220,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
         </p>
       ) : null}
 
-      <div className="tabs" role="tablist" aria-label="Task dossier">
+      <div className="tabs" role="tablist" aria-label="About this task">
         {TASK_DOSSIER_TABS.map((id) => (
           <button
             key={id}
@@ -232,7 +234,6 @@ export function TaskDossier({ taskId }: { taskId: string }) {
           >
             {TAB_LABELS[id]}
             {id === 'quotes' && quotes.length > 0 ? ` (${quotes.length})` : null}
-            {id === 'admin' ? ' / God-mode' : null}
           </button>
         ))}
       </div>
@@ -255,7 +256,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
           aria-labelledby="task-tab-quotes"
           className="stack"
         >
-          <QuotesPanel quotes={quotes} orders={orders} />
+          <QuotesPanel quotes={quotes} orders={orders} workers={workers} />
         </div>
       ) : null}
 
@@ -301,7 +302,7 @@ function OverviewPanel({
   return (
     <>
       <article className="section">
-        <h2>Creator</h2>
+        <h2>Posted by</h2>
         {poster ? (
           <p>
             {poster.id ? (
@@ -316,12 +317,12 @@ function OverviewPanel({
             ) : null}
           </p>
         ) : (
-          <p className="muted">No poster user on this task.</p>
+          <p className="muted">The person who posted it could not be found.</p>
         )}
         <dl className="kv">
           <div>
             <dt>Status</dt>
-            <dd>{task.status}</dd>
+            <dd>{taskStatusLabel(task.status)}</dd>
           </div>
           <div>
             <dt>Categories</dt>
@@ -329,11 +330,11 @@ function OverviewPanel({
           </div>
           <div>
             <dt>Suspended by Slashie</dt>
-            <dd>{task.suspension?.bySlashie ? 'yes' : 'no'}</dd>
+            <dd>{task.suspension?.bySlashie ? 'Yes' : 'No'}</dd>
           </div>
           <div>
-            <dt>Poster&apos;s account suspended</dt>
-            <dd>{task.suspension?.posterSuspended ? 'yes' : 'no'}</dd>
+            <dt>Poster&apos;s account disabled</dt>
+            <dd>{task.suspension?.posterSuspended ? 'Yes' : 'No'}</dd>
           </div>
           <div>
             <dt>Views</dt>
@@ -341,13 +342,7 @@ function OverviewPanel({
           </div>
           <div>
             <dt>When</dt>
-            <dd>
-              {task.datetime
-                ? [task.datetime.type, task.datetime.date, task.datetime.time]
-                    .filter(Boolean)
-                    .join(' · ') || '—'
-                : '—'}
-            </dd>
+            <dd>{taskWhen(task.datetime)}</dd>
           </div>
           <div>
             <dt>Budget</dt>
@@ -373,9 +368,9 @@ function OverviewPanel({
       </article>
 
       <article className="section">
-        <h2>Linked workers</h2>
+        <h2>Workers on this task</h2>
         {workers.length === 0 ? (
-          <p className="muted">No workers linked via quotes or orders.</p>
+          <p className="muted">No worker has quoted or been booked yet.</p>
         ) : (
           <ul className="list">
             {workers.map((row) => (
@@ -389,14 +384,14 @@ function OverviewPanel({
                     <strong>{row.label}</strong>
                   )}
                   {row.workerId ? (
-                    <span className="pill">worker</span>
+                    <span className="pill">Worker</span>
                   ) : (
-                    <span className="pill">user</span>
+                    <span className="pill">User</span>
                   )}
                 </div>
                 <p className="meta">
                   {row.email ?? '—'}
-                  {row.workerId ? ` · worker ${row.workerId}` : ''}
+                  {row.workerId ? ` · Worker id ${row.workerId}` : ''}
                 </p>
               </li>
             ))}
@@ -411,9 +406,11 @@ function OverviewPanel({
 function QuotesPanel({
   quotes,
   orders,
+  workers,
 }: {
   quotes: Dossier['quotes']
   orders: Dossier['orders']
+  workers: ReturnType<typeof linkedWorkersFromDossier>
 }) {
   const sortedOrders = ordersNewestFirst(orders)
   return (
@@ -421,13 +418,13 @@ function QuotesPanel({
       <article className="section">
         <h2>Quotes</h2>
         {quotes.length === 0 ? (
-          <p className="muted">No quotes.</p>
+          <p className="muted">No quotes yet.</p>
         ) : (
           <ul className="list">
             {quotes.map((quote) => (
               <li key={quote.id} className="card card-pad">
                 <div className="card-top">
-                  <strong>{quote.status}</strong>
+                  <strong>{inWords(quote.status)}</strong>
                   <span className="pills">
                     {quote.workerSuspended ? (
                       <span className="pill pill-warn">
@@ -460,21 +457,21 @@ function QuotesPanel({
       </article>
 
       <article className="section">
-        <h2>Orders</h2>
+        <h2>Bookings</h2>
         {sortedOrders.length > 1 ? (
           <p className="meta">
-            {sortedOrders.length} orders on this task, newest first. A
-            cancelled order stays on record after the task is reopened.
+            {sortedOrders.length} bookings on this task, newest first. A
+            cancelled booking stays here after the task is reopened.
           </p>
         ) : null}
         {sortedOrders.length === 0 ? (
-          <p className="muted">No orders.</p>
+          <p className="muted">No bookings yet.</p>
         ) : (
           <ul className="list">
             {sortedOrders.map((order, index) => (
               <li key={order.id} className="card card-pad">
                 <div className="card-top">
-                  <strong>{order.status}</strong>
+                  <strong>{inWords(order.status)}</strong>
                   <span className="pills">
                     {sortedOrders.length > 1 ? (
                       <span className="pill">
@@ -495,12 +492,13 @@ function QuotesPanel({
                       href={`/users/${order.workerUserId}`}
                       className="inline-link"
                     >
-                      Worker user {order.workerUserId}
+                      {workers.find((row) => row.userId === order.workerUserId)
+                        ?.label ?? order.workerUserId}
                     </Link>
                   ) : (
-                    'No worker user'
+                    'Unknown worker'
                   )}
-                  {` · created ${formatWhen(order.createdAt)}`}
+                  {` · made ${formatWhen(order.createdAt)}`}
                 </p>
                 <OrderTimes order={order} />
               </li>
@@ -519,16 +517,18 @@ function ActivityPanel({
 }) {
   return (
     <article className="section">
-      <h2>Activity and logs</h2>
+      <h2>What happened</h2>
       {activity.length === 0 ? (
-        <p className="muted">No flashes or timeline events.</p>
+        <p className="muted">Nothing has happened on this task yet.</p>
       ) : (
         <ul className="list">
           {activity.map((row) => (
             <li key={row.id} className="card card-pad">
               <div className="card-top">
                 <strong>{row.title}</strong>
-                <span className="pill">{row.kind}</span>
+                <span className="pill">
+                  {row.kind === 'flash' ? 'Sent in Messages' : 'Log'}
+                </span>
               </div>
               {row.body ? <p>{row.body}</p> : null}
               <p className="meta">{formatWhen(row.at)}</p>
@@ -538,6 +538,11 @@ function ActivityPanel({
       )}
     </article>
   )
+}
+
+/** Only the two people on a booking can ask to change it. */
+function askedBy(order: DossierOrder, userId: string): string {
+  return userId === order.workerUserId ? 'the worker' : 'the customer'
 }
 
 function OrderTimes({ order }: { order: DossierOrder }) {
@@ -550,13 +555,13 @@ function OrderTimes({ order }: { order: DossierOrder }) {
   if (order.pendingRequest) {
     rows.push([
       'Pending request',
-      `${order.pendingRequest.kind} by ${order.pendingRequest.requestedByUserId} · ${formatWhen(order.pendingRequest.requestedAt)}`,
+      `${inWords(order.pendingRequest.kind)}, asked by ${askedBy(order, order.pendingRequest.requestedByUserId)} · ${formatWhen(order.pendingRequest.requestedAt)}`,
     ])
   }
   for (const change of order.rescheduleHistory) {
     rows.push([
       'Rescheduled',
-      `${formatWhen(change.previousStart)} → ${formatWhen(change.start)} · by ${change.requestedByUserId}, confirmed ${formatWhen(change.confirmedAt)}`,
+      `${formatWhen(change.previousStart)} → ${formatWhen(change.start)} · asked by ${askedBy(order, change.requestedByUserId)}, confirmed ${formatWhen(change.confirmedAt)}`,
     ])
   }
   if (order.closedAt) rows.push(['Closed', formatWhen(order.closedAt)])

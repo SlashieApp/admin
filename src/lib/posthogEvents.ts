@@ -1,32 +1,34 @@
+import { inWords } from '@/lib/dossier'
+
 export type ProductEventSpec = {
   event: string
   label: string
-  incomplete?: boolean
 }
 
-/** Canonical marketplace events for the ops dashboard. Some `*_success` names are incomplete until FE-153. */
+/**
+ * What people do on the website and in the app, in the order it happens.
+ * A booking ends with an invoice (BE-155): `job_done_success` is the worker
+ * sending it and `order_confirm_success` is the worker marking it paid.
+ * `job_verify_success` is gone: nothing has sent it since 12 Oct 2026.
+ */
 export const DASHBOARD_PRODUCT_EVENTS: ProductEventSpec[] = [
-  { event: 'register_success', label: 'Register success', incomplete: true },
-  { event: 'login_success', label: 'Login success', incomplete: true },
-  { event: 'google_login_success', label: 'Google login success' },
-  { event: 'task_create_success', label: 'Task create success' },
-  { event: 'task_view', label: 'Task view' },
-  { event: 'worker_setup_success', label: 'Worker setup success', incomplete: true },
-  { event: 'quote_send_success', label: 'Quote send success', incomplete: true },
-  { event: 'quote_accept_success', label: 'Quote accept success', incomplete: true },
-  { event: 'job_verify_success', label: 'Job verify success', incomplete: true },
-  { event: 'job_done_success', label: 'Job done success', incomplete: true },
-  { event: '$pageview', label: 'Pageview' },
+  { event: '$pageview', label: 'Opened a page' },
+  { event: 'register_success', label: 'Signed up' },
+  { event: 'login_success', label: 'Logged in' },
+  { event: 'google_login_success', label: 'Logged in with Google' },
+  { event: 'worker_setup_success', label: 'Finished worker setup' },
+  { event: 'task_create_success', label: 'Posted a task' },
+  { event: 'task_view', label: 'Looked at a task' },
+  { event: 'quote_send_success', label: 'Sent a quote' },
+  { event: 'quote_accept_success', label: 'Accepted a quote' },
+  { event: 'job_done_success', label: 'Sent an invoice' },
+  { event: 'order_confirm_success', label: 'Marked a job paid' },
 ]
 
-const INCOMPLETE = new Set(
-  DASHBOARD_PRODUCT_EVENTS.filter((row) => row.incomplete).map((row) => row.event),
-)
-
-export function isIncompleteSuccessCapture(event: string): boolean {
-  return INCOMPLETE.has(event)
-}
-
+/** An event with no label here still reads as words ("Review submit success"). */
 export function productEventLabel(event: string): string {
-  return DASHBOARD_PRODUCT_EVENTS.find((row) => row.event === event)?.label ?? event
+  return (
+    DASHBOARD_PRODUCT_EVENTS.find((row) => row.event === event)?.label ??
+    (inWords(event.replace(/^\$/, '')) || event)
+  )
 }

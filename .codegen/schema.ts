@@ -5438,6 +5438,18 @@ export type AdminOpsSummaryQueryVariables = Exact<{
 
 export type AdminOpsSummaryQuery = { adminOpsSummary: { range: AdminOpsRange, dateFrom: any, dateTo: any, previousDateFrom: any, previousDateTo: any, openReports: number, hiddenTasks: number, disabledUsers: number, rightToWorkWaiting: number, newUsers: { current: number, previous: number, percentChange?: number | null }, tasksCreated: { current: number, previous: number, percentChange?: number | null }, workersRegistered: { current: number, previous: number, percentChange?: number | null }, quotesSent: { current: number, previous: number, percentChange?: number | null }, quotesAccepted: { current: number, previous: number, percentChange?: number | null }, ordersOpened: { current: number, previous: number, percentChange?: number | null }, jobsCompleted: { current: number, previous: number, percentChange?: number | null }, reportsSubmitted: { current: number, previous: number, percentChange?: number | null }, tasksByStatus: Array<{ status: TaskStatus, count: number }> } };
 
+export type AdminWaitingCountsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminWaitingCountsQuery = { adminOpsSummary: { openReports: number, rightToWorkWaiting: number }, adminFeedbackSummary: { open: number } };
+
+export type AdminWaitingQueryVariables = Exact<{
+  first: Scalars['Int']['input'];
+}>;
+
+
+export type AdminWaitingQuery = { adminOpsSummary: { openReports: number, rightToWorkWaiting: number }, adminFeedbackSummary: { open: number }, adminReports: { items: Array<{ id: string, targetId: string, targetType: ReportTargetType, reason: ReportReason, details?: string | null, status: ReportStatus, targetUrl?: string | null, createdAt: any, updatedAt: any, reporterUserId: string, reporterEmail?: string | null, targetLabel?: string | null, reporter?: { id: string, email: string, profile: { name?: string | null } } | null }> }, adminUsers: { items: Array<{ id: string, email: string, profile: { name?: string | null } }> }, adminFeedbacks: { items: Array<{ id: string, userId?: string | null, email: string, name?: string | null, category: FeedbackCategory, rating?: number | null, message: string, pageUrl?: string | null, path?: string | null, userAgent?: string | null, status: FeedbackStatus, ackEmailSentAt?: any | null, createdAt: any, updatedAt: any }> } };
+
 export type PopularTaskCategoriesQueryVariables = Exact<{
   first?: InputMaybe<Scalars['Int']['input']>;
 }>;

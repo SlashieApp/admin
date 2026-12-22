@@ -15,6 +15,7 @@ import {
 export type TaskMapPin = {
   id: string
   title: string
+  /** In words. */
   status: string
   lat: number
   lng: number
@@ -217,7 +218,7 @@ export function TasksMap({
   const selected = pins.find((pin) => pin.id === selectedId) ?? null
   const unlocatedNote =
     pins.length === 0
-      ? 'No coordinates on this page of tasks.'
+      ? 'None of these tasks has a place on the map.'
       : `${pins.length} pin${pins.length === 1 ? '' : 's'} on the map.`
 
   return (
@@ -244,8 +245,8 @@ export function TasksMap({
           </div>
         ) : (
           <p className="meta">
-            Select a pin to highlight the row. Double-click or Open for the
-            dossier.
+            Choose a pin to find its row in the list. Double-click it to open
+            the task.
           </p>
         )}
       </div>

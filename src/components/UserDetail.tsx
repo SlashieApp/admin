@@ -14,9 +14,10 @@ import {
   AdminUserDetail,
 } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
-import { displayName, formatWhen } from '@/lib/dossier'
+import { displayName, formatWhen, inWords } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { userDisabledConfirm, userDisabledResult } from '@/lib/suspension'
+import { taskStatusLabel } from '@/lib/taskList'
 import {
   buildAdminUpdateUserInput,
   isWorkerUser,
@@ -95,11 +96,11 @@ export function UserDetail({ userId }: { userId: string }) {
         },
       })
       const updated = result.data?.adminUpdateUser
-      if (!updated) throw new Error('adminUpdateUser returned no user')
+      if (!updated) throw new Error('The API did not send the person back.')
       // These mutations don't read the worker's plan; keep the loaded one.
       setUser((current) => current && { ...current, ...updated, worker: current.worker })
       setValues(userToFormValues(updated))
-      setSaveOk('Saved with adminUpdateUser.')
+      setSaveOk('Saved.')
     } catch (err) {
       setSaveError(graphqlErrorMessage(err))
     } finally {
@@ -119,7 +120,7 @@ export function UserDetail({ userId }: { userId: string }) {
         variables: { id: userId, disabled: nextDisabled },
       })
       const updated = result.data?.adminSetUserDisabled
-      if (!updated) throw new Error('adminSetUserDisabled returned no user')
+      if (!updated) throw new Error('The API did not send the person back.')
       // These mutations don't read the worker's plan; keep the loaded one.
       setUser((current) => current && { ...current, ...updated, worker: current.worker })
       setSaveOk(userDisabledResult(nextDisabled))
@@ -154,14 +155,14 @@ export function UserDetail({ userId }: { userId: string }) {
       {isWorkerUser(user) ? (
         <p>
           <span className="pill pill-ok">Worker</span>
-          <span className="muted"> This user has a linked worker profile.</span>
+          <span className="muted"> This person is set up as a worker.</span>
         </p>
       ) : (
         <p>
           <span className="pill">Not a worker</span>
           <span className="muted">
             {' '}
-            This user is not a worker — no worker profile is linked.
+            This person has not set up as a worker.
           </span>
         </p>
       )}
@@ -232,7 +233,7 @@ export function UserDetail({ userId }: { userId: string }) {
                   </div>
                   <div>
                     <dt>Identity</dt>
-                    <dd>{worker.identityVerification || '—'}</dd>
+                    <dd>{inWords(worker.identityVerification) || '—'}</dd>
                   </div>
                   <div>
                     <dt>Experience</dt>
@@ -284,7 +285,7 @@ export function UserDetail({ userId }: { userId: string }) {
           <article className="section">
             <h2>Tasks posted</h2>
             {posted.length === 0 ? (
-              <p className="muted">No posted tasks on this record.</p>
+              <p className="muted">No tasks yet.</p>
             ) : (
               <ul className="list">
                 {posted.map((task) => (
@@ -292,7 +293,9 @@ export function UserDetail({ userId }: { userId: string }) {
                     <Link href={`/tasks/${task.id}`} className="card-link">
                       <div className="card-top">
                         <strong>{task.title}</strong>
-                        <span className="pill">{task.status}</span>
+                        <span className="pill">
+                          {taskStatusLabel(task.status)}
+                        </span>
                       </div>
                       <p className="meta">{task.categories.join(', ')}</p>
                     </Link>
@@ -304,7 +307,7 @@ export function UserDetail({ userId }: { userId: string }) {
         </div>
 
         <form className="stack form section" onSubmit={(e) => void onSubmit(e)}>
-          <h2>Ops actions</h2>
+          <h2>Edit</h2>
           <label className="field">
             Name
             <input

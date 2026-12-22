@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changeDirection,
   hasRenderableSeries,
+  shortDay,
   sparklineFromCount,
   toComparisonBars,
   toCoreKpis,
@@ -37,7 +38,7 @@ describe('toCoreKpis', () => {
     expect(toCoreKpis(undefined)).toEqual([])
   })
 
-  it('maps the three founder KPIs with numeric values and % change labels', () => {
+  it('maps the three founder KPIs with numeric values and the change in words', () => {
     const kpis = toCoreKpis({
       newUsers: { current: 12, previous: 8, percentChange: 50 },
       tasksCreated: { current: 40, previous: 50, percentChange: -20 },
@@ -49,13 +50,14 @@ describe('toCoreKpis', () => {
       label: 'New users',
       current: 12,
       previous: 8,
-      deltaLabel: '+50%',
+      change: 'Up 50%, was 8',
       direction: 'up',
       sparkline: [8, 12],
     })
     expect(kpis[1]?.direction).toBe('down')
-    expect(kpis[1]?.deltaLabel).toBe('-20%')
+    expect(kpis[1]?.change).toBe('Down 20%, was 50')
     expect(kpis[2]?.direction).toBe('flat')
+    expect(kpis[2]?.change).toBe('Same as before')
   })
 })
 
@@ -68,23 +70,23 @@ describe('toComparisonBars', () => {
     })
     expect(toComparisonBars(kpis)).toEqual([
       { name: 'New users', current: 12, previous: 8 },
-      { name: 'Tasks created', current: 40, previous: 0 },
-      { name: 'Workers registered', current: 3, previous: 1 },
+      { name: 'Tasks posted', current: 40, previous: 0 },
+      { name: 'New workers', current: 3, previous: 1 },
     ])
   })
 })
 
 describe('toStatusBars', () => {
-  it('keeps status names as text so color is not the only signal', () => {
+  it('names each status in the words the website uses', () => {
     expect(toStatusBars(null)).toEqual([])
     expect(
       toStatusBars([
         { status: 'OPEN', count: 9 },
-        { status: 'COMPLETED', count: 2 },
+        { status: 'AWARDED', count: 2 },
       ]),
     ).toEqual([
-      { name: 'OPEN', count: 9 },
-      { name: 'COMPLETED', count: 2 },
+      { name: 'Open', count: 9 },
+      { name: 'Booked', count: 2 },
     ])
   })
 })
@@ -98,9 +100,16 @@ describe('toDauSeries', () => {
         { day: '2026-09-08', users: 6 },
       ]),
     ).toEqual([
-      { name: '2026-09-07', users: 4 },
-      { name: '2026-09-08', users: 6 },
+      { name: '7 Sept', users: 4 },
+      { name: '8 Sept', users: 6 },
     ])
+  })
+})
+
+describe('shortDay', () => {
+  it('reads a day the same in every time zone, and leaves the rest alone', () => {
+    expect(shortDay('2026-12-01')).toBe('1 Dec')
+    expect(shortDay('not a day')).toBe('not a day')
   })
 })
 

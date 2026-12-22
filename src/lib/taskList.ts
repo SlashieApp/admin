@@ -1,3 +1,4 @@
+import { inWords } from '@/lib/dossier'
 import {
   bboxToParam,
   parseBBoxParam,
@@ -26,6 +27,8 @@ import {
 } from '@/lib/search'
 import { isTaskSuspended, type TaskSuspensionState } from '@/lib/suspension'
 
+export const TASKS_PATH = '/tasks'
+
 export const TASK_STATUSES = [
   'DRAFT',
   'OPEN',
@@ -36,6 +39,34 @@ export const TASK_STATUSES = [
 export const TASK_BUDGET_TYPES = ['ONE_OFF', 'PER_DAY', 'PER_HOUR'] as const
 
 export type TaskStatusValue = (typeof TASK_STATUSES)[number]
+
+/** The website's words, so the panel and the site read the same. */
+const TASK_STATUS_LABELS: Record<TaskStatusValue, string> = {
+  DRAFT: 'Draft',
+  OPEN: 'Open',
+  AWARDED: 'Booked',
+  CANCELLED: 'Cancelled',
+}
+
+const TASK_BUDGET_TYPE_LABELS: Record<
+  (typeof TASK_BUDGET_TYPES)[number],
+  string
+> = {
+  ONE_OFF: 'Fixed price',
+  PER_DAY: 'Per day',
+  PER_HOUR: 'Per hour',
+}
+
+/** A state this panel does not know yet still reads as words. */
+export function taskStatusLabel(status: string): string {
+  return TASK_STATUS_LABELS[status as TaskStatusValue] ?? inWords(status)
+}
+
+export function taskBudgetTypeLabel(
+  type: (typeof TASK_BUDGET_TYPES)[number],
+): string {
+  return TASK_BUDGET_TYPE_LABELS[type]
+}
 export type TaskStatusFilter = TaskStatusValue | 'ALL'
 export type TaskBudgetTypeFilter = (typeof TASK_BUDGET_TYPES)[number] | 'ALL'
 
@@ -58,6 +89,33 @@ export type TaskListFilters = {
   dir: SortDir
 }
 
+type TaskWhen = {
+  type?: string | null
+  date?: string | null
+  time?: string | null
+}
+
+/** When the job is, as the website says it: "20 Dec 2026", "Before 20 Dec 2026", "Flexible". */
+export function taskWhen(when: TaskWhen | null | undefined): string {
+  const day = when?.date?.trim()
+  if (when?.type === 'FLEXIBLE' || (when?.type === 'BEFORE' && !day)) {
+    return 'Flexible'
+  }
+  if (!day) return '—'
+  const date = new Date(day)
+  const words = Number.isNaN(date.getTime())
+    ? day
+    : date.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+  if (when?.type === 'BEFORE') return `Before ${words}`
+  const time = when?.time?.trim()
+  return time ? `${words}, ${time}` : words
+}
+
 export type TaskListRow = {
   id: string
   title: string
@@ -72,7 +130,7 @@ export type TaskListRow = {
     currency?: string | null
     type?: string | null
   } | null
-  datetime?: { date?: string | null } | null
+  datetime?: TaskWhen | null
   poster?: {
     id?: string | null
     email?: string | null
@@ -236,5 +294,30 @@ export function taskListPath(
   setParam(params, 'sort', next.sort)
   if (next.sort && next.dir !== 'desc') params.set('dir', next.dir)
   const qs = params.toString()
-  return qs ? `/?${qs}` : '/'
+  return qs ? `${TASKS_PATH}?${qs}` : TASKS_PATH
+}
+
+/** The filters the bar owns. The map, the page and the column sort are not in it. */
+export function taskFilterKey(filters: TaskListFilters): string {
+  return taskListPath({
+    ...filters,
+    bbox: null,
+    after: '',
+    first: DEFAULT_TABLE_PAGE_SIZE,
+    sort: '',
+  })
+}
+
+/** How many filters behind More are on. */
+export function moreTaskFilters(filters: TaskListFilters): number {
+  return [
+    filters.category,
+    filters.poster,
+    filters.budgetMin != null,
+    filters.budgetMax != null,
+    filters.budgetType !== 'ALL',
+    filters.suspended !== 'all',
+    filters.from,
+    filters.to,
+  ].filter(Boolean).length
 }

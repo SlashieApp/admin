@@ -41,6 +41,17 @@ export const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
   GENERAL: 'General',
 }
 
+const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  OPEN: 'Open',
+  REVIEWED: 'Reviewed',
+  REPLIED: 'Replied',
+  DISMISSED: 'Dismissed',
+}
+
+export function feedbackStatusLabel(status: FeedbackStatus): string {
+  return FEEDBACK_STATUS_LABELS[status]
+}
+
 export type FeedbackStatusFilter = FeedbackStatus | 'ALL'
 export type FeedbackCategoryFilter = FeedbackCategory | 'ALL'
 
@@ -312,6 +323,11 @@ export function feedbackPath(
   }
   const qs = params.toString()
   return qs ? `/feedback?${qs}` : '/feedback'
+}
+
+/** The filters the bar owns. The open message, the page and the sort are not in it. */
+export function feedbackFilterKey(filters: FeedbackListFilters): string {
+  return feedbackPath({ status: filters.status, category: filters.category })
 }
 
 export function feedbackMailto(input: {

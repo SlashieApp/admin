@@ -4,10 +4,14 @@ import {
   adjustFeedbackSummary,
   categoryLabel,
   createdAtMs,
+  FEEDBACK_STATUSES,
+  feedbackFilterKey,
   feedbackFromApi,
   feedbackMailto,
   feedbackPath,
   feedbackPreview,
+  type FeedbackRow,
+  feedbackStatusLabel,
   parseFeedbackCategoryFilter,
   parseFeedbackId,
   parseFeedbackListFilters,
@@ -18,7 +22,6 @@ import {
   submitterHref,
   submitterLabel,
   toAdminFeedbacksVariables,
-  type FeedbackRow,
 } from './feedback'
 
 function feedback(
@@ -131,6 +134,27 @@ describe('sortFeedbacksOpenFirst', () => {
 })
 
 describe('labels and links', () => {
+  it('names each status in plain words', () => {
+    expect(FEEDBACK_STATUSES.map(feedbackStatusLabel)).toEqual([
+      'Open',
+      'Reviewed',
+      'Replied',
+      'Dismissed',
+    ])
+  })
+
+  it('leaves the open message, the page and the sort out of the filter key', () => {
+    expect(
+      feedbackFilterKey(
+        parseFeedbackListFilters(
+          new URLSearchParams(
+            'status=OPEN&category=BUG&id=f9&after=c2&sort=rating',
+          ),
+        ),
+      ),
+    ).toBe('/feedback?status=OPEN&category=BUG')
+  })
+
   it('uses human category labels, not report reasons', () => {
     expect(categoryLabel('BUG')).toBe('Bug')
     expect(categoryLabel('FEATURE_REQUEST')).toBe('Feature request')

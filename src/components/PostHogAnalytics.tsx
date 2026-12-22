@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { formatWhen } from '@/lib/dossier'
-import { isIncompleteSuccessCapture, productEventLabel } from '@/lib/posthogEvents'
+import { productEventLabel } from '@/lib/posthogEvents'
 
 type AnalyticsPayload = {
   configured: boolean
@@ -47,7 +47,7 @@ export function PostHogAnalytics(props: Props) {
         setData(payload)
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'PostHog request failed')
+          setError(err instanceof Error ? err.message : 'Unknown error')
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -61,23 +61,27 @@ export function PostHogAnalytics(props: Props) {
 
   return (
     <article className="section">
-      <h2>Analytics</h2>
+      <h2>On the website, last 30 days</h2>
       <p className="muted">
-        PostHog last 30 days
         {props.kind === 'user'
-          ? ' for this user id (email fallback if identified that way).'
-          : ' for events with task_id / taskId.'}{' '}
-        Some <code>*_success</code> names may be incomplete until FE-153.
+          ? 'What this person did while signed in.'
+          : 'What people did on this task.'}{' '}
+        Only people who accept analytics cookies are counted.
       </p>
-      {loading ? <p className="muted">Loading analytics…</p> : null}
-      {error ? <p className="banner banner-error">{error}</p> : null}
+      {loading ? <p className="muted">Loading…</p> : null}
+      {error ? (
+        <p className="banner banner-error">This could not be loaded. {error}</p>
+      ) : null}
       {data && !data.configured ? (
         <p className="banner banner-warn">
-          PostHog env is not set on this deployment, so there is no product
-          analytics to show.
+          These numbers are not set up here yet, so there is nothing to show.
         </p>
       ) : null}
-      {data?.error ? <p className="banner banner-error">{data.error}</p> : null}
+      {data?.error ? (
+        <p className="banner banner-error">
+          This could not be loaded. {data.error}
+        </p>
+      ) : null}
       {data?.configured && !data.error && !loading ? (
         <>
           {data.counts.length ? (
@@ -85,19 +89,14 @@ export function PostHogAnalytics(props: Props) {
               {data.counts.map((row) => (
                 <li key={row.event} className="card card-pad">
                   <div className="card-top">
-                    <strong>
-                      {productEventLabel(row.event)}
-                      {isIncompleteSuccessCapture(row.event) ? (
-                        <span className="pill">FE-153</span>
-                      ) : null}
-                    </strong>
+                    <strong>{productEventLabel(row.event)}</strong>
                     <span className="pill">{row.count}</span>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">No PostHog events in the last 30 days.</p>
+            <p className="muted">Nothing in the last 30 days.</p>
           )}
           {data.events.length ? (
             <ul className="list">
@@ -107,7 +106,7 @@ export function PostHogAnalytics(props: Props) {
                   className="card card-pad"
                 >
                   <div className="card-top">
-                    <strong>{row.event}</strong>
+                    <strong>{productEventLabel(row.event)}</strong>
                     <span className="pill">{formatWhen(row.timestamp)}</span>
                   </div>
                   <p className="meta mono">{row.distinctId}</p>

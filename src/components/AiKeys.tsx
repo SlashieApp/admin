@@ -315,10 +315,9 @@ export function AiKeys() {
         ) : null}
         {listError && keys.length === 0 ? null : (
           <DataTable
-            rows={keys}
+            rows={loading ? null : keys}
             columns={columns}
             rowKey={(key) => key.id}
-            loading={loading}
             empty="No keys yet. Make one above to connect an assistant."
             renderCard={(key) => (
               <div className="stack">

@@ -5,9 +5,51 @@ import {
   timelineBody,
   timelineTitle,
   displayName,
+  formatAgo,
+  formatWhen,
+  inWords,
   linkedWorkersFromDossier,
   ordersNewestFirst,
 } from './dossier'
+
+describe('formatWhen', () => {
+  it('writes the day in words and leaves the seconds out', () => {
+    expect(formatWhen('2026-12-22T12:05:38.000Z')).toMatch(
+      /^2[1-3] Dec 2026, \d{2}:05$/,
+    )
+    expect(formatWhen(null)).toBe('—')
+    expect(formatWhen('soon')).toBe('soon')
+  })
+})
+
+describe('formatAgo', () => {
+  const now = Date.parse('2026-12-22T12:00:00.000Z')
+  const ago = (value: unknown) => formatAgo(value, now)
+
+  it('says how long ago in the largest whole unit', () => {
+    expect(ago('2026-12-22T11:59:30.000Z')).toBe('just now')
+    expect(ago('2026-12-22T11:59:00.000Z')).toBe('1 minute ago')
+    expect(ago('2026-12-22T09:00:00.000Z')).toBe('3 hours ago')
+    expect(ago('2026-12-20T13:00:00.000Z')).toBe('1 day ago')
+    expect(ago('2026-11-01T12:00:00.000Z')).toBe('1 month ago')
+    expect(ago('2024-12-01T12:00:00.000Z')).toBe('2 years ago')
+  })
+
+  it('never says a time that has not come yet, and says nothing without one', () => {
+    expect(ago('2026-12-22T12:00:30.000Z')).toBe('just now')
+    expect(ago(null)).toBe('')
+    expect(ago('')).toBe('')
+    expect(ago('soon')).toBe('')
+  })
+})
+
+describe('inWords', () => {
+  it('turns an API value into words', () => {
+    expect(inWords('CANCEL_REQUESTED')).toBe('Cancel requested')
+    expect(inWords('OPEN')).toBe('Open')
+    expect(inWords(null)).toBe('')
+  })
+})
 
 describe('linkedWorkersFromDossier', () => {
   it('prefers dossier.workers then unique quote/order workers', () => {

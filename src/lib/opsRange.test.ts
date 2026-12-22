@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  formatChangePct,
+  ADMIN_OPS_RANGES,
+  changeWords,
+  comparedWith,
   parseAdminOpsRange,
   rangeToHogqlWhere,
 } from './opsRange'
@@ -28,10 +30,45 @@ describe('rangeToHogqlWhere', () => {
   })
 })
 
-describe('formatChangePct', () => {
-  it('renders signed percents and an em dash when unknown', () => {
-    expect(formatChangePct(12.34)).toBe('+12.3%')
-    expect(formatChangePct(-4)).toBe('-4%')
-    expect(formatChangePct(null)).toBe('—')
+describe('changeWords', () => {
+  it('says which way and from what, so colour is never the only sign', () => {
+    expect(changeWords({ current: 12, previous: 8, percentChange: 50 })).toBe(
+      'Up 50%, was 8',
+    )
+    expect(
+      changeWords({ current: 2, previous: 3, percentChange: -33.333 }),
+    ).toBe('Down 33.3%, was 3')
+    expect(changeWords({ current: 3, previous: 3, percentChange: 0 })).toBe(
+      'Same as before',
+    )
+  })
+
+  it('has no percent when there was nothing before', () => {
+    expect(changeWords({ current: 4, previous: 0, percentChange: null })).toBe(
+      'None before',
+    )
+    expect(changeWords({ current: 0, previous: 0, percentChange: 0 })).toBe(
+      'Same as before',
+    )
+  })
+
+  it('works the percent out itself when the API leaves it out', () => {
+    expect(changeWords({ current: 15, previous: 10 })).toBe('Up 50%, was 10')
+  })
+
+  it('says nothing when there is no period before', () => {
+    expect(changeWords({ current: 4, previous: null })).toBe('')
+    expect(changeWords({ current: 4 })).toBe('')
+  })
+})
+
+describe('comparedWith', () => {
+  it('names the period before, for every range', () => {
+    expect(ADMIN_OPS_RANGES.map((row) => comparedWith(row.value))).toEqual([
+      'the 7 days before',
+      'the 30 days before',
+      'the same part of last month',
+      'the month before',
+    ])
   })
 })
