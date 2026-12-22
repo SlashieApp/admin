@@ -333,7 +333,7 @@ function OverviewPanel({
             <dd>{task.suspension?.bySlashie ? 'Yes' : 'No'}</dd>
           </div>
           <div>
-            <dt>Poster&apos;s account disabled</dt>
+            <dt>Poster&apos;s account suspended</dt>
             <dd>{task.suspension?.posterSuspended ? 'Yes' : 'No'}</dd>
           </div>
           <div>
