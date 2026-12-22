@@ -14,6 +14,7 @@ import {
 } from '@/lib/adminEmail'
 import { googleClientId, isGoogleAuthConfigured } from '@/lib/env'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { ADMIN_HOME } from '@/lib/nav'
 import type { LoginWithGoogleMutation } from '@codegen/schema'
 
 /** Apollo `loginWithMethod` error codes that need a readable next step. */
@@ -52,7 +53,7 @@ export function GoogleSignIn() {
           throw new Error('Google sign-in succeeded but no session token was returned.')
         }
         await loginWithApolloToken(token)
-        router.push('/')
+        router.push(ADMIN_HOME)
       } catch (err) {
         if (err instanceof Error && err.message === 'NOT_ADMIN') {
           router.push('/forbidden')

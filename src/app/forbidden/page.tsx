@@ -14,13 +14,12 @@ export default function ForbiddenPage() {
         <BrandLogo surface="light" />
         <h1>Not an admin</h1>
         <p>
-          This panel is restricted to Slashie staff. Your Google account is not
-          an <code>@slashie.app</code> email, so it cannot use admin APIs.
+          Admin is for Slashie staff. The Google account you used is not an{' '}
+          <code>@slashie.app</code> one.
         </p>
         <p className="muted">
-          Ask for access on an <code>admin@slashie.app</code> (or other{' '}
-          <code>@slashie.app</code>) account. Apollo also requires an active
-          Admin row from BE-42.
+          An <code>@slashie.app</code> account also has to be added as an admin
+          first. Ask whoever runs admin to add yours.
         </p>
         <div className="search-row" style={{ marginTop: 16 }}>
           <Link href="/login" className="btn btn-primary" onClick={logout}>

@@ -169,13 +169,29 @@ export function userListPath(filters: Partial<UserListFilters> = {}): string {
   return qs ? `/users?${qs}` : '/users'
 }
 
+/** The filters the bar owns. The page and the column sort are not in it. */
+export function userFilterKey(filters: UserListFilters): string {
+  return userListPath({
+    ...filters,
+    after: '',
+    first: DEFAULT_TABLE_PAGE_SIZE,
+    sort: '',
+  })
+}
+
+/** How many filters behind More are on. */
+export function moreUserFilters(filters: UserListFilters): number {
+  return [filters.worker !== 'all', filters.from, filters.to].filter(Boolean)
+    .length
+}
+
 /** Users list with only workers whose right to work waits for a check. */
 export const RIGHT_TO_WORK_WAITING_PATH = userListPath({ rtw: 'waiting' })
 
 export function usersIntro(filters: Pick<UserListFilters, 'rtw'>): string {
   return filters.rtw === 'waiting'
     ? 'Workers waiting for a right to work check, by share code or by passport. Longest wait first. Open a worker to do the check.'
-    : 'Search marketplace users and workers by email, name, or id.'
+    : 'Everyone with a Slashie account, workers included.'
 }
 
 export function usersEmptyMessage(filters: Pick<UserListFilters, 'rtw'>): string {

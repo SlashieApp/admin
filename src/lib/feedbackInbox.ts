@@ -60,7 +60,7 @@ export async function updateAdminFeedbackStatus(
     variables: { id, status },
   })
   const updated = result.data?.adminUpdateFeedbackStatus
-  if (!updated) throw new Error('adminUpdateFeedbackStatus returned no feedback')
+  if (!updated) throw new Error('The API did not send the message back.')
   return feedbackFromApi(updated)
 }
 
@@ -73,6 +73,6 @@ export async function loadFeedbackDraftReply(
     fetchPolicy: 'network-only',
   })
   const draft = result.data?.adminFeedbackDraftReply
-  if (!draft) throw new Error('adminFeedbackDraftReply returned no draft')
+  if (!draft) throw new Error('The API sent no draft.')
   return draft
 }

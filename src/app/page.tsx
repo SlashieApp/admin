@@ -1,11 +1,20 @@
-import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
 
-import { TasksTable } from '@/components/TasksTable'
+import { rootPath } from '@/lib/nav'
 
-export default function HomePage() {
-  return (
-    <Suspense fallback={<p className="muted">Loading…</p>}>
-      <TasksTable />
-    </Suspense>
+/** Admin opens on the dashboard. An old link to the task list still works. */
+export default async function RootPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const query = await searchParams
+  redirect(
+    rootPath({
+      get(name) {
+        const value = query[name]
+        return (Array.isArray(value) ? value[0] : value) ?? null
+      },
+    }),
   )
 }

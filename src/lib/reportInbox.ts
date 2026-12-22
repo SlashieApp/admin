@@ -42,6 +42,6 @@ export async function updateAdminReportStatus(
     variables: { id, status },
   })
   const updated = result.data?.adminUpdateReportStatus
-  if (!updated) throw new Error('adminUpdateReportStatus returned no report')
+  if (!updated) throw new Error('The API did not send the report back.')
   return updated
 }

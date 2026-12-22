@@ -68,14 +68,14 @@ Write:
 
 | Tool | Panel control | Confirm |
 | --- | --- | --- |
-| `update_task` | God-mode task edit (`adminUpdateTask`). Fields you omit stay as they are. No `hidden`. `budget` takes `amount`, `currency` and `unit` (`TOTAL`, `PER_HOUR`, `PER_DAY`, `PER_WEEK`, `PER_VISIT`, `PER_ITEM`, `CUSTOM`), plus `customUnit` with `CUSTOM`. `paymentMethods` replaces the whole list a task accepts (`CASH`, `BANK_TRANSFER`, `CARD`; at least one). The older `budget.type` and `budget.paymentMethod` are refused. | No |
+| `update_task` | Task edit (`adminUpdateTask`). Fields you omit stay as they are. No `hidden`. `budget` takes `amount`, `currency` and `unit` (`TOTAL`, `PER_HOUR`, `PER_DAY`, `PER_WEEK`, `PER_VISIT`, `PER_ITEM`, `CUSTOM`), plus `customUnit` with `CUSTOM`. `paymentMethods` replaces the whole list a task accepts (`CASH`, `BANK_TRANSFER`, `CARD`; at least one). The older `budget.type` and `budget.paymentMethod` are refused. | No |
 | `set_task_suspended` | Suspend task / Unsuspend task. Freezes quotes and bookings; does not delete the task. Unsuspend lifts only Slashie’s suspension. | `confirm: true` |
-| `update_user` | God-mode user edit (`adminUpdateUser`): name, contact number, email verified, phone verified. | No |
+| `update_user` | User edit (`adminUpdateUser`): name, contact number, email verified, phone verified. | No |
 | `set_user_disabled` | Disable user / Re-enable user. Disabling suspends every task they posted and freezes their quotes and bookings. Does not delete the account. | `confirm: true` |
 | `set_worker_pro` | Give Slashie Pro (`adminSetWorkerPro`). Lengths match the user page: `1m`, `3m`, `6m`, `1y`, `date`, `never`. Stripe is not touched. Pass the user id. | `confirm: true` |
 | `end_worker_pro` | End Slashie Pro now. Stripe is not touched. | `confirm: true` |
 | `record_right_to_work` | Passed or Failed for a right to work check a person has done (`adminRecordRightToWorkCheck`). `method` is `SHARE_CODE` (a code must be waiting) or `MANUAL_PASSPORT` (a British or Irish passport; asked for, or recorded directly when nothing waits). `endsOn` and `recheckOn` are for a time-limited right only. | `confirm: true` |
-| `update_report_status` | Report status: `OPEN`, `REVIEWED`, `ACTIONED`, `DISMISSED`. Does not delete the report or its target. | No |
+| `update_report_status` | Report status: `OPEN`, `REVIEWED`, `ACTIONED` (Resolved in the panel), `DISMISSED`. Does not delete the report or its target. | No |
 | `update_feedback_status` | Feedback status: `OPEN`, `REVIEWED`, `REPLIED`, `DISMISSED`. Does not send email. | No |
 | `delete_for_good` | No panel control. Deletes exactly the plan `delete_plan` showed (`adminDeleteForGood`), for good. Needs the plan's `token`. | `confirm: true` |
 | `send_announcement` | Announcements. `dryRun` defaults to true (nothing is sent; an audit row is still written). A live send needs `dryRun: false` and `confirm: true`. There is no send-to-everyone. A live send checks the recipient count first and sends only when it is above 0. If a live send errors or times out, do not send it again blindly. | `confirm: true` to send |

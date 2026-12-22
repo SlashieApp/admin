@@ -38,10 +38,31 @@ export function rangeToHogqlWhere(range: AdminOpsRange): string {
   }
 }
 
-export function formatChangePct(value?: number | null): string {
-  if (value == null || Number.isNaN(Number(value))) return '—'
-  const rounded = Math.round(Number(value) * 10) / 10
-  const shown = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
-  const sign = rounded > 0 ? '+' : ''
-  return `${sign}${shown}%`
+/** The period each range is compared with (`resolveAdminOpsWindow` in the API). */
+export function comparedWith(range: AdminOpsRange): string {
+  switch (range) {
+    case 'LAST_30_DAYS':
+      return 'the 30 days before'
+    case 'THIS_MONTH':
+      return 'the same part of last month'
+    case 'LAST_MONTH':
+      return 'the month before'
+    default:
+      return 'the 7 days before'
+  }
+}
+
+/** "Up 50%, was 8". The direction is in words, never in colour alone. */
+export function changeWords(count: {
+  current: number
+  previous?: number | null
+  percentChange?: number | null
+}): string {
+  const { current, previous } = count
+  if (previous == null) return ''
+  if (current === previous) return 'Same as before'
+  if (previous === 0) return 'None before'
+  const change = count.percentChange ?? ((current - previous) / previous) * 100
+  const rounded = Math.abs(Math.round(change * 10) / 10)
+  return `${current > previous ? 'Up' : 'Down'} ${rounded}%, was ${previous}`
 }

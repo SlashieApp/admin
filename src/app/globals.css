@@ -202,6 +202,34 @@ h3,
   flex-direction: column;
 }
 
+/* How many wait for a person, beside a menu entry or on the shut menu's button. */
+.nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--header-text);
+  color: var(--header-bg);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.header-menu-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
 .header-email {
   color: var(--header-muted);
   font-size: 14px;
@@ -217,6 +245,7 @@ h3,
 }
 
 .header-menu-btn {
+  position: relative;
   margin-left: auto;
   width: var(--touch);
   height: var(--touch);
@@ -244,6 +273,7 @@ h3,
 }
 
 .header .tab {
+  justify-content: flex-start;
   color: var(--header-muted);
   border-color: rgba(255, 255, 255, 0.14);
   background: transparent;
@@ -383,9 +413,22 @@ select.input {
   display: none;
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.6;
   cursor: wait;
+}
+
+.btn-small {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .btn-small {
+    min-height: var(--touch);
+  }
 }
 
 .textarea {
@@ -419,14 +462,33 @@ select.input {
   gap: 12px;
 }
 
-.filter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+/* The filters people reach for first, on one line where there is room. */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px;
 }
 
-.filter-grid .field-wide {
-  grid-column: span 2;
+.filter-row .field {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.filter-row .field-wide {
+  flex: 3 1 260px;
+  max-width: none;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.filter-grid[hidden] {
+  display: none;
 }
 
 .filter-actions {
@@ -439,6 +501,26 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: opacity 180ms ease;
+}
+
+/* The old rows stay while new ones load. A quick answer never shows the dimming. */
+.table-block.is-loading {
+  opacity: 0.55;
+  transition-delay: 150ms;
+}
+
+/* A failure with a way on. */
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.load-error p {
+  margin: 0;
 }
 
 .data-table-wrap {
@@ -495,6 +577,7 @@ select.input {
 }
 
 .table-select {
+  min-width: 112px;
   min-height: 36px;
   padding: 4px 8px;
   font-size: 12px;
@@ -762,6 +845,99 @@ select.input {
   text-decoration: underline;
 }
 
+/* The status, and under it what to do about the report. */
+.data-table .report-status {
+  min-width: 186px;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.data-table .report-actions {
+  margin-top: 8px;
+}
+
+.data-card .report-actions {
+  margin-top: 4px;
+}
+
+.data-card .report-actions .btn {
+  min-width: 112px;
+  min-height: var(--touch);
+}
+
+/* What was just saved, with Undo, over the bottom of the page. */
+.notice-region {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 560px;
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--radius);
+  background: var(--header-bg);
+  color: var(--header-text);
+  box-shadow: 0 8px 32px rgba(10, 21, 18, 0.28);
+  pointer-events: auto;
+  animation: notice-in 200ms ease-out;
+}
+
+.notice.is-error {
+  background: var(--danger);
+}
+
+.notice p {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 4.5em;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.notice button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.notice button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.notice .notice-undo {
+  padding: 0 12px;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* What a reporter wrote, under the reason: their line breaks kept, long words wrapped. */
 .report-reason {
   min-width: 220px;
@@ -812,6 +988,11 @@ select.input {
   grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
   gap: 16px;
   align-items: start;
+}
+
+/* Beside an open message the list has fewer columns, so it fits. */
+.layout-split.has-selection .data-table {
+  min-width: 0;
 }
 
 .btn-danger {
@@ -1052,6 +1233,91 @@ select.input {
   font-size: 18px;
 }
 
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+
+.section-head .section-heading {
+  margin: 0;
+}
+
+.dashboard p {
+  margin: 0;
+}
+
+/* What needs a person: one card for each kind, with the first few in it. */
+.waiting-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.waiting-card {
+  gap: 4px;
+}
+
+.waiting-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.waiting-title a:hover {
+  text-decoration: underline;
+}
+
+.waiting-number {
+  margin-right: 4px;
+  font-size: 32px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waiting-list li + li {
+  border-top: 1px solid var(--bg-muted);
+}
+
+.waiting-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+}
+
+.waiting-item-title {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.waiting-item:hover .waiting-item-title {
+  text-decoration: underline;
+}
+
+.waiting-item .meta {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-numbers {
+  transition: opacity 180ms ease;
+}
+
+/* The old numbers stay, dimmed, while another period loads. */
+.dashboard-doing:has(.range-pending) .dashboard-numbers {
+  opacity: 0.55;
+}
+
 .metrics,
 .kpi-grid {
   display: grid;
@@ -1097,13 +1363,11 @@ select.input {
   color: var(--muted);
 }
 
-.delta.is-up,
-.meta.is-up {
+.delta.is-up svg {
   color: var(--ok);
 }
 
-.delta.is-down,
-.meta.is-down {
+.delta.is-down svg {
   color: var(--danger);
 }
 
@@ -1136,6 +1400,14 @@ select.input {
   overflow-x: auto;
 }
 
+.chart-details summary {
+  padding: 10px 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .chart-table {
   width: 100%;
   border-collapse: collapse;
@@ -1152,6 +1424,16 @@ select.input {
 .chart-table th {
   color: var(--muted);
   font-weight: 600;
+}
+
+.chart-table th[scope='row'] {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.chart-table.is-numbers :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .skeleton,
@@ -1269,6 +1551,10 @@ select.input {
     padding: 24px 24px 64px;
   }
 
+  .notice-region {
+    left: 220px;
+  }
+
   .kpi-grid,
   .metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1325,8 +1611,8 @@ select.input {
     width: min(1100px, calc(100% - 24px));
   }
 
-  .filter-grid .field-wide {
-    grid-column: span 1;
+  .filter-row .field-wide {
+    flex-basis: 100%;
   }
 
   .tasks-map {

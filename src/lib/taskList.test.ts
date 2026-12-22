@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  moreTaskFilters,
   parseTaskListFilters,
   sortTasks,
+  TASK_BUDGET_TYPES,
   TASK_STATUSES,
+  taskBudgetTypeLabel,
+  taskFilterKey,
   taskFiltersFromForm,
   taskListPath,
+  taskStatusLabel,
+  taskWhen,
   toTaskListQueryVariables,
   type TaskListRow,
 } from './taskList'
 
 function params(query: string) {
   return new URLSearchParams(query)
+}
+
+function fromPath(path: string) {
+  return new URL(path, 'https://x.test').searchParams
 }
 
 function task(partial: Partial<TaskListRow> & Pick<TaskListRow, 'id'>): TaskListRow {
@@ -151,25 +161,98 @@ describe('TASK_STATUSES', () => {
 
 describe('taskListPath', () => {
   it('omits default params so the tasks URL stays shareable', () => {
-    expect(taskListPath({})).toBe('/')
+    expect(taskListPath({})).toBe('/tasks')
     expect(taskListPath({ q: 'tap', status: 'OPEN', first: 50 })).toBe(
-      '/?q=tap&status=OPEN&first=50',
+      '/tasks?q=tap&status=OPEN&first=50',
     )
     expect(taskListPath({ status: 'OPEN', after: 'c2' })).toBe(
-      '/?status=OPEN&after=c2',
+      '/tasks?status=OPEN&after=c2',
     )
   })
 
   it('keeps the suspended filter in the URL, like the Users filters', () => {
-    expect(taskListPath({ suspended: 'yes' })).toBe('/?suspended=1')
+    expect(taskListPath({ suspended: 'yes' })).toBe('/tasks?suspended=1')
     expect(taskListPath({ suspended: 'no', status: 'OPEN' })).toBe(
-      '/?status=OPEN&suspended=0',
+      '/tasks?status=OPEN&suspended=0',
     )
-    expect(taskListPath({ suspended: 'all' })).toBe('/')
+    expect(taskListPath({ suspended: 'all' })).toBe('/tasks')
     expect(
-      parseTaskListFilters(params(taskListPath({ suspended: 'yes' }).slice(2)))
+      parseTaskListFilters(fromPath(taskListPath({ suspended: 'yes' })))
         .suspended,
     ).toBe('yes')
+  })
+})
+
+describe('words for a task', () => {
+  it('uses the website\'s word for each status', () => {
+    expect(TASK_STATUSES.map(taskStatusLabel)).toEqual([
+      'Draft',
+      'Open',
+      'Booked',
+      'Cancelled',
+    ])
+    expect(taskStatusLabel('ON_HOLD')).toBe('On hold')
+  })
+
+  it('says when the job is as the website does', () => {
+    expect(taskWhen({ type: 'EXACT', date: '2026-12-20' })).toBe('20 Dec 2026')
+    expect(taskWhen({ type: 'EXACT', date: '2026-12-20', time: '14:00' })).toBe(
+      '20 Dec 2026, 14:00',
+    )
+    expect(taskWhen({ type: 'BEFORE', date: '2026-12-20' })).toBe(
+      'Before 20 Dec 2026',
+    )
+    expect(taskWhen({ type: 'FLEXIBLE', date: null })).toBe('Flexible')
+    expect(taskWhen({ type: 'BEFORE', date: null })).toBe('Flexible')
+    expect(taskWhen(null)).toBe('—')
+    expect(taskWhen({ date: 'next week' })).toBe('next week')
+  })
+
+  it('names each budget type', () => {
+    expect(TASK_BUDGET_TYPES.map(taskBudgetTypeLabel)).toEqual([
+      'Fixed price',
+      'Per day',
+      'Per hour',
+    ])
+  })
+})
+
+describe('the filter bar on Tasks', () => {
+  it('ignores what the bar does not own: the map, the page and the sort', () => {
+    const filters = parseTaskListFilters(
+      params('q=tap&status=OPEN&bbox=51,-1,52,0&after=c2&first=50&sort=title&dir=asc'),
+    )
+    expect(filters.bbox).not.toBeNull()
+    expect(taskFilterKey(filters)).toBe('/tasks?q=tap&status=OPEN')
+    expect(taskFilterKey(parseTaskListFilters(params('sort=title')))).toBe(
+      '/tasks',
+    )
+  })
+
+  it('counts only the filters behind More', () => {
+    const count = (query: string) =>
+      moreTaskFilters(parseTaskListFilters(params(query)))
+    expect(count('q=tap&status=OPEN')).toBe(0)
+    expect(count('category=Plumbing&budgetMin=0')).toBe(2)
+    expect(
+      count(
+        'category=a&poster=b&budgetMin=1&budgetMax=2&budgetType=ONE_OFF&suspended=0&from=2026-12-01&to=2026-12-02',
+      ),
+    ).toBe(8)
+  })
+
+  // Otherwise the fields would start again while someone is typing in them.
+  it.each([
+    { q: '  leaky   tap ', budgetMin: '010', budgetMax: '1e3' },
+    { q: 'a&b=c?d#e', poster: ' pat@x.com ', category: 'Home & garden' },
+    { budgetMin: '0', from: '2026-12-01', to: '0002-01-01', suspended: 'no' },
+    { status: 'nope', budgetType: 'nope', budgetMax: 'abc' },
+  ])('reads back from the address what the fields asked for: %j', (fields) => {
+    const data = new FormData()
+    for (const [name, value] of Object.entries(fields)) data.set(name, value)
+    const asked = taskFiltersFromForm(data, parseTaskListFilters(params('')))
+    const landed = parseTaskListFilters(fromPath(taskListPath(asked)))
+    expect(taskFilterKey(landed)).toBe(taskFilterKey(asked))
   })
 })
 
@@ -204,7 +287,7 @@ describe('bbox filter', () => {
       neLng: 0.1,
     })
     expect(taskListPath(filters)).toBe(
-      '/?status=OPEN&bbox=51.4%2C-0.2%2C51.6%2C0.1',
+      '/tasks?status=OPEN&bbox=51.4%2C-0.2%2C51.6%2C0.1',
     )
   })
 

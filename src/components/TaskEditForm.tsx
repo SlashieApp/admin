@@ -21,6 +21,7 @@ import {
   taskToFormValues,
   type TaskEditFormValues,
 } from '@/lib/taskInput'
+import { TASKS_PATH, taskStatusLabel } from '@/lib/taskList'
 import { Currency, TaskBudgetUnit } from '@codegen/schema'
 import type { TaskPaymentMethod } from '@codegen/schema'
 import type {
@@ -94,11 +95,11 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
         },
       })
       const updated = result.data?.adminUpdateTask
-      if (!updated) throw new Error('adminUpdateTask returned no task')
+      if (!updated) throw new Error('The API did not send the task back.')
       const saved = taskToFormValues(updated)
       setValues(saved)
       setHadPaymentMethods(saved.paymentMethods.length > 0)
-      setSaveOk('Saved with god-mode adminUpdateTask.')
+      setSaveOk('Saved.')
     } catch (error) {
       setSaveError(graphqlErrorMessage(error))
     } finally {
@@ -113,13 +114,13 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
   return (
     <form className="stack form section" onSubmit={(e) => void onSubmit(e)}>
       {hidePageHead ? (
-        <h2>God-mode edit</h2>
+        <h2>Edit task</h2>
       ) : (
         <div className="page-head">
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={() => router.push('/')}
+            onClick={() => router.push(TASKS_PATH)}
           >
             ← Tasks
           </button>
@@ -164,7 +165,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
           >
             {TASK_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {taskStatusLabel(status)}
               </option>
             ))}
           </select>
@@ -311,7 +312,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
       </fieldset>
 
       <button className="btn btn-primary" type="submit" disabled={saving}>
-        {saving ? 'Saving…' : 'Save god-mode update'}
+        {saving ? 'Saving…' : 'Save changes'}
       </button>
     </form>
   )

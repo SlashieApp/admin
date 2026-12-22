@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  isReportSettled,
   parseReportListFilters,
   parseReportStatusFilter,
   parseReportTargetTypeFilter,
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+  reportFilterKey,
+  reportReasonLabel,
   reporterHref,
   reporterLabel,
   reportsPath,
+  reportStatusLabel,
   reportTargetHref,
+  reportTypeLabel,
   sortReports,
   sortReportsOpenFirst,
   taskTitle,
@@ -26,6 +33,49 @@ function report(partial: Partial<ReportRow> & Pick<ReportRow, 'id'>): ReportRow 
     ...partial,
   }
 }
+
+describe('words for a report', () => {
+  it('says Resolved for ACTIONED, and plain words for the rest', () => {
+    expect(REPORT_STATUSES.map(reportStatusLabel)).toEqual([
+      'Open',
+      'Reviewed',
+      'Resolved',
+      'Dismissed',
+    ])
+    expect(REPORT_TARGET_TYPES.map(reportTypeLabel)).toEqual([
+      'Task',
+      'Worker',
+      'User',
+      'Review',
+      'Message',
+    ])
+    expect(reportReasonLabel('ILLEGAL_OR_PROHIBITED')).toBe(
+      'Illegal or not allowed',
+    )
+    expect(reportReasonLabel('OTHER')).toBe('Something else')
+  })
+
+  it('offers Reopen only once a person has decided', () => {
+    expect(REPORT_STATUSES.filter(isReportSettled)).toEqual([
+      'ACTIONED',
+      'DISMISSED',
+    ])
+  })
+})
+
+describe('reportFilterKey', () => {
+  it('ignores what the filter bar does not own: the page and the sort', () => {
+    expect(
+      reportFilterKey(
+        parseReportListFilters(
+          new URLSearchParams(
+            'status=OPEN&targetType=USER&after=r9&first=50&sort=type&dir=asc',
+          ),
+        ),
+      ),
+    ).toBe('/reports?status=OPEN&targetType=USER')
+  })
+})
 
 describe('parseReportStatusFilter', () => {
   it('defaults to all statuses', () => {

@@ -2,19 +2,22 @@
 
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { TablePager } from '@/components/TablePager'
+import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
 import {
   adjustFeedbackSummary,
   categoryLabel,
+  feedbackFilterKey,
   feedbackFiltersFromForm,
   feedbackMailto,
   feedbackPath,
   feedbackPreview,
+  feedbackStatusLabel,
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
   parseFeedbackListFilters,
@@ -34,9 +37,12 @@ import {
   loadFeedbackSummary,
   updateAdminFeedbackStatus,
 } from '@/lib/feedbackInbox'
+import { showFilters } from '@/lib/filterForm'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { nextSort } from '@/lib/listParams'
+import { useListPage } from '@/lib/useListPage'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
+import { useStatusChange } from '@/lib/useStatusChange'
 
 export function FeedbackInbox() {
   const params = useSearchParams()
@@ -46,46 +52,43 @@ export function FeedbackInbox() {
 
 function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
   const router = useRouter()
-  const [rows, setRows] = useState<FeedbackRow[]>([])
   const [summary, setSummary] = useState<FeedbackSummary | null>(null)
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [cursorStack, setCursorStack] = useState<string[]>([])
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [updatingId, setUpdatingId] = useState<string | null>(null)
-  const [updateError, setUpdateError] = useState<string | null>(null)
   const reduceMotion = usePrefersReducedMotion()
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setBusy(true)
-      setError(null)
-      try {
-        const [list, counts] = await Promise.all([
-          listAdminFeedbacks({
-            status: filters.status,
-            category: filters.category,
-            after: filters.after || null,
-            first: filters.first,
-          }),
-          loadFeedbackSummary().catch(() => null),
-        ])
-        if (cancelled) return
-        setRows(list.items)
-        setNextCursor(list.nextCursor ?? null)
-        setSummary(counts)
-      } catch (err) {
-        if (!cancelled) setError(graphqlErrorMessage(err))
-      } finally {
-        if (!cancelled) setBusy(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
+  const load = useCallback(async () => {
+    const [list, counts] = await Promise.all([
+      listAdminFeedbacks({
+        status: filters.status,
+        category: filters.category,
+        after: filters.after || null,
+        first: filters.first,
+      }),
+      loadFeedbackSummary().catch(() => null),
+    ])
+    setSummary(counts)
+    return list
   }, [filters.status, filters.category, filters.after, filters.first])
+  const { rows, setRows, nextCursor, busy, error, retry } =
+    useListPage<FeedbackRow>(load)
+
+  const { change, notice, closeNotice } = useStatusChange<
+    FeedbackStatus,
+    FeedbackRow
+  >({
+    save: updateAdminFeedbackStatus,
+    statusLabel: feedbackStatusLabel,
+    rowLabel: submitterLabel,
+    onSaved: (saved, previous) => {
+      setRows(
+        (current) =>
+          current && current.map((row) => (row.id === saved.id ? saved : row)),
+      )
+      setSummary((current) =>
+        adjustFeedbackSummary(current, previous, saved.status),
+      )
+    },
+  })
 
   function go(next: Partial<FeedbackListFilters>, keepAfter = false) {
     const merged = { ...filters, ...next }
@@ -93,31 +96,10 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
     router.push(feedbackPath(merged))
   }
 
-  async function onStatusChange(id: string, next: FeedbackStatus) {
-    setUpdatingId(id)
-    setUpdateError(null)
-    try {
-      const updated = await updateAdminFeedbackStatus(id, next)
-      setRows((current) =>
-        current.map((row) => (row.id === id ? updated : row)),
-      )
-      setSummary((current) =>
-        adjustFeedbackSummary(
-          current,
-          rows.find((row) => row.id === id)?.status,
-          next,
-        ),
-      )
-    } catch (err) {
-      setUpdateError(graphqlErrorMessage(err))
-    } finally {
-      setUpdatingId(null)
-    }
-  }
-
-  const visible = sortFeedbacks(rows, filters)
+  const visible = rows && sortFeedbacks(rows, filters)
+  const filterKey = feedbackFilterKey(filters)
   const selected = filters.id
-    ? (rows.find((row) => row.id === filters.id) ?? null)
+    ? (rows?.find((row) => row.id === filters.id) ?? null)
     : null
 
   useEffect(() => {
@@ -128,10 +110,10 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
     })
   }, [filters.id, reduceMotion])
 
-  const columns: DataColumn<FeedbackRow>[] = [
+  const allColumns: DataColumn<FeedbackRow>[] = [
     {
       key: 'submitter',
-      header: 'Submitter',
+      header: 'From',
       sortKey: 'submitter',
       render: (row) => (
         <Link
@@ -174,26 +156,16 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
       header: 'Status',
       sortKey: 'status',
       render: (row) => (
-        <select
+        <FeedbackStatusMenu
+          row={row}
           className="input table-select"
-          value={row.status}
-          disabled={updatingId === row.id}
-          aria-label={`Update status for ${submitterLabel(row)}`}
-          onChange={(event) =>
-            void onStatusChange(row.id, event.target.value as FeedbackStatus)
-          }
-        >
-          {FEEDBACK_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+          onChange={change}
+        />
       ),
     },
     {
       key: 'created',
-      header: 'Created',
+      header: 'Sent',
       sortKey: 'created',
       render: (row) => formatWhen(row.createdAt),
     },
@@ -203,19 +175,22 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
       render: (row) => feedbackPreview(row.message),
     },
   ]
+  // The open message says the rest, and leaves the list less room.
+  const columns = selected
+    ? allColumns.filter((column) => BESIDE_A_MESSAGE.has(column.key))
+    : allColumns
 
   return (
     <section className="stack">
       <div className="page-intro">
         <h1>Feedback</h1>
         <p className="muted">
-          Product feedback inbox (bugs, ratings, feature requests, comments).
-          Separate from the{' '}
+          Bugs, ratings, ideas and comments people sent about Slashie. Choose
+          one to read it and write back. A report about a person or a task is in{' '}
           <Link href="/reports" className="inline-link">
             Reports
-          </Link>{' '}
-          trust-and-safety queue. Draft replies are for a human to send — this
-          panel does not email the submitter.
+          </Link>
+          .
         </p>
       </div>
 
@@ -247,25 +222,24 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
       </dl>
 
       <FilterToolbar
-        key={feedbackPath({ ...filters, after: '', sort: '', dir: 'desc', id: null })}
-        busy={busy}
-        onSubmit={(event) => {
-          event.preventDefault()
-          setCursorStack([])
-          go(feedbackFiltersFromForm(new FormData(event.currentTarget), filters))
+        value={filterKey}
+        read={(data) => {
+          const next = feedbackFiltersFromForm(data, filters)
+          return { value: feedbackFilterKey(next), path: feedbackPath(next) }
         }}
-        onClear={() => {
-          setCursorStack([])
-          router.push('/feedback')
-        }}
+        onClear={
+          filterKey === feedbackPath()
+            ? undefined
+            : () => showFilters(feedbackPath())
+        }
       >
         <label className="field">
           Status
           <select className="input" name="status" defaultValue={filters.status}>
-            <option value="ALL">All statuses</option>
+            <option value="ALL">Any</option>
             {FEEDBACK_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {feedbackStatusLabel(status)}
               </option>
             ))}
           </select>
@@ -277,7 +251,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
             name="category"
             defaultValue={filters.category}
           >
-            <option value="ALL">All categories</option>
+            <option value="ALL">Any</option>
             {FEEDBACK_CATEGORIES.map((category) => (
               <option key={category} value={category}>
                 {categoryLabel(category)}
@@ -286,9 +260,6 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           </select>
         </label>
       </FilterToolbar>
-
-      {error ? <p className="banner banner-error">{error}</p> : null}
-      {updateError ? <p className="banner banner-error">{updateError}</p> : null}
 
       <div className={selected ? 'layout-split has-selection' : 'layout-split'}>
         <DataTable
@@ -299,7 +270,13 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           dir={filters.dir}
           onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
           loading={busy}
-          empty="No feedback for this filter."
+          error={error}
+          onRetry={retry}
+          empty={
+            filterKey === feedbackPath({ status: 'OPEN' })
+              ? 'No open feedback.'
+              : 'No feedback for this filter.'
+          }
           renderCard={(row) => (
             <FeedbackCard
               row={row}
@@ -309,8 +286,8 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           )}
           footer={
             <TablePager
-              shown={visible.length}
-              fetched={rows.length}
+              shown={visible?.length ?? 0}
+              fetched={rows?.length ?? 0}
               pageSize={filters.first}
               hasNext={Boolean(nextCursor)}
               hasPrev={Boolean(filters.after)}
@@ -335,14 +312,62 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
             />
           }
         />
-        <FeedbackDetail
-          row={selected}
-          filters={filters}
-          updating={selected ? updatingId === selected.id : false}
-          onStatusChange={onStatusChange}
-        />
+        <FeedbackDetail row={selected} filters={filters} onChange={change} />
       </div>
+
+      <UndoNotice notice={notice} onClose={closeNotice} />
     </section>
+  )
+}
+
+const BESIDE_A_MESSAGE = new Set(['submitter', 'category', 'status', 'created'])
+
+type ChangeFeedback = (
+  row: FeedbackRow,
+  next: FeedbackStatus,
+) => Promise<boolean>
+
+function FeedbackStatusPill({ status }: { status: FeedbackStatus }) {
+  const tone =
+    status === 'OPEN' ? ' pill-warn' : status === 'REPLIED' ? ' pill-ok' : ''
+  return (
+    <span className={`pill${tone}`}>{feedbackStatusLabel(status)}</span>
+  )
+}
+
+/** Saves the moment one is chosen, and shows the choice while it saves. */
+function FeedbackStatusMenu({
+  row,
+  className,
+  onChange,
+}: {
+  row: FeedbackRow
+  className: string
+  onChange: ChangeFeedback
+}) {
+  const [saving, setSaving] = useState<FeedbackStatus | null>(null)
+
+  async function set(next: FeedbackStatus) {
+    if (saving) return
+    setSaving(next)
+    await onChange(row, next)
+    setSaving(null)
+  }
+
+  return (
+    <select
+      className={className}
+      value={saving ?? row.status}
+      aria-disabled={saving !== null}
+      aria-label={`Status of the message from ${submitterLabel(row)}`}
+      onChange={(event) => void set(event.target.value as FeedbackStatus)}
+    >
+      {FEEDBACK_STATUSES.map((status) => (
+        <option key={status} value={status}>
+          {feedbackStatusLabel(status)}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -365,17 +390,7 @@ function FeedbackCard({
         >
           {submitterLabel(row)}
         </Link>
-        <span
-          className={
-            row.status === 'OPEN'
-              ? 'pill pill-warn'
-              : row.status === 'REPLIED'
-                ? 'pill pill-ok'
-                : 'pill'
-          }
-        >
-          {row.status}
-        </span>
+        <FeedbackStatusPill status={row.status} />
       </div>
       <p className="meta">
         {categoryLabel(row.category)} · {ratingLabel(row.rating)} · {row.email}
@@ -388,21 +403,18 @@ function FeedbackCard({
 function FeedbackDetail({
   row,
   filters,
-  updating,
-  onStatusChange,
+  onChange,
 }: {
   row: FeedbackRow | null
   filters: FeedbackListFilters
-  updating: boolean
-  onStatusChange: (id: string, next: FeedbackStatus) => Promise<void>
+  onChange: ChangeFeedback
 }) {
   if (!row) {
     return (
       <aside id="feedback-detail" className="section sticky-detail">
-        <h2>Detail + draft reply</h2>
+        <h2>Nothing chosen</h2>
         <p className="muted">
-          Select a submission to see the full record and a templated reply.
-          This is product feedback, not a Reports abuse item.
+          Choose a message to read all of it, with a reply ready to send.
         </p>
       </aside>
     )
@@ -414,17 +426,7 @@ function FeedbackDetail({
     <aside id="feedback-detail" className="section sticky-detail">
       <div className="card-top">
         <h2>{submitterLabel(row)}</h2>
-        <span
-          className={
-            row.status === 'OPEN'
-              ? 'pill pill-warn'
-              : row.status === 'REPLIED'
-                ? 'pill pill-ok'
-                : 'pill'
-          }
-        >
-          {row.status}
-        </span>
+        <FeedbackStatusPill status={row.status} />
       </div>
       <dl className="kv report-kv">
         <div>
@@ -452,11 +454,11 @@ function FeedbackDetail({
           <dd>{row.name?.trim() || '—'}</dd>
         </div>
         <div>
-          <dt>Created</dt>
+          <dt>Sent</dt>
           <dd>{formatWhen(row.createdAt)}</dd>
         </div>
         <div>
-          <dt>Ack email</dt>
+          <dt>Automatic thank you email</dt>
           <dd>
             {row.ackEmailSentAt ? formatWhen(row.ackEmailSentAt) : 'Not sent'}
           </dd>
@@ -464,33 +466,19 @@ function FeedbackDetail({
       </dl>
       {row.pageUrl ? (
         <p className="meta">
-          Page URL: <PageLink href={row.pageUrl} />
+          Sent from: <PageLink href={row.pageUrl} />
         </p>
       ) : null}
-      {row.userAgent ? <p className="meta">User agent: {row.userAgent}</p> : null}
+      {row.userAgent ? <p className="meta">Browser: {row.userAgent}</p> : null}
       <p>{row.message}</p>
       <label className="field">
-        Update status
-        <select
-          className="input"
-          value={row.status}
-          disabled={updating}
-          aria-label={`Update status for ${submitterLabel(row)}`}
-          onChange={(event) =>
-            void onStatusChange(row.id, event.target.value as FeedbackStatus)
-          }
-        >
-          {FEEDBACK_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        Status
+        <FeedbackStatusMenu row={row} className="input" onChange={onChange} />
       </label>
       <DraftReplyPanel row={row} />
       <p className="meta">
         <Link href={feedbackPath({ ...filters, id: null })} className="inline-link">
-          Clear selection
+          Close this message
         </Link>
       </p>
     </aside>
@@ -531,7 +519,7 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
       window.setTimeout(() => setCopied(null), 1800)
     } catch {
       setCopied(null)
-      setError('Could not copy to clipboard')
+      setError('Could not copy. Select the text and copy it instead.')
     }
   }
 
@@ -545,13 +533,12 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
 
   return (
     <div className="draft-panel">
-      <h3>Draft reply</h3>
+      <h3>Reply</h3>
       <p className="muted">
-        Template quotes this submission. Copy or open mailto — do not auto-send
-        from admin. Use Copy if the message is long; some mail apps truncate
-        mailto bodies.
+        Nothing is sent from here. Open the reply in your email app, or copy it.
+        Copy a long one, as some email apps cut it short.
       </p>
-      {busy ? <p className="muted">Loading draft…</p> : null}
+      {busy ? <p className="muted">Loading the reply…</p> : null}
       {error ? <p className="banner banner-error">{error}</p> : null}
       {draft ? (
         <>
@@ -561,16 +548,16 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
               className="input"
               readOnly
               value={draft.subject}
-              aria-label="Draft reply subject"
+              aria-label="Subject of the reply"
             />
           </label>
           <label className="field">
-            Body
+            Message
             <textarea
               className="textarea"
               readOnly
               value={draft.bodyText}
-              aria-label="Draft reply body"
+              aria-label="Message of the reply"
             />
           </label>
           <div className="draft-actions">
@@ -584,23 +571,19 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
             <button
               type="button"
               className="btn"
-              onClick={() => void copy('body', draft.bodyText)}
+              onClick={() => void copy('message', draft.bodyText)}
             >
-              Copy body
+              Copy message
             </button>
             {mailto ? (
               <a className="btn btn-primary" href={mailto}>
-                Open mailto
+                Open in email app
               </a>
             ) : null}
           </div>
-          {copied ? (
-            <p className="meta">Copied {copied}.</p>
-          ) : (
-            <p className="meta">
-              Human sends the personalized reply. Resend is not used here.
-            </p>
-          )}
+          <p className="meta" role="status">
+            {copied ? `Copied the ${copied}.` : ''}
+          </p>
         </>
       ) : null}
     </div>

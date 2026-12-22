@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  moreUserFilters,
   parseUserListFilters,
   RIGHT_TO_WORK_WAITING_PATH,
-  userFiltersFromForm,
-  usersEmptyMessage,
-  usersIntro,
   sortUsers,
   toUserListQueryVariables,
+  userFilterKey,
+  userFiltersFromForm,
   userListPath,
   waitingCheckLabel,
   type UserListRow,
+  usersEmptyMessage,
+  usersIntro,
 } from './userList'
 
 function params(query: string) {
@@ -78,6 +80,41 @@ describe('userListPath', () => {
     expect(userListPath({ worker: 'yes', after: 'u9' })).toBe(
       '/users?worker=1&after=u9',
     )
+  })
+})
+
+describe('the filter bar on Users', () => {
+  it('ignores what the bar does not own: the page and the sort', () => {
+    expect(
+      userFilterKey(
+        parseUserListFilters(
+          params('q=pat&rtw=waiting&after=u9&first=50&sort=name&dir=asc'),
+        ),
+      ),
+    ).toBe('/users?q=pat&rtw=waiting')
+  })
+
+  it('counts only the filters behind More', () => {
+    const count = (query: string) =>
+      moreUserFilters(parseUserListFilters(params(query)))
+    expect(count('q=pat&disabled=1&rtw=waiting')).toBe(0)
+    expect(count('worker=1')).toBe(1)
+    expect(count('worker=0&from=2026-12-01&to=2026-12-02')).toBe(3)
+  })
+
+  // Otherwise the fields would start again while someone is typing in them.
+  it.each([
+    { q: ' pat   smith ', disabled: 'yes' },
+    { q: 'a&b=c?d#e', worker: 'no', rtw: 'waiting' },
+    { from: '2026-12-01', to: '0002-01-01', worker: 'nope' },
+  ])('reads back from the address what the fields asked for: %j', (fields) => {
+    const data = new FormData()
+    for (const [name, value] of Object.entries(fields)) data.set(name, value)
+    const asked = userFiltersFromForm(data, parseUserListFilters(params('')))
+    const landed = parseUserListFilters(
+      new URL(userListPath(asked), 'https://x.test').searchParams,
+    )
+    expect(userFilterKey(landed)).toBe(userFilterKey(asked))
   })
 })
 

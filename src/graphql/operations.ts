@@ -746,6 +746,53 @@ export const AdminOpsSummary = gql`
   }
 `
 
+/** The counts beside the menu (FE-699). The range does not change them. */
+export const AdminWaitingCounts = gql`
+  query AdminWaitingCounts {
+    adminOpsSummary(range: LAST_7_DAYS) {
+      openReports
+      rightToWorkWaiting
+    }
+    adminFeedbackSummary {
+      open
+    }
+  }
+`
+
+/** What is waiting for a person: the counts, and the first few of each (FE-699). */
+export const AdminWaiting = gql`
+  ${REPORT_FIELDS}
+  ${FEEDBACK_FIELDS}
+  query AdminWaiting($first: Int!) {
+    adminOpsSummary(range: LAST_7_DAYS) {
+      openReports
+      rightToWorkWaiting
+    }
+    adminFeedbackSummary {
+      open
+    }
+    adminReports(status: OPEN, first: $first) {
+      items {
+        ...ReportFields
+      }
+    }
+    adminUsers(rightToWorkWaiting: true, first: $first) {
+      items {
+        id
+        email
+        profile {
+          name
+        }
+      }
+    }
+    adminFeedbacks(status: OPEN, first: $first) {
+      items {
+        ...FeedbackFields
+      }
+    }
+  }
+`
+
 /** Category suggestions for the Tasks filter (categories are open text, BE-79). */
 export const PopularTaskCategories = gql`
   query PopularTaskCategories($first: Int) {

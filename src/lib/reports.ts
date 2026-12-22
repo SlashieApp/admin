@@ -36,6 +36,46 @@ export const REPORT_TARGET_TYPES: ReportTargetType[] = [
   'MESSAGE',
 ]
 
+const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  OPEN: 'Open',
+  REVIEWED: 'Reviewed',
+  ACTIONED: 'Resolved',
+  DISMISSED: 'Dismissed',
+}
+
+const REPORT_TYPE_LABELS: Record<ReportTargetType, string> = {
+  TASK: 'Task',
+  WORKER: 'Worker',
+  USER: 'User',
+  REVIEW: 'Review',
+  MESSAGE: 'Message',
+}
+
+const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  SPAM: 'Spam',
+  HARASSMENT: 'Harassment',
+  ILLEGAL_OR_PROHIBITED: 'Illegal or not allowed',
+  SCAM: 'Scam',
+  OTHER: 'Something else',
+}
+
+export function reportStatusLabel(status: ReportStatus): string {
+  return REPORT_STATUS_LABELS[status]
+}
+
+export function reportTypeLabel(type: ReportTargetType): string {
+  return REPORT_TYPE_LABELS[type]
+}
+
+export function reportReasonLabel(reason: ReportReason): string {
+  return REPORT_REASON_LABELS[reason]
+}
+
+/** Settled: a person decided, so the row offers Reopen. */
+export function isReportSettled(status: ReportStatus): boolean {
+  return status === 'ACTIONED' || status === 'DISMISSED'
+}
+
 export type ReportStatusFilter = ReportStatus | 'ALL'
 export type ReportTargetTypeFilter = ReportTargetType | 'ALL'
 
@@ -172,8 +212,7 @@ export function reporterHref(report: ReportRow): string | null {
 export function taskTitle(report: ReportRow): string {
   const title = report.targetLabel?.trim()
   if (title) return title
-  if (report.targetType === 'TASK') return `Task ${report.targetId}`
-  return `${report.targetType} ${report.targetId}`
+  return `${reportTypeLabel(report.targetType)} ${report.targetId}`
 }
 
 export function reportFiltersFromForm(
@@ -244,4 +283,9 @@ export function reportsPath(input: Partial<ReportListFilters> = {}): string {
   }
   const qs = params.toString()
   return qs ? `/reports?${qs}` : '/reports'
+}
+
+/** The filters the bar owns. The page and the column sort are not in it. */
+export function reportFilterKey(filters: ReportListFilters): string {
+  return reportsPath({ status: filters.status, targetType: filters.targetType })
 }
