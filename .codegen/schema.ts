@@ -5718,6 +5718,50 @@ export type AdminAiKeyCheckQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AdminAiKeyCheckQuery = { adminAiKeyCheck: { id: string, name: string } };
 
+export type LlmKeyFieldsFragment = { id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null };
+
+export type AdminLlmKeysQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminLlmKeysQuery = { adminLlmKeys: Array<{ id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null }> };
+
+export type AdminAddLlmKeyMutationVariables = Exact<{
+  input: AdminAddLlmKeyInput;
+}>;
+
+
+export type AdminAddLlmKeyMutation = { adminAddLlmKey: { id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null } };
+
+export type AdminUpdateLlmKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  input: AdminUpdateLlmKeyInput;
+}>;
+
+
+export type AdminUpdateLlmKeyMutation = { adminUpdateLlmKey: { id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null } };
+
+export type AdminReplaceLlmKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
+}>;
+
+
+export type AdminReplaceLlmKeyMutation = { adminReplaceLlmKey: { id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null } };
+
+export type AdminDeleteLlmKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminDeleteLlmKeyMutation = { adminDeleteLlmKey: string };
+
+export type AdminOpenLlmKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminOpenLlmKeyMutation = { adminOpenLlmKey: { key: string, llmKey: { id: string, provider: LlmProvider, label: string, defaultModel?: string | null } } };
+
 export type AdminDeleteCountsFieldsFragment = { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number };
 
 export type AdminDeletePlanQueryVariables = Exact<{

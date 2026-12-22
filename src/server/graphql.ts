@@ -13,11 +13,13 @@ export async function serverGraphql<T>(
   document: DocumentNode,
   variables: Record<string, unknown> | undefined,
   token: string | null,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   const response = await fetch(graphqlHttpUri(), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      ...extraHeaders,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ query: print(document), variables }),

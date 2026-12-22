@@ -858,6 +858,82 @@ export const AdminAiKeyCheck = gql`
   }
 `
 
+const LLM_KEY_FIELDS = gql`
+  fragment LlmKeyFields on AdminLlmKey {
+    id
+    provider
+    label
+    last4
+    defaultModel
+    isDefault
+    addedBy
+    createdAt
+    replacedAt
+    lastUsedAt
+  }
+`
+
+/** The admins' own keys for AI providers, newest first (BE-174). Never the key itself. */
+export const AdminLlmKeys = gql`
+  query AdminLlmKeys {
+    adminLlmKeys {
+      ...LlmKeyFields
+    }
+  }
+  ${LLM_KEY_FIELDS}
+`
+
+export const AdminAddLlmKey = gql`
+  mutation AdminAddLlmKey($input: AdminAddLlmKeyInput!) {
+    adminAddLlmKey(input: $input) {
+      ...LlmKeyFields
+    }
+  }
+  ${LLM_KEY_FIELDS}
+`
+
+export const AdminUpdateLlmKey = gql`
+  mutation AdminUpdateLlmKey($id: ID!, $input: AdminUpdateLlmKeyInput!) {
+    adminUpdateLlmKey(id: $id, input: $input) {
+      ...LlmKeyFields
+    }
+  }
+  ${LLM_KEY_FIELDS}
+`
+
+export const AdminReplaceLlmKey = gql`
+  mutation AdminReplaceLlmKey($id: ID!, $key: String!) {
+    adminReplaceLlmKey(id: $id, key: $key) {
+      ...LlmKeyFields
+    }
+  }
+  ${LLM_KEY_FIELDS}
+`
+
+export const AdminDeleteLlmKey = gql`
+  mutation AdminDeleteLlmKey($id: ID!) {
+    adminDeleteLlmKey(id: $id)
+  }
+`
+
+/**
+ * The key itself, for this app's own server only (`server/ai/llmKey`). The API
+ * refuses it without the header that proves the caller is that server.
+ */
+export const AdminOpenLlmKey = gql`
+  mutation AdminOpenLlmKey($id: ID!) {
+    adminOpenLlmKey(id: $id) {
+      key
+      llmKey {
+        id
+        provider
+        label
+        defaultModel
+      }
+    }
+  }
+`
+
 const ADMIN_DELETE_COUNTS = gql`
   fragment AdminDeleteCountsFields on AdminDeleteCounts {
     users
