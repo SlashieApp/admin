@@ -102,13 +102,14 @@ export function parseReportStatusFilter(
   return 'ALL'
 }
 
+/** Every type unless one is asked for, so a report about a person is never out of sight (FE-674). */
 export function parseReportTargetTypeFilter(
   value: string | null | undefined,
 ): ReportTargetTypeFilter {
-  if (value === 'ALL' || REPORT_TARGET_TYPES.includes(value as ReportTargetType)) {
-    return value as ReportTargetTypeFilter
+  if (REPORT_TARGET_TYPES.includes(value as ReportTargetType)) {
+    return value as ReportTargetType
   }
-  return 'TASK'
+  return 'ALL'
 }
 
 export function toAdminReportsVariables(input: {
@@ -226,7 +227,7 @@ export function reportSortValue(row: ReportRow, key: string): unknown {
 export function reportsPath(input: Partial<ReportListFilters> = {}): string {
   const params = new URLSearchParams()
   if (input.status && input.status !== 'ALL') params.set('status', input.status)
-  if (input.targetType && input.targetType !== 'TASK') {
+  if (input.targetType && input.targetType !== 'ALL') {
     params.set('targetType', input.targetType)
   }
   setParam(params, 'after', input.after)

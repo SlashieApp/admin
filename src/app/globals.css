@@ -751,6 +751,31 @@ select.input {
   text-decoration: underline;
 }
 
+/* What a reporter wrote, under the reason: their line breaks kept, long words wrapped. */
+.report-reason {
+  min-width: 220px;
+  max-width: 420px;
+}
+
+.report-words {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.report-words p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.report-words button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+}
+
 .section {
   border: 0;
   background: var(--bg-elev);

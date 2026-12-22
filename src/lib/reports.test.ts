@@ -40,21 +40,42 @@ describe('parseReportStatusFilter', () => {
 })
 
 describe('parseReportTargetTypeFilter', () => {
-  it('defaults to TASK for the ops inbox', () => {
-    expect(parseReportTargetTypeFilter(null)).toBe('TASK')
-    expect(parseReportTargetTypeFilter('nope')).toBe('TASK')
+  // FE-674: a report about a worker, user, review or message is never hidden.
+  it('defaults to every type', () => {
+    expect(parseReportTargetTypeFilter(null)).toBe('ALL')
+    expect(parseReportTargetTypeFilter('nope')).toBe('ALL')
   })
 
   it('accepts all types, including review and message', () => {
     expect(parseReportTargetTypeFilter('ALL')).toBe('ALL')
+    expect(parseReportTargetTypeFilter('TASK')).toBe('TASK')
     expect(parseReportTargetTypeFilter('WORKER')).toBe('WORKER')
+    expect(parseReportTargetTypeFilter('USER')).toBe('USER')
     expect(parseReportTargetTypeFilter('REVIEW')).toBe('REVIEW')
     expect(parseReportTargetTypeFilter('MESSAGE')).toBe('MESSAGE')
   })
 })
 
 describe('toAdminReportsVariables', () => {
-  it('omits status and sends TASK on the default inbox', () => {
+  it('asks for every status and type on the default inbox', () => {
+    const { status, targetType } = parseReportListFilters(new URLSearchParams())
+    expect(toAdminReportsVariables({ status, targetType })).toEqual({
+      first: 100,
+    })
+  })
+
+  // The dashboard counts open reports of every type, then links here.
+  it("asks for every type on the dashboard's open reports link", () => {
+    const { status, targetType } = parseReportListFilters(
+      new URLSearchParams('status=OPEN'),
+    )
+    expect(toAdminReportsVariables({ status, targetType })).toEqual({
+      first: 100,
+      status: 'OPEN',
+    })
+  })
+
+  it('sends one type when it is chosen', () => {
     expect(
       toAdminReportsVariables({ status: 'ALL', targetType: 'TASK' }),
     ).toEqual({ first: 100, targetType: 'TASK' })
@@ -170,15 +191,34 @@ describe('report links and labels', () => {
 })
 
 describe('reportsPath', () => {
-  it('omits default TASK + all-status query params', () => {
+  it('leaves out every type and every status, the defaults', () => {
     expect(reportsPath({})).toBe('/reports')
-    expect(reportsPath({ status: 'ALL', targetType: 'TASK' })).toBe('/reports')
+    expect(reportsPath({ status: 'ALL', targetType: 'ALL' })).toBe('/reports')
     expect(reportsPath({ status: 'OPEN', targetType: 'ALL' })).toBe(
-      '/reports?status=OPEN&targetType=ALL',
+      '/reports?status=OPEN',
     )
+    expect(reportsPath({ targetType: 'TASK' })).toBe('/reports?targetType=TASK')
     expect(reportsPath({ status: 'OPEN', after: 'c2' })).toBe(
       '/reports?status=OPEN&after=c2',
     )
+  })
+})
+
+describe('a link to one type', () => {
+  it.each(['TASK', 'WORKER', 'USER', 'REVIEW', 'MESSAGE', 'ALL'] as const)(
+    'comes back as %s',
+    (targetType) => {
+      const query = reportsPath({ targetType }).split('?')[1] ?? ''
+      expect(parseReportListFilters(new URLSearchParams(query)).targetType).toBe(
+        targetType,
+      )
+    },
+  )
+
+  it('still reads an older link that names every type', () => {
+    expect(
+      parseReportListFilters(new URLSearchParams('targetType=ALL')).targetType,
+    ).toBe('ALL')
   })
 })
 

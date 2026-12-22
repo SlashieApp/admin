@@ -8,6 +8,7 @@ import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { TablePager } from '@/components/TablePager'
 import { formatWhen } from '@/lib/dossier'
+import { feedbackPreview } from '@/lib/feedback'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { nextSort } from '@/lib/listParams'
 import {
@@ -135,7 +136,13 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       key: 'reason',
       header: 'Reason',
       sortKey: 'reason',
-      render: (row) => row.reason,
+      className: 'report-reason',
+      render: (row) => (
+        <>
+          {row.reason}
+          <ReporterWords text={row.details} />
+        </>
+      ),
     },
     {
       key: 'reporter',
@@ -165,8 +172,8 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       <div className="page-intro">
         <h1>Reports</h1>
         <p className="muted">
-          Ops inbox for reported marketplace content. Default view is task
-          reports, all statuses, with open items first.
+          Reports about tasks, workers, users, reviews and messages. It opens on
+          every type and status, with open reports first on each page.
         </p>
       </div>
 
@@ -201,12 +208,12 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
             name="targetType"
             defaultValue={filters.targetType}
           >
+            <option value="ALL">All types</option>
             {REPORT_TARGET_TYPES.map((type) => (
               <option key={type} value={type}>
                 {type}
               </option>
             ))}
-            <option value="ALL">All types</option>
           </select>
         </label>
       </FilterToolbar>
@@ -276,6 +283,32 @@ function ReportTarget({ row }: { row: ReportRow }) {
   return <strong>{taskTitle(row)}</strong>
 }
 
+/** A report up to this long shows in full; a longer one (up to 2,000) opens in place. */
+const REPORTER_WORDS_PREVIEW_CHARS = 240
+
+/** What the reporter wrote, as plain text, on desktop and phone (FE-674). */
+function ReporterWords({ text }: { text?: string | null }) {
+  const [open, setOpen] = useState(false)
+  const words = text?.trim()
+  if (!words) return null
+  const preview = feedbackPreview(words, REPORTER_WORDS_PREVIEW_CHARS)
+  return (
+    <div className="report-words">
+      <p>{open ? words : preview}</p>
+      {preview === words ? null : (
+        <button
+          type="button"
+          className="inline-link"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ReportCard({ row }: { row: ReportRow }) {
   return (
     <>
@@ -288,7 +321,7 @@ function ReportCard({ row }: { row: ReportRow }) {
       <p className="meta">
         {row.reason} · {row.targetType} · {reporterLabel(row)}
       </p>
-      {row.details ? <p>{row.details}</p> : null}
+      <ReporterWords text={row.details} />
     </>
   )
 }

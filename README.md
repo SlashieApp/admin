@@ -24,7 +24,7 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 ## Nav
 
-**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI keys**. Landing `/` is Tasks with a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox (default: task reports). `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai-keys` makes and revokes the keys an AI assistant uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Admin/god-mode) with a live public Slashie link and a Suspend task / Unsuspend task button.
+**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI keys**. Landing `/` is Tasks with a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai-keys` makes and revokes the keys an AI assistant uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Admin/god-mode) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
 ## GraphQL
 

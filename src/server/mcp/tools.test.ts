@@ -306,6 +306,18 @@ describe('admin MCP tools', () => {
     expect(calls[0]?.variables).toEqual(toTaskListQueryVariables(filters))
   })
 
+  // FE-674: the same default as the Reports page, so nothing is left out unasked.
+  it('lists reports of every type unless one is asked for', async () => {
+    const { client, calls } = fakeClient()
+    const every = JSON.parse(text(await callTool(client, 'list_reports', {})))
+    await callTool(client, 'list_reports', { targetType: 'WORKER' })
+
+    expect(every.targetType).toBe('ALL')
+    expect(calls.map((call) => call.name)).toEqual(['AdminReports', 'AdminReports'])
+    expect(calls[0]?.variables).not.toHaveProperty('targetType')
+    expect(calls[1]?.variables).toMatchObject({ targetType: 'WORKER' })
+  })
+
   it('dry-runs an announcement by default and will not send without confirm', async () => {
     const checked = fakeClient({
       AdminSendSystemFlash: {

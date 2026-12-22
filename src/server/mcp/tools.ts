@@ -322,7 +322,7 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'list_reports',
     title: 'List reports',
     description:
-      'Trust-and-safety inbox (adminReports). Default targetType is TASK, matching the panel. Pass targetType ALL for every type (TASK, WORKER, USER, REVIEW, MESSAGE). When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
+      'Trust-and-safety inbox (adminReports). Every type is listed by default (TASK, WORKER, USER, REVIEW, MESSAGE), matching the panel. Pass one targetType to narrow it. When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
     inputSchema: schema({
       status: { type: 'string', enum: [...REPORT_STATUSES, 'ALL'] },
       targetType: { type: 'string', enum: [...REPORT_TARGET_TYPES, 'ALL'] },
@@ -824,7 +824,7 @@ async function listReports(client: AdminMcpClient, args: unknown) {
     optEnum<ReportTargetType | 'ALL'>(record, 'targetType', [
       ...REPORT_TARGET_TYPES,
       'ALL',
-    ]) ?? 'TASK'
+    ]) ?? 'ALL'
   const variables = toAdminReportsVariables({
     status,
     targetType,

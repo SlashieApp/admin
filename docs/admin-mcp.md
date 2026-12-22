@@ -55,7 +55,7 @@ Read:
 | `list_task_categories` | Category suggestions (`popularTaskCategories`). |
 | `list_users` | Users table. Workers are `isWorker: true`. |
 | `get_user` | User page, including worker profile, Slashie Pro, and tasks posted. |
-| `list_reports` | Reports inbox. Default target type is `TASK`. |
+| `list_reports` | Reports inbox. Lists every type unless you pass one `targetType`. |
 | `feedback_summary` | Feedback counts. |
 | `list_feedback` | Feedback inbox. |
 | `feedback_draft_reply` | Draft reply text. Does not send it. |
