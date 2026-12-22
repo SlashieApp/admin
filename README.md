@@ -71,7 +71,7 @@ Filters apply as you choose them, with no Apply button (`src/components/FilterTo
 
 The dashboard's **On the website** section and the one on each task and user query PostHog from the Next.js server (`src/server/posthog.ts` and `/api/admin/posthog/*`). The personal API key is never `NEXT_PUBLIC_`.
 
-They count the website only, and only people who accept analytics cookies: the phone app sends other event names. The dashboard loads each part on its own, so slow or failed website numbers never hold up **Needs you**, and a failure is said as a failure, never as 0. Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
+They count only people who accept analytics. The phone app uses other event names for most things (it shares `apple_login_success`, `job_done_success` and `order_confirm_success`), so the dashboard says that most of what people do there is not counted yet. The dashboard loads each part on its own, so slow or failed website numbers never hold up **Needs you**, and a failure is said as a failure, never as 0. Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
 
 ## Admin MCP
 

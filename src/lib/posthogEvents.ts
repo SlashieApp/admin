@@ -16,6 +16,7 @@ export const DASHBOARD_PRODUCT_EVENTS: ProductEventSpec[] = [
   { event: 'register_success', label: 'Signed up' },
   { event: 'login_success', label: 'Logged in' },
   { event: 'google_login_success', label: 'Logged in with Google' },
+  { event: 'apple_login_success', label: 'Logged in with Apple' },
   { event: 'worker_setup_success', label: 'Finished worker setup' },
   { event: 'task_create_success', label: 'Posted a task' },
   { event: 'task_view', label: 'Looked at a task' },
