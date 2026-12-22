@@ -117,6 +117,7 @@ export type ReportPage = {
 export type AdminReportsVariables = {
   status?: ReportStatus
   targetType?: ReportTargetType
+  about?: string
   first: number
   after?: string
 }
@@ -155,6 +156,8 @@ export function parseReportTargetTypeFilter(
 export function toAdminReportsVariables(input: {
   status: ReportStatusFilter
   targetType: ReportTargetTypeFilter
+  /** A user id: only reports about that person and what they posted or wrote. */
+  about?: string | null
   after?: string | null
   first?: number
 }): AdminReportsVariables {
@@ -163,6 +166,7 @@ export function toAdminReportsVariables(input: {
   }
   if (input.status !== 'ALL') vars.status = input.status
   if (input.targetType !== 'ALL') vars.targetType = input.targetType
+  if (input.about) vars.about = input.about
   if (input.after) vars.after = input.after
   return vars
 }

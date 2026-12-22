@@ -20,7 +20,7 @@ export const AI_KEY_HEADER_VALUE = 'Bearer <key>'
 export const AI_KEY_CAN_DO = [
   'Read the dashboard, tasks (with their quotes and bookings), users and workers, reports and feedback.',
   'Edit a task or a user, suspend or unsuspend a task, and disable or re-enable a user.',
-  'Give or end Slashie Pro, set the status of a report or a feedback item, and send an announcement.',
+  'Give or end Slashie Pro, record the result of a right to work check, set the status of a report or a feedback item, and send an announcement.',
 ] as const
 
 export const AI_KEY_CANNOT_DO =

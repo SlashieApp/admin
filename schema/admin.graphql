@@ -137,6 +137,106 @@ type AdminCreateAiKeyPayload {
 }
 
 """
+A company whose AI models the agent in the admin panel can use (BE-174).
+"""
+enum LlmProvider {
+  ANTHROPIC
+  OPENAI
+  GOOGLE_GEMINI
+  XAI
+  OPENROUTER
+}
+
+"""
+An AI provider's API key for the agent in the admin panel (BE-174): Slashie's
+own account at Anthropic, OpenAI and so on. Not an `AdminAiKey`, which lets
+an outside assistant call this API.
+
+Stored encrypted (AES-256-GCM). The key itself is on no type and in no list.
+Every admin sees and uses the same keys. While there is any key, exactly one
+has `isDefault`.
+"""
+type AdminLlmKey
+  @entity(
+    additionalFields: [
+      { path: "sealedKey", type: "string" }
+      { path: "createdByUserId", type: "IdDoc['_id']" }
+    ]
+  )
+{
+  id: ID! @id
+  provider: LlmProvider! @column(overrideType: "string")
+  label: String! @column
+  """
+  The last 4 characters of the key, to tell keys apart.
+  """
+  last4: String! @column
+  """
+  The model a new chat starts with, by the provider's own name for it. Null:
+  none chosen.
+  """
+  defaultModel: String @column(overrideType: "string | null")
+  """
+  The key a new chat starts with.
+  """
+  isDefault: Boolean! @column
+  """
+  Email of the admin who added the key.
+  """
+  addedBy: String! @column
+  createdAt: DateTime! @column(overrideType: "Date")
+  """
+  When the key was last swapped for a new one (`adminReplaceLlmKey`).
+  """
+  replacedAt: DateTime @column(overrideType: "Date | null")
+  """
+  The last time the agent used the key, to the nearest minute. Null: never.
+  """
+  lastUsedAt: DateTime @column(overrideType: "Date | null")
+}
+
+input AdminAddLlmKeyInput {
+  provider: LlmProvider!
+  """
+  1 to 60 characters.
+  """
+  label: String!
+  """
+  The provider's API key. Kept encrypted and never returned.
+  """
+  key: String!
+  defaultModel: String
+  """
+  Makes it the default in place of the current one. The first key always is.
+  """
+  isDefault: Boolean
+}
+
+"""
+A field left out stays as it is.
+"""
+input AdminUpdateLlmKeyInput {
+  label: String
+  """
+  Null or empty clears it.
+  """
+  defaultModel: String
+  """
+  True makes it the default. False does nothing: choose another key instead.
+  """
+  isDefault: Boolean
+}
+
+type AdminOpenLlmKeyPayload {
+  """
+  The whole key. For the admin panel's server only; never send it to a
+  browser and never log it.
+  """
+  key: String!
+  llmKey: AdminLlmKey!
+}
+
+"""
 Ops search across all tasks (including suspended, cancelled, and non-OPEN).
 """
 input AdminTaskFilter {
@@ -490,14 +590,15 @@ type AdminOpsSummary {
   """
   disabledUsers: Int!
   """
+  Point-in-time: workers waiting for an admin to check their right to work, by
+  share code (BE-164) or by a manual passport check (BE-174). The same workers
+  `adminUsers(rightToWorkWaiting: true)` lists.
+  """
+  rightToWorkWaiting: Int!
+  """
   Point-in-time: every `TaskStatus` and its current document count.
   """
   tasksByStatus: [AdminTaskStatusCount!]!
-  """
-  Point-in-time: workers with a right to work share code waiting for a check
-  (a first code or a renewal code).
-  """
-  rightToWorkWaiting: Int!
 }
 
 """
@@ -536,6 +637,12 @@ extend type Query {
   """
   adminAiKeyCheck: AdminAiKey! @admin
   """
+  The AI providers' keys for the agent in the admin panel, newest first
+  (BE-174). Signed-in admins only: a request made with an AI key gets
+  `AI_KEY_CANNOT_MANAGE_KEYS`, here and on every `…LlmKey` mutation.
+  """
+  adminLlmKeys: [AdminLlmKey!]! @admin
+  """
   What `adminDeleteForGood` would remove for these accounts and tasks
   (BE-171). Changes nothing. Errors: `DELETE_NOTHING_SELECTED`,
   `DELETE_TOO_MANY` (over 50 accounts or 200 tasks asked for),
@@ -563,19 +670,20 @@ extend type Query {
   second query. Empty or omitted search returns the newest users. `first`
   defaults to 50 (clamped 1–100). `after` is the previous page's last user id.
   `disabled` / `isWorker` / date bounds are optional composed filters.
+  `rightToWorkWaiting: true` (BE-164) returns only workers waiting for an
+  admin to check their right to work (a share code, or a manual passport check
+  (BE-174); a first check or a renewal), longest wait first instead of newest
+  first; it composes with the other filters. `pendingMethod` on their
+  `worker.verification.rightToWork` says which. False or omitted does nothing.
   """
   adminUsers(
     search: String
     id: ID
     disabled: Boolean
     isWorker: Boolean
+    rightToWorkWaiting: Boolean
     createdAfter: DateTime
     createdBefore: DateTime
-    """
-    When true, only workers with a right to work share code waiting for a check
-    (a first code or a renewal code), longest wait first.
-    """
-    rightToWorkWaiting: Boolean
     first: Int = 50
     after: String
   ): UserPage! @admin
@@ -596,12 +704,16 @@ extend type Query {
   for reported tasks. `first` defaults to 50 (clamped 1–100). `after` is
   the previous page's last report id. Does not require ADMIN_EMAILS.
   `reporter` matches reporter email, profile name, or user id.
+  `about` (BE-174) is a user id: only reports about that person, which means
+  their account, their worker profile, and the tasks they posted and reviews
+  and messages they wrote. Not an id: `USER_NOT_FOUND`.
   """
   adminReports(
     status: ReportStatus
     targetType: ReportTargetType
     reason: ReportReason
     reporter: String
+    about: ID
     createdAfter: DateTime
     createdBefore: DateTime
     first: Int = 50
@@ -669,6 +781,40 @@ extend type Mutation {
   """
   adminRevokeAiKey(id: ID!): AdminAiKey! @admin
   """
+  Saves an AI provider's key for the agent in the admin panel (BE-174).
+  Nothing is sent to the provider. Errors: `LLM_KEY_LABEL_REQUIRED`,
+  `LLM_KEY_LABEL_TOO_LONG`, `LLM_KEY_INVALID` (not 12 to 1000 printable
+  characters without spaces), `LLM_KEY_MODEL_INVALID`,
+  `LLM_KEY_STORAGE_UNAVAILABLE` (this server has no encryption key, so
+  nothing was stored).
+  """
+  adminAddLlmKey(input: AdminAddLlmKeyInput!): AdminLlmKey! @admin
+  """
+  Changes a key's label or default model, or makes it the default (BE-174).
+  Errors: `LLM_KEY_NOT_FOUND` and those of `adminAddLlmKey`.
+  """
+  adminUpdateLlmKey(id: ID!, input: AdminUpdateLlmKeyInput!): AdminLlmKey!
+    @admin
+  """
+  Swaps the key itself for a new one from the same provider (BE-174). The old
+  one is gone for good; label, default model and default stay.
+  """
+  adminReplaceLlmKey(id: ID!, key: String!): AdminLlmKey! @admin
+  """
+  Deletes a key for good (BE-174) and returns its id. When it was the
+  default, the newest key left becomes the default.
+  """
+  adminDeleteLlmKey(id: ID!): ID! @admin
+  """
+  Hands the admin panel's server the key itself, to call the provider with
+  (BE-174), and marks it as used. Needs an admin's sign-in and the header
+  `x-admin-server-secret`; without that header it is `LLM_KEY_SERVER_ONLY`, so
+  a browser that holds the same sign-in cannot read a key back. Other errors:
+  `LLM_KEY_NOT_FOUND`, `LLM_KEY_STORAGE_UNAVAILABLE`, `LLM_KEY_UNREADABLE`
+  (stored under an encryption key this server no longer has).
+  """
+  adminOpenLlmKey(id: ID!): AdminOpenLlmKeyPayload! @admin
+  """
   God-mode task update for ops. Does not require poster ownership.
   """
   adminUpdateTask(id: ID!, input: AdminUpdateTaskInput!): Task! @admin
@@ -712,17 +858,31 @@ extend type Mutation {
   """
   adminEndWorkerPro(userId: ID!): User! @admin
   """
-  Records the result of a right to work share code checked on gov.uk
-  (BE-158). `expiresAt` is the end of a time-limited right (null: no time
-  limit). `recheckAt` defaults to 30 days before it. The code and the date of
-  birth to check with are on the user's `worker.verification` and
-  `dateOfBirth`. Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`,
-  `RIGHT_TO_WORK_NOT_SUBMITTED`, `INVALID_RIGHT_TO_WORK_EXPIRY`,
+  Records the result of a right to work check an admin did: a share code
+  checked on gov.uk (BE-158), or a British or Irish passport seen on a call or
+  in person (BE-174). Keeps who checked it and when. `expiresAt` is the end of
+  a time-limited right (null: no time limit; a British or Irish passport
+  proves a right with no end, even if the passport itself runs out).
+  `recheckAt` defaults to 30 days before it. The code and the date of birth to
+  check with are on the user's `worker.verification` and `dateOfBirth`.
+
+  `method` is the check that was done, so a result is never recorded for
+  something else the worker sent in the meantime:
+  - omitted: whatever is waiting;
+  - `SHARE_CODE`: a share code must be waiting;
+  - `MANUAL_PASSPORT`: a manual check that is waiting, or, when nothing is
+    waiting, a check done directly. Refused while a share code waits.
+
+  Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`, `RIGHT_TO_WORK_NOT_SUBMITTED`
+  (what was named, or anything at all, is not waiting),
+  `RIGHT_TO_WORK_SHARE_CODE_WAITING`, `RIGHT_TO_WORK_METHOD_INVALID` (a
+  provider records `PASSPORT` itself), `INVALID_RIGHT_TO_WORK_EXPIRY`,
   `INVALID_RIGHT_TO_WORK_RECHECK`.
   """
   adminRecordRightToWorkCheck(
     userId: ID!
     passed: Boolean!
+    method: RightToWorkMethod
     expiresAt: DateTime
     recheckAt: DateTime
   ): User! @admin
@@ -4728,8 +4888,11 @@ extend type Mutation {
   """
   Delete my account. The account is disabled straight away and anonymised 30
   days later unless restored. Open tasks are cancelled and pending quotes
-  withdrawn (they stay that way after a restore). Emails a confirmation now, a
-  reminder around day 25, and a notice when done.
+  withdrawn (they stay that way after a restore). The other side is told as
+  for `cancelTask` and `withdrawQuote`: each worker with a pending quote on a
+  cancelled task gets `TASK_CANCELLED`, and each task owner gets
+  `QUOTE_WITHDRAWN`. Emails a confirmation now, a reminder around day 25, and
+  a notice when done.
 
   Re-auth: password accounts must pass `password` (behind the login rate limit
   and lockout; wrong: `INVALID_CREDENTIALS`). Google / Apple-only accounts must
@@ -4969,7 +5132,8 @@ enum WorkerCheckStatus {
   """
   FAILED
   """
-  A time-limited right to work has run out. The worker sends a new share code.
+  A time-limited right to work has run out. The worker sends a new share code
+  or asks for a manual passport check.
   """
   EXPIRED
 }
@@ -4989,6 +5153,12 @@ enum RightToWorkMethod {
   A British or Irish passport, checked by a provider.
   """
   PASSPORT
+  """
+  A British or Irish passport, checked by an admin who meets or calls the
+  worker (BE-174), until a provider is connected. No photo, copy or passport
+  number is uploaded or kept.
+  """
+  MANUAL_PASSPORT
 }
 
 """
@@ -5010,7 +5180,16 @@ type WorkerIdentityCheck {
 
 type WorkerRightToWorkCheck {
   status: WorkerCheckStatus!
+  """
+  How the check `status` speaks of is done. Null: nothing sent yet.
+  """
   method: RightToWorkMethod
+  """
+  What is waiting to be checked now (BE-174): a first check, or one that
+  renews a right that still stands (`renewalPending`). Null: nothing is
+  waiting.
+  """
+  pendingMethod: RightToWorkMethod
   """
   The share code the worker sent, so they can see and correct it.
   """
@@ -5022,18 +5201,22 @@ type WorkerRightToWorkCheck {
   """
   expiresAt: DateTime
   """
-  From this date the worker is asked for a new share code.
+  From this date the worker is asked for a new check.
   """
   recheckAt: DateTime
   """
-  True from `recheckAt` until a new code is checked. Still verified until
+  True from `recheckAt` until a new check is done. Still verified until
   `expiresAt`.
   """
   recheckDue: Boolean!
   """
-  A new share code was sent for the recheck and is waiting to be checked.
+  A new share code was sent, or a manual check asked for, for the recheck and
+  is waiting. `pendingMethod` says which.
   """
   renewalPending: Boolean!
+  """
+  The code sent for the recheck. Null for a manual check.
+  """
   renewalShareCode: String
   """
   False until a passport provider is connected.
@@ -5051,15 +5234,17 @@ type WorkerVerification {
   Whether this server can store a share code and tax details (its encryption
   key is set). While false, `submitWorkerRightToWorkShareCode` and
   `setWorkerTaxDetails` are refused, so clients do not show those steps
-  unless `gateEnabled` is true.
+  unless `gateEnabled` is true. A manual passport check stores nothing secret
+  and does not need it.
   """
   storageAvailable: Boolean!
   """
-  All three checks are passed.
+  Every check that counts is passed: nothing is in `missing`.
   """
   complete: Boolean!
   """
-  The checks still to pass, in order.
+  The checks still to pass, in order. `IDENTITY` counts only once an ID
+  provider is connected (BE-174), the same rule as `worker.isVerified`.
   """
   missing: [WorkerVerificationCheck!]!
   identity: WorkerIdentityCheck!
@@ -5072,7 +5257,7 @@ Server settings for worker verification. No personal data.
 """
 type WorkerVerificationSettings {
   """
-  Whether quoting and booking need the three checks now.
+  Whether quoting and booking need the checks now.
   """
   gateEnabled: Boolean!
   """
@@ -5262,7 +5447,7 @@ type worker
       # BE-158: the ID and right to work checks. No documents or images.
       {
         path: "verification?"
-        type: "{ identity?: { status: string; provider: string | null; providerRef: string | null; updatedAt: Date } | null; rightToWork?: { method: string; status: string; sealedShareCode: string | null; provider: string | null; providerRef: string | null; submittedAt: Date; checkedAt: Date | null; checkedByUserId: ObjectId | null; expiresAt: Date | null; recheckAt: Date | null; renewal: { sealedShareCode: string; submittedAt: Date } | null } | null } | null"
+        type: "{ identity?: { status: string; provider: string | null; providerRef: string | null; updatedAt: Date } | null; rightToWork?: { method: string; status: string; sealedShareCode: string | null; provider: string | null; providerRef: string | null; submittedAt: Date; checkedAt: Date | null; checkedByUserId: ObjectId | null; expiresAt: Date | null; recheckAt: Date | null; renewal: { method?: string; sealedShareCode: string | null; submittedAt: Date } | null } | null } | null"
       }
       # Slashie Pro given in admin (BE-117). The Stripe sync never writes it.
       {
@@ -5383,6 +5568,14 @@ type worker
   """
   publishState: WorkerPublishState!
   """
+  True when this finished profile is hidden from other people because checks
+  are missing (BE-168): the verification gate is on, setup is finished and
+  the worker is not verified. `publishState` does not change for this, so
+  the worker's own screens read both. For the worker only: false for anyone
+  else, and always false while the gate is off.
+  """
+  hiddenForVerification: Boolean!
+  """
   What the profile could still add, using the same floors as the edit form
   (headline 10, bio 80, 3 skills; a CJK character counts as two). Portfolio
   last. Empty when nothing is missing.
@@ -5468,6 +5661,12 @@ type worker
   adminUnlimited: AdminUnlimited
     @admin
     @deprecated(reason: "Use `adminPro` (BE-136).")
+  """
+  The quotes this worker has sent, newest first, for the admin panel (BE-174).
+  Withdrawn and closed ones are included; older versions that a newer quote
+  on the same task replaced are not. `first` is clamped to 1–100. Admin only.
+  """
+  adminQuotes(first: Int = 20): [Quote!]! @admin
   """
   Tasks this worker has quoted on (viewer must be the worker).
   """
@@ -5743,6 +5942,16 @@ extend type Mutation {
   cannot store it safely yet; nothing was saved).
   """
   submitWorkerRightToWorkShareCode(shareCode: String!): worker! @auth
+  """
+  Asks for a manual right to work check, for a worker with a British or Irish
+  passport (BE-174), who cannot get a share code. Nothing is uploaded: an
+  admin gets in touch, sees the passport on a call or in person, and records
+  the result. It waits as `PENDING`, in place of a share code that was
+  waiting. Asked again while it waits, it changes nothing. Asked while a
+  verified right is due a recheck, it is kept as a renewal and the worker
+  stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_ALREADY_VERIFIED`.
+  """
+  requestWorkerManualRightToWorkCheck: worker! @auth
   """
   Opens an ID or passport check with the provider (BE-158). No provider is
   connected yet, so this returns `VERIFICATION_PROVIDER_UNAVAILABLE`. Errors:

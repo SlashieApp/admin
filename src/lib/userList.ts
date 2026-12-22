@@ -1,3 +1,4 @@
+import { rightToWorkCheckLabel } from '@/lib/rightToWork'
 import { isWorkerUser } from '@/lib/userInput'
 import {
   dayEndIso,
@@ -20,7 +21,7 @@ import {
   type AdminUserListVariables,
 } from '@/lib/search'
 
-/** `waiting`: only workers with a right to work share code waiting for a check. */
+/** `waiting`: only workers whose right to work waits for a check, by share code or passport. */
 export type RightToWorkFilter = 'all' | 'waiting'
 
 export function parseRightToWorkFilter(
@@ -48,7 +49,12 @@ export type UserListRow = {
   createdAt?: unknown
   disabled?: boolean | null
   profile?: { name?: string | null } | null
-  worker?: { id?: string | null } | null
+  worker?: {
+    id?: string | null
+    verification?: {
+      rightToWork: { pendingMethod?: string | null }
+    } | null
+  } | null
 }
 
 const EMPTY_FILTERS: UserListFilters = {
@@ -179,12 +185,12 @@ export function moreUserFilters(filters: UserListFilters): number {
     .length
 }
 
-/** Users list with only workers whose right to work code is waiting. */
+/** Users list with only workers whose right to work waits for a check. */
 export const RIGHT_TO_WORK_WAITING_PATH = userListPath({ rtw: 'waiting' })
 
 export function usersIntro(filters: Pick<UserListFilters, 'rtw'>): string {
   return filters.rtw === 'waiting'
-    ? 'Workers with a right to work share code waiting for a check. Longest wait first. Open a worker to check the code.'
+    ? 'Workers waiting for a right to work check, by share code or by passport. Longest wait first. Open a worker to do the check.'
     : 'Everyone with a Slashie account, workers included.'
 }
 
@@ -192,4 +198,9 @@ export function usersEmptyMessage(filters: Pick<UserListFilters, 'rtw'>): string
   return filters.rtw === 'waiting'
     ? 'No one is waiting for a check.'
     : 'No users for this filter.'
+}
+
+/** The kind of right to work check that waits for this worker, or null. */
+export function waitingCheckLabel(row: UserListRow): string | null {
+  return rightToWorkCheckLabel(row.worker?.verification?.rightToWork.pendingMethod)
 }

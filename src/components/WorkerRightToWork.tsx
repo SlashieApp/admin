@@ -6,6 +6,7 @@ import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { AdminRecordRightToWorkCheck } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
+import { inWords } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
   codeToCheck,
@@ -13,10 +14,14 @@ import {
   formatDay,
   formatShareCode,
   passedDates,
-  RIGHT_TO_WORK_STATES,
+  recordedMessage,
+  recordQuestion,
+  type RecordableMethod,
+  RIGHT_TO_WORK_RECORDS,
   rightToWorkErrorMessage,
-  rightToWorkState,
+  rightToWorkPanel,
 } from '@/lib/rightToWork'
+import { useWaiting } from '@/lib/waitingCounts'
 import type {
   AdminRecordRightToWorkCheckMutation,
   AdminUserDetailQuery,
@@ -31,9 +36,12 @@ const GOV_UK_CHECK = 'https://www.gov.uk/view-right-to-work'
 const PILL = { plain: 'pill', warn: 'pill pill-warn', ok: 'pill pill-ok' } as const
 
 /**
- * A worker's right to work (BE-158 / FE-646). The worker sends a Home Office
- * share code; an admin checks it on gov.uk with the date of birth and records
- * Passed or Failed here. `onChanged` reloads the user.
+ * A worker's right to work (BE-158, FE-646, BE-174). The worker sends a Home
+ * Office share code, or asks for a manual check of their British or Irish
+ * passport; an admin does the check and records Passed or Failed here. A
+ * passport check can also be recorded when nothing waits. What each state
+ * and each kind of check says is in `lib/rightToWork.ts`. `onChanged`
+ * reloads the user.
  */
 export function WorkerRightToWork({
   userId,
@@ -46,81 +54,59 @@ export function WorkerRightToWork({
   dateOfBirth: unknown
   onChanged: () => void
 }) {
-  const [endDate, setEndDate] = useState('')
-  const [recheckDate, setRecheckDate] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { refresh: refreshWaiting } = useWaiting()
   const [done, setDone] = useState<string | null>(null)
 
   const verification = worker.verification
   const check = verification?.rightToWork
-  const state = rightToWorkState(check)
-  const view = RIGHT_TO_WORK_STATES[state]
+  const panel = rightToWorkPanel(check)
   const code = codeToCheck(check)
-  const dates = passedDates(endDate, recheckDate)
 
-  async function record(passed: boolean) {
-    if (passed && 'error' in dates) {
-      setError(dates.error)
-      return
-    }
-    setBusy(true)
-    setError(null)
-    setDone(null)
-    try {
-      await apolloClient.mutate<AdminRecordRightToWorkCheckMutation>({
-        mutation: AdminRecordRightToWorkCheck,
-        variables: {
-          userId,
-          passed,
-          expiresAt: passed && !('error' in dates) ? dates.expiresAt : null,
-          recheckAt: passed && !('error' in dates) ? dates.recheckAt : null,
-        },
-      })
-      setDone(passed ? 'Recorded as passed.' : 'Recorded as failed.')
-      setEndDate('')
-      setRecheckDate('')
-      onChanged()
-    } catch (err) {
-      setError(rightToWorkErrorMessage(graphqlErrorMessage(err)))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const passText =
-    'error' in dates
-      ? dates.error
-      : dates.expiresAt
-        ? `Record this share code as passed, with the right to work ending on ${formatDay(dates.expiresAt)}? The worker is asked for a new code before then.`
-        : 'Record this share code as passed, with no end date? Only do this if gov.uk shows no time limit.'
+  const form = panel.record ? (
+    <RecordCheck
+      // A new kind of check is a new form: never keep half-filled dates.
+      key={panel.record.method}
+      userId={userId}
+      method={panel.record.method}
+      standing={panel.standing}
+      onRecording={() => setDone(null)}
+      onRecorded={(passed) => {
+        setDone(
+          recordedMessage({
+            passed,
+            taxDetailsComplete: verification?.taxDetails.complete ?? false,
+          }),
+        )
+        onChanged()
+        // One fewer waits, so the menu counts again.
+        refreshWaiting()
+      }}
+    />
+  ) : null
 
   return (
     <div className="stack">
       <h3>Right to work</h3>
-      <p>
-        <span className={PILL[view.tone]}>{view.label}</span>
+      <p className="pills">
+        <span className={PILL[panel.tone]}>{panel.label}</span>
+        {panel.check ? <span className="pill">{panel.check.label}</span> : null}
       </p>
-      <p className="meta">{view.note}</p>
+      <p className="meta">{panel.note}</p>
       <dl className="kv">
-        <div>
-          <dt>Share code</dt>
-          <dd className="mono">
-            {code ? (
-              <>
-                {formatShareCode(code)} <CopyButton value={code} />
-              </>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </div>
+        {code ? (
+          <div>
+            <dt>Share code</dt>
+            <dd className="mono">
+              {formatShareCode(code)} <CopyButton value={code} />
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>Date of birth</dt>
           <dd>{formatBirthDate(dateOfBirth)}</dd>
         </div>
         <div>
-          <dt>Sent</dt>
+          <dt>{panel.check?.sentLabel ?? 'Sent'}</dt>
           <dd>{formatDay(check?.submittedAt)}</dd>
         </div>
         <div>
@@ -151,61 +137,169 @@ export function WorkerRightToWork({
         </div>
         <div>
           <dt>ID check</dt>
-          <dd>{verification?.identity.status ?? '—'}</dd>
+          <dd>{inWords(verification?.identity.status) || '—'}</dd>
         </div>
       </dl>
-      {error ? <p className="banner banner-error">{error}</p> : null}
-      {done ? <p className="banner banner-ok">{done}</p> : null}
+      {done ? (
+        <p className="banner banner-ok" role="status">
+          {done}
+        </p>
+      ) : null}
 
-      {view.canRecord ? (
-        <>
-          <p className="meta">
+      {panel.record?.direct ? (
+        // Closed again once a result is on file.
+        <details key={String(check?.checkedAt ?? '')} className="disclosure">
+          <summary>Record a passport check you have done</summary>
+          <div className="stack">
+            <p className="meta">
+              For a British or Irish passport you have seen yourself. The worker
+              does not have to ask first.
+            </p>
+            {form}
+          </div>
+        </details>
+      ) : (
+        form
+      )}
+    </div>
+  )
+}
+
+/** Passed or Failed for one kind of check, asked twice. */
+function RecordCheck({
+  userId,
+  method,
+  standing,
+  onRecording,
+  onRecorded,
+}: {
+  userId: string
+  method: RecordableMethod
+  standing: boolean
+  onRecording: () => void
+  onRecorded: (passed: boolean) => void
+}) {
+  const [endDate, setEndDate] = useState('')
+  const [recheckDate, setRecheckDate] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const text = RIGHT_TO_WORK_RECORDS[method]
+  const dates = passedDates(endDate, recheckDate)
+
+  async function record(passed: boolean) {
+    if (passed && 'error' in dates) {
+      setError(dates.error)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    onRecording()
+    try {
+      await apolloClient.mutate<AdminRecordRightToWorkCheckMutation>({
+        mutation: AdminRecordRightToWorkCheck,
+        variables: {
+          userId,
+          passed,
+          method,
+          expiresAt: passed && !('error' in dates) ? dates.expiresAt : null,
+          recheckAt: passed && !('error' in dates) ? dates.recheckAt : null,
+        },
+      })
+      setEndDate('')
+      setRecheckDate('')
+      onRecorded(passed)
+    } catch (err) {
+      setError(rightToWorkErrorMessage(graphqlErrorMessage(err)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const dateFields = (
+    <>
+      <label className="field">
+        {text.endDateLabel}
+        <input
+          className="input"
+          type="date"
+          value={endDate}
+          onChange={(e) => {
+            setEndDate(e.target.value)
+            setError(null)
+          }}
+        />
+      </label>
+      <label className="field">
+        {text.recheckLabel}
+        <input
+          className="input"
+          type="date"
+          value={recheckDate}
+          onChange={(e) => {
+            setRecheckDate(e.target.value)
+            setError(null)
+          }}
+        />
+      </label>
+    </>
+  )
+
+  return (
+    <>
+      <p className="meta">
+        {method === 'SHARE_CODE' ? (
+          <>
             <a href={GOV_UK_CHECK} target="_blank" rel="noreferrer">
               Check the code on gov.uk
             </a>
-            . You need the share code and the date of birth above.
-          </p>
-          <label className="field">
-            Right ends (leave empty if gov.uk shows no time limit)
-            <input
-              className="input"
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value)
-                setError(null)
-              }}
-            />
-          </label>
-          <label className="field">
-            Ask for a new code from (optional; 30 days before the end if empty)
-            <input
-              className="input"
-              type="date"
-              value={recheckDate}
-              onChange={(e) => {
-                setRecheckDate(e.target.value)
-                setError(null)
-              }}
-            />
-          </label>
-          <ConfirmAction
-            label="Passed"
-            busyLabel="Saving…"
-            confirmText={passText}
-            busy={busy}
-            onConfirm={() => void record(true)}
-          />
-          <ConfirmAction
-            danger
-            label="Failed"
-            busyLabel="Saving…"
-            confirmText="Record this share code as failed? The worker is told to send a new one."
-            busy={busy}
-            onConfirm={() => void record(false)}
-          />
-        </>
+            .{' '}
+          </>
+        ) : null}
+        {text.rule}
+      </p>
+      {text.datesFold ? (
+        <details className="disclosure">
+          <summary>{text.datesFold}</summary>
+          <div className="stack">{dateFields}</div>
+        </details>
+      ) : (
+        dateFields
+      )}
+      {error ? (
+        <p className="banner banner-error" role="alert">
+          {error}
+        </p>
       ) : null}
-    </div>
+      <ConfirmAction
+        label="Passed"
+        busyLabel="Saving…"
+        confirmText={
+          'error' in dates
+            ? dates.error
+            : recordQuestion({
+                method,
+                passed: true,
+                expiresAt: dates.expiresAt,
+                standing,
+              })
+        }
+        busy={busy}
+        onConfirm={() => void record(true)}
+      />
+      <ConfirmAction
+        danger
+        label="Failed"
+        busyLabel="Saving…"
+        confirmText={recordQuestion({
+          method,
+          passed: false,
+          expiresAt: null,
+          standing,
+        })}
+        busy={busy}
+        onConfirm={() => void record(false)}
+      />
+    </>
   )
 }

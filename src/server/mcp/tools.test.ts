@@ -86,6 +86,7 @@ describe('admin MCP tools', () => {
       'set_user_disabled',
       'set_worker_pro',
       'end_worker_pro',
+      'record_right_to_work',
       'send_announcement',
     ]) {
       const tool = ADMIN_MCP_TOOLS.find((item) => item.name === name)
@@ -316,6 +317,192 @@ describe('admin MCP tools', () => {
     expect(calls.map((call) => call.name)).toEqual(['AdminReports', 'AdminReports'])
     expect(calls[0]?.variables).not.toHaveProperty('targetType')
     expect(calls[1]?.variables).toMatchObject({ targetType: 'WORKER' })
+  })
+
+  it('lists the reports about one person', async () => {
+    const { client, calls } = fakeClient({
+      AdminReports: { adminReports: { items: [], nextCursor: null } },
+    })
+    await callTool(client, 'list_reports', { about: 'user-1' })
+    expect(calls[0]?.variables).toEqual({ first: 25, about: 'user-1' })
+  })
+
+  it('lists the feedback one email address left', async () => {
+    const { client, calls } = fakeClient({
+      AdminFeedbacks: { adminFeedbacks: { items: [], nextCursor: null } },
+    })
+    await callTool(client, 'list_feedback', { email: 'pat@x.test' })
+    expect(calls[0]?.variables).toEqual({ first: 25, email: 'pat@x.test' })
+  })
+
+  it('lists the workers whose right to work waits for a check', async () => {
+    const { client, calls } = fakeClient({
+      AdminUsers: { adminUsers: { items: [], nextCursor: null } },
+    })
+    await callTool(client, 'list_users', { rightToWorkWaiting: true })
+    await callTool(client, 'list_users', { rightToWorkWaiting: false })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { first: 25, rightToWorkWaiting: true },
+      { first: 25 },
+    ])
+    expect(calls[0]?.query).toContain('pendingMethod')
+  })
+
+  it('reads how a right to work is checked, and never the share code or the birth date', async () => {
+    const { client, calls } = fakeClient({
+      AdminUserForAssistant: { adminUsers: { items: [{ id: 'user-1' }] } },
+      AdminUsers: { adminUsers: { items: [] } },
+      AdminWorkerHistory: { adminUsers: { items: [{ id: 'user-1', worker: null }] } },
+    })
+    await callTool(client, 'get_user', { id: 'user-1' })
+    await callTool(client, 'list_users', {})
+    await callTool(client, 'get_worker_history', { userId: 'user-1' })
+    expect(calls[0]?.query).toContain('method')
+    expect(calls[0]?.query).toContain('pendingMethod')
+    for (const call of calls) {
+      expect(call.query).not.toMatch(/\b(shareCode|renewalShareCode|dateOfBirth)\b/)
+    }
+  })
+
+  it('reads the quotes, jobs and reviews of a worker', async () => {
+    const reviews = Array.from({ length: 5 }, (_, index) => ({ id: `r${index}` }))
+    const { client, calls } = fakeClient({
+      AdminWorkerHistory: {
+        adminUsers: {
+          items: [
+            {
+              id: 'user-1',
+              worker: {
+                id: 'worker-1',
+                quotesSentCount: 1,
+                adminQuotes: [{ id: 'quote-1' }],
+                completedJobsCount: 0,
+                completedJobs: [],
+                ratingSummary: { average: 5, count: 5 },
+                reviews,
+              },
+            },
+          ],
+        },
+      },
+    })
+    const result = await callTool(client, 'get_worker_history', {
+      userId: 'user-1',
+      first: 3,
+    })
+    expect(calls[0]?.variables).toEqual({ id: 'user-1', first: 3 })
+    expect(result.structuredContent).toMatchObject({
+      userId: 'user-1',
+      quotes: [{ id: 'quote-1' }],
+      jobs: [],
+      reviews: [{ id: 'r0' }, { id: 'r1' }, { id: 'r2' }],
+      reviewsCount: 5,
+    })
+  })
+
+  it('says so when the person has no worker profile', async () => {
+    const { client } = fakeClient({
+      AdminWorkerHistory: { adminUsers: { items: [{ id: 'user-1', worker: null }] } },
+    })
+    const result = await callTool(client, 'get_worker_history', { userId: 'user-1' })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('not a worker')
+  })
+
+  it('records a right to work check only after confirm', async () => {
+    const refused = fakeClient()
+    const asked = await callTool(refused.client, 'record_right_to_work', {
+      userId: 'user-1',
+      method: 'MANUAL_PASSPORT',
+      passed: true,
+    })
+    expect(asked.isError).toBe(true)
+    expect(text(asked)).toContain('confirm: true')
+    expect(refused.calls).toEqual([])
+
+    const { client, calls } = fakeClient({
+      AdminRecordRightToWorkCheck: { adminRecordRightToWorkCheck: { id: 'user-1' } },
+    })
+    const result = await callTool(client, 'record_right_to_work', {
+      userId: 'user-1',
+      method: 'MANUAL_PASSPORT',
+      passed: true,
+      confirm: true,
+    })
+    expect(result.isError).toBe(false)
+    expect(calls[0]).toMatchObject({
+      name: 'AdminRecordRightToWorkCheck',
+      variables: {
+        userId: 'user-1',
+        method: 'MANUAL_PASSPORT',
+        passed: true,
+        expiresAt: null,
+        recheckAt: null,
+      },
+    })
+  })
+
+  it('takes the end of a time-limited right, with the same rules as the panel', async () => {
+    const { client, calls } = fakeClient({
+      AdminRecordRightToWorkCheck: { adminRecordRightToWorkCheck: { id: 'user-1' } },
+    })
+    const base = {
+      userId: 'user-1',
+      method: 'SHARE_CODE',
+      passed: true,
+      confirm: true,
+    }
+    const past = await callTool(client, 'record_right_to_work', {
+      ...base,
+      endsOn: '2020-01-31',
+    })
+    expect(past.isError).toBe(true)
+    expect(calls).toEqual([])
+
+    await callTool(client, 'record_right_to_work', { ...base, endsOn: '2099-01-31' })
+    expect(calls[0]?.variables).toMatchObject({
+      expiresAt: new Date(2099, 0, 31, 23, 59, 59, 999).toISOString(),
+      recheckAt: null,
+    })
+  })
+
+  it('refuses an end date on a failed check', async () => {
+    const { client, calls } = fakeClient()
+    const result = await callTool(client, 'record_right_to_work', {
+      userId: 'user-1',
+      method: 'SHARE_CODE',
+      passed: false,
+      endsOn: '2099-01-31',
+      confirm: true,
+    })
+    expect(result.isError).toBe(true)
+    expect(calls).toEqual([])
+  })
+
+  it('refuses to record the kind of check only a provider can give', async () => {
+    const { client, calls } = fakeClient()
+    const result = await callTool(client, 'record_right_to_work', {
+      userId: 'user-1',
+      method: 'PASSPORT',
+      passed: true,
+      confirm: true,
+    })
+    expect(result.isError).toBe(true)
+    expect(calls).toEqual([])
+  })
+
+  it('puts a refusal by the API in plain words', async () => {
+    const { client } = fakeClient()
+    client.graphql = async () => {
+      throw new Error('RIGHT_TO_WORK_SHARE_CODE_WAITING')
+    }
+    const result = await callTool(client, 'record_right_to_work', {
+      userId: 'user-1',
+      method: 'MANUAL_PASSPORT',
+      passed: true,
+      confirm: true,
+    })
+    expect(text(result)).toContain('A share code is waiting')
   })
 
   it('dry-runs an announcement by default and will not send without confirm', async () => {

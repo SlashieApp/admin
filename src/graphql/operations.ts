@@ -280,67 +280,187 @@ export const AdminUsers = gql`
       nextCursor
       items {
         ...UserAdminFields
+        worker {
+          id
+          # Which kind of right to work check waits (BE-174).
+          verification {
+            complete
+            rightToWork {
+              status
+              method
+              pendingMethod
+            }
+          }
+        }
       }
     }
   }
 `
 
-export const AdminUserDetail = gql`
+/** One person, as the user page shows them. */
+const USER_DETAIL_FIELDS = gql`
   ${USER_ADMIN_FIELDS}
+  fragment UserDetailFields on User {
+    ...UserAdminFields
+    worker {
+      id
+      # The plan as the worker sees it, and Slashie Pro given in admin (BE-117).
+      membership {
+        planName
+        subscriptionStatus
+        trialEndsAt
+        currentPeriodEnd
+        cancelAtPeriodEnd
+        hasPro
+        quotesUsedThisMonth
+        freeQuotesPerMonth
+      }
+      adminPro {
+        until
+        grantedAt
+        grantedBy
+      }
+      # The checks (BE-158). Right to work is recorded by hand here (FE-646, BE-174).
+      verification {
+        complete
+        identity {
+          status
+        }
+        rightToWork {
+          status
+          method
+          pendingMethod
+          submittedAt
+          checkedAt
+          expiresAt
+          recheckAt
+          recheckDue
+          renewalPending
+        }
+        taxDetails {
+          complete
+          kind
+        }
+      }
+    }
+    tasksPosted {
+      id
+      title
+      status
+      categories
+    }
+  }
+`
+
+export const AdminUserDetail = gql`
+  ${USER_DETAIL_FIELDS}
   query AdminUserDetail($id: ID!) {
     adminUsers(id: $id, first: 1) {
       items {
-        ...UserAdminFields
+        ...UserDetailFields
+        # For a person at the panel only, never an assistant: the share code
+        # and the date of birth it is checked with on gov.uk.
         worker {
           id
-          # The plan as the worker sees it, and Slashie Pro given in admin (BE-117).
-          membership {
-            planName
-            subscriptionStatus
-            trialEndsAt
-            currentPeriodEnd
-            cancelAtPeriodEnd
-            hasPro
-            quotesUsedThisMonth
-            freeQuotesPerMonth
-          }
-          adminPro {
-            until
-            grantedAt
-            grantedBy
-          }
-          # The checks (BE-158). Right to work is recorded by hand here (FE-646).
           verification {
-            complete
-            identity {
-              status
-            }
             rightToWork {
-              status
               shareCode
-              submittedAt
-              checkedAt
-              expiresAt
-              recheckAt
-              recheckDue
-              renewalPending
               renewalShareCode
-            }
-            taxDetails {
-              complete
-              kind
             }
           }
         }
-        # Private: the date of birth a share code is checked with on gov.uk.
         profile {
           dateOfBirth
         }
-        tasksPosted {
+      }
+    }
+  }
+`
+
+/**
+ * What an assistant reads about a person (admin MCP `get_user`, BE-174):
+ * the user page without the share code and the date of birth, plus how
+ * finished the worker's profile is.
+ */
+export const AdminUserForAssistant = gql`
+  ${USER_DETAIL_FIELDS}
+  query AdminUserForAssistant($id: ID!) {
+    adminUsers(id: $id, first: 1) {
+      items {
+        ...UserDetailFields
+        worker {
           id
-          title
-          status
-          categories
+          publishState
+          hiddenForVerification
+          profileGaps
+          setupProgress {
+            isComplete
+            currentSubStep
+          }
+          qualifications
+          travelRadiusMiles
+          portfolioUrls
+          quotesSentCount
+          completedJobsCount
+          verification {
+            gateEnabled
+            missing
+            taxDetails {
+              dateOfBirthOnFile
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+/** A worker's quotes, finished jobs and reviews, newest first (BE-174). */
+export const AdminWorkerHistory = gql`
+  query AdminWorkerHistory($id: ID!, $first: Int!) {
+    adminUsers(id: $id, first: 1) {
+      items {
+        id
+        worker {
+          id
+          quotesSentCount
+          adminQuotes(first: $first) {
+            id
+            status
+            message
+            createdAt
+            closedAt
+            price {
+              amount
+              currency
+            }
+            task {
+              id
+              title
+              categories
+              status
+            }
+          }
+          completedJobsCount
+          completedJobs(first: $first) {
+            taskId
+            title
+            categories
+            areaLabel
+            completedAt
+            rating
+          }
+          ratingSummary {
+            average
+            count
+          }
+          reviews {
+            id
+            stars
+            comment
+            jobTitle
+            createdAt
+          }
         }
       }
     }
@@ -387,12 +507,14 @@ export const AdminRecordRightToWorkCheck = gql`
   mutation AdminRecordRightToWorkCheck(
     $userId: ID!
     $passed: Boolean!
+    $method: RightToWorkMethod!
     $expiresAt: DateTime
     $recheckAt: DateTime
   ) {
     adminRecordRightToWorkCheck(
       userId: $userId
       passed: $passed
+      method: $method
       expiresAt: $expiresAt
       recheckAt: $recheckAt
     ) {
@@ -447,12 +569,14 @@ export const AdminReports = gql`
   query AdminReports(
     $status: ReportStatus
     $targetType: ReportTargetType
+    $about: ID
     $first: Int
     $after: String
   ) {
     adminReports(
       status: $status
       targetType: $targetType
+      about: $about
       first: $first
       after: $after
     ) {
@@ -508,12 +632,14 @@ export const AdminFeedbacks = gql`
   query AdminFeedbacks(
     $status: FeedbackStatus
     $category: FeedbackCategory
+    $email: String
     $first: Int
     $after: String
   ) {
     adminFeedbacks(
       status: $status
       category: $category
+      email: $email
       first: $first
       after: $after
     ) {

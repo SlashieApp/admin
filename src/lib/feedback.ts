@@ -120,6 +120,7 @@ export type FeedbackDraftReply = {
 export type AdminFeedbacksVariables = {
   status?: FeedbackStatus
   category?: FeedbackCategory
+  email?: string
   first: number
   after?: string
 }
@@ -169,6 +170,8 @@ export function parseFeedbackId(
 export function toAdminFeedbacksVariables(input: {
   status: FeedbackStatusFilter
   category: FeedbackCategoryFilter
+  /** Only feedback left with this email address. */
+  email?: string | null
   after?: string | null
   first?: number
 }): AdminFeedbacksVariables {
@@ -177,6 +180,7 @@ export function toAdminFeedbacksVariables(input: {
   }
   if (input.status !== 'ALL') vars.status = input.status
   if (input.category !== 'ALL') vars.category = input.category
+  if (input.email) vars.email = input.email
   if (input.after) vars.after = input.after
   return vars
 }
