@@ -1,11 +1,17 @@
 /**
- * A worker's right to work share code, checked by hand on gov.uk and
- * recorded here (BE-158 / FE-646). The API holds the rules; this names what
- * the panel shows and turns the two date fields into what the API takes.
+ * A worker's right to work, checked by a person and recorded here (BE-158,
+ * FE-646, BE-174). There are two ways: a Home Office share code, checked on
+ * gov.uk with the date of birth, and a British or Irish passport the admin
+ * sees for themselves. The API holds the rules; this names what the panel
+ * shows and turns the two date fields into what the API takes.
  */
 
 export type RightToWorkView = {
   status: string
+  /** How the check `status` speaks of is done. */
+  method?: string | null
+  /** The kind of check that waits now, a first one or a renewal. */
+  pendingMethod?: string | null
   shareCode?: string | null
   submittedAt?: unknown
   checkedAt?: unknown
@@ -45,58 +51,202 @@ export function rightToWorkState(
   }
 }
 
+const ASKED_FOR_EITHER = 'The worker has to send a share code or ask for a passport check.'
+
 export const RIGHT_TO_WORK_STATES: Record<
   RightToWorkState,
   {
     label: string
     tone: 'plain' | 'warn' | 'ok'
-    /** A code is waiting, so Passed and Failed can be recorded. */
-    canRecord: boolean
+    /** While a check waits, what to do comes from the kind of check. */
     note: string
   }
 > = {
   nothingSent: {
     label: 'Nothing sent',
     tone: 'plain',
-    canRecord: false,
-    note: 'This worker has not sent a share code.',
+    note: 'This worker has not sent a share code or asked for a passport check.',
   },
   waiting: {
     label: 'Waiting for a check',
     tone: 'warn',
-    canRecord: true,
-    note: 'Check the code on gov.uk with the date of birth, then record the result.',
+    note: '',
   },
   verified: {
     label: 'Verified',
     tone: 'ok',
-    canRecord: false,
     note: 'Nothing to do.',
   },
   recheckDue: {
     label: 'Verified, recheck due',
     tone: 'warn',
-    canRecord: false,
-    note: 'The worker has been asked for a new share code. Nothing to check until they send it.',
+    note: 'The worker has been asked for a new check. Nothing to do until they send a share code or ask for a passport check.',
   },
   renewalWaiting: {
-    label: 'Verified, new code waiting',
+    label: 'Verified, new check waiting',
     tone: 'warn',
-    canRecord: true,
-    note: 'Check the new code on gov.uk. The worker stays verified until the end date either way.',
+    note: 'The worker stays verified until the end date either way.',
   },
   failed: {
     label: 'Failed',
     tone: 'warn',
-    canRecord: false,
-    note: 'The worker has to send a new share code.',
+    note: ASKED_FOR_EITHER,
   },
   expired: {
     label: 'Expired',
     tone: 'warn',
-    canRecord: false,
-    note: 'The right on record has ended. The worker has to send a new share code.',
+    note: `The right on record has ended. ${ASKED_FOR_EITHER}`,
   },
+}
+
+/** The API's `RightToWorkMethod`. */
+export type RightToWorkMethod = 'SHARE_CODE' | 'MANUAL_PASSPORT' | 'PASSPORT'
+
+/** The kinds an admin records. A provider sends its own result (BE-160). */
+export type RecordableMethod = Exclude<RightToWorkMethod, 'PASSPORT'>
+
+export type RightToWorkCheck = {
+  /** Names the kind of check, on the panel and in the waiting list. */
+  label: string
+  /** What to do while one waits. */
+  waitingNote: string
+  /** What the "sent" date is for this kind. */
+  sentLabel: string
+}
+
+/** One entry for each kind of check. */
+export const RIGHT_TO_WORK_CHECKS: Record<RightToWorkMethod, RightToWorkCheck> = {
+  SHARE_CODE: {
+    label: 'Share code',
+    waitingNote: 'Check the code on gov.uk with the date of birth, then record the result.',
+    sentLabel: 'Sent',
+  },
+  MANUAL_PASSPORT: {
+    label: 'British or Irish passport, manual check',
+    waitingNote:
+      'Contact the worker and see the passport yourself. Compare it with the name and date of birth here, then record the result.',
+    sentLabel: 'Asked for',
+  },
+  PASSPORT: {
+    label: 'Passport, checked by the provider',
+    waitingNote: 'The provider is checking the passport. The result comes in by itself.',
+    sentLabel: 'Sent',
+  },
+}
+
+/** What the form for a result says, for each kind an admin records. */
+export const RIGHT_TO_WORK_RECORDS: Record<
+  RecordableMethod,
+  {
+    /** Said above the buttons. */
+    rule: string
+    endDateLabel: string
+    recheckLabel: string
+    /** Said on the fold the dates are kept in; null shows them straight away. */
+    datesFold: string | null
+  }
+> = {
+  SHARE_CODE: {
+    rule: 'You need the share code and the date of birth above.',
+    endDateLabel: 'Right ends (leave empty if gov.uk shows no time limit)',
+    recheckLabel: 'Ask for a new check from (optional; 30 days before the end if empty)',
+    datesFold: null,
+  },
+  MANUAL_PASSPORT: {
+    rule: 'Do not take a photo or a copy, and do not write the passport number down. Slashie keeps only the result, the date and who checked.',
+    endDateLabel:
+      'Right ends (leave empty: a British or Irish citizen has no time limit, even when the passport has run out)',
+    recheckLabel: 'Ask for a new check from (optional; 30 days before the end if empty)',
+    datesFold: 'Add an end date (not needed for a British or Irish passport)',
+  },
+}
+
+function checkOf(method: string | null | undefined): RightToWorkCheck | null {
+  return RIGHT_TO_WORK_CHECKS[method as RightToWorkMethod] ?? null
+}
+
+/** The name of a kind of check, or null for none (or one this panel does not know). */
+export function rightToWorkCheckLabel(method: string | null | undefined): string | null {
+  return checkOf(method)?.label ?? null
+}
+
+export type RightToWorkPanel = {
+  state: RightToWorkState
+  label: string
+  tone: 'plain' | 'warn' | 'ok'
+  note: string
+  /** The kind of check that waits, else the kind behind the result on file. */
+  check: RightToWorkCheck | null
+  /**
+   * What can be recorded now. `direct`: nothing waits, so the admin records
+   * a passport check they did on their own. Null: a provider's check waits.
+   */
+  record: { method: RecordableMethod; direct: boolean } | null
+  /** A direct result takes the place of a right that stands now. */
+  standing: boolean
+}
+
+/** Everything the panel shows for a worker's right to work. */
+export function rightToWorkPanel(
+  check: RightToWorkView | null | undefined,
+): RightToWorkPanel {
+  const state = rightToWorkState(check)
+  const { label, tone, note } = RIGHT_TO_WORK_STATES[state]
+  const pending = check?.pendingMethod ?? null
+  const waiting = checkOf(pending)
+  const record =
+    pending === null
+      ? ({ method: 'MANUAL_PASSPORT', direct: true } as const)
+      : pending === 'SHARE_CODE' || pending === 'MANUAL_PASSPORT'
+        ? ({ method: pending, direct: false } as const)
+        : null
+  return {
+    state,
+    label,
+    tone,
+    note: [waiting?.waitingNote, note].filter(Boolean).join(' '),
+    check: waiting ?? checkOf(check?.method),
+    record,
+    standing: record?.direct === true && check?.status === 'VERIFIED',
+  }
+}
+
+/** Asked before a result is recorded. */
+export function recordQuestion(input: {
+  method: RecordableMethod
+  passed: boolean
+  expiresAt: string | null
+  /** From `rightToWorkPanel`. */
+  standing: boolean
+}): string {
+  const end = input.expiresAt
+    ? `, with the right to work ending on ${formatDay(input.expiresAt)}`
+    : null
+  if (input.method === 'SHARE_CODE') {
+    if (!input.passed) {
+      return 'Record this share code as failed? The worker is told to send a new one.'
+    }
+    return end
+      ? `Record this share code as passed${end}? The worker is asked for a new check before then.`
+      : 'Record this share code as passed, with no end date? Only do this if gov.uk shows no time limit.'
+  }
+  if (!input.passed) {
+    return input.standing
+      ? 'Record this passport check as failed? It takes the place of the right to work on file, so the worker loses the Verified tick.'
+      : 'Record this passport check as failed? The worker can ask for another check or send a share code.'
+  }
+  return `Record this passport check as passed${end ?? ''}? Only do this if you have seen the British or Irish passport yourself and it belongs to this person.`
+}
+
+/** Said after a result is recorded. */
+export function recordedMessage(input: {
+  passed: boolean
+  taxDetailsComplete: boolean
+}): string {
+  if (!input.passed) return 'Recorded as failed.'
+  return input.taxDetailsComplete
+    ? 'Recorded as passed.'
+    : 'Recorded as passed. The Verified tick shows once their tax details are on file too.'
 }
 
 /** The code to check now: the renewal while one waits, else the first one. */
@@ -180,7 +330,10 @@ export function passedDates(
 const ERRORS: Record<string, string> = {
   USER_NOT_FOUND: 'This user no longer exists.',
   NOT_A_WORKER: 'This user is not a worker.',
-  RIGHT_TO_WORK_NOT_SUBMITTED: 'There is no share code waiting. Reload the page.',
+  RIGHT_TO_WORK_NOT_SUBMITTED: 'That check is no longer waiting. Reload the page.',
+  RIGHT_TO_WORK_SHARE_CODE_WAITING:
+    'A share code is waiting, so check that first. Reload the page.',
+  RIGHT_TO_WORK_METHOD_INVALID: 'This kind of check cannot be recorded here.',
   INVALID_RIGHT_TO_WORK_EXPIRY: 'The end date must be in the future.',
   INVALID_RIGHT_TO_WORK_RECHECK: 'The recheck date must be before the end date.',
 }

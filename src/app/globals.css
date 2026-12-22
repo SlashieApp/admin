@@ -685,6 +685,17 @@ select.input {
   gap: 8px;
 }
 
+/* A fold for something that is not needed every time. */
+.disclosure > summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.disclosure > .stack {
+  padding-top: 8px;
+}
+
 .filter-block {
   display: flex;
   flex-direction: column;

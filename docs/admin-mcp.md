@@ -53,11 +53,12 @@ Read:
 | `list_tasks` | Tasks table filters (`adminTasks`). Newest first. Each task has `budget { amount currency unit customUnit }` (null for an open budget) and `paymentMethods`. |
 | `get_task` | Task dossier: task, poster, workers, quotes, bookings, activity, and the live public URL. |
 | `list_task_categories` | Category suggestions (`popularTaskCategories`). |
-| `list_users` | Users table. Workers are `isWorker: true`. |
-| `get_user` | User page, including worker profile, Slashie Pro, and tasks posted. |
-| `list_reports` | Reports inbox. Lists every type unless you pass one `targetType`. |
+| `list_users` | Users table. Workers are `isWorker: true`. `rightToWorkWaiting: true` is the waiting list for a right to work check, longest wait first; `pendingMethod` says which kind waits. |
+| `get_user` | User page, including worker profile, Slashie Pro, and tasks posted. For a worker it adds how finished the profile is (`publishState`, `profileGaps`) and the checks: the right to work `status`, `method` and `pendingMethod`, tax details, and what is `missing`. |
+| `get_worker_history` | No panel control. A worker's quotes (every status, each with its task), finished jobs and public reviews, newest first (`worker.adminQuotes`, `completedJobs`, `reviews`). `first` is how many of each. |
+| `list_reports` | Reports inbox. Lists every type unless you pass one `targetType`. `about` is a user id: only reports about that person and what they posted or wrote. |
 | `feedback_summary` | Feedback counts. |
-| `list_feedback` | Feedback inbox. |
+| `list_feedback` | Feedback inbox. `email` narrows it to one address. |
 | `feedback_draft_reply` | Draft reply text. Does not send it. |
 | `task_analytics` | Task page Analytics (PostHog). |
 | `user_analytics` | User page Analytics (PostHog). Pass the email too when you have it. |
@@ -73,12 +74,18 @@ Write:
 | `set_user_disabled` | Disable user / Re-enable user. Disabling suspends every task they posted and freezes their quotes and bookings. Does not delete the account. | `confirm: true` |
 | `set_worker_pro` | Give Slashie Pro (`adminSetWorkerPro`). Lengths match the user page: `1m`, `3m`, `6m`, `1y`, `date`, `never`. Stripe is not touched. Pass the user id. | `confirm: true` |
 | `end_worker_pro` | End Slashie Pro now. Stripe is not touched. | `confirm: true` |
+| `record_right_to_work` | Passed or Failed for a right to work check a person has done (`adminRecordRightToWorkCheck`). `method` is `SHARE_CODE` (a code must be waiting) or `MANUAL_PASSPORT` (a British or Irish passport; asked for, or recorded directly when nothing waits). `endsOn` and `recheckOn` are for a time-limited right only. | `confirm: true` |
 | `update_report_status` | Report status: `OPEN`, `REVIEWED`, `ACTIONED`, `DISMISSED`. Does not delete the report or its target. | No |
 | `update_feedback_status` | Feedback status: `OPEN`, `REVIEWED`, `REPLIED`, `DISMISSED`. Does not send email. | No |
 | `delete_for_good` | No panel control. Deletes exactly the plan `delete_plan` showed (`adminDeleteForGood`), for good. Needs the plan's `token`. | `confirm: true` |
 | `send_announcement` | Announcements. `dryRun` defaults to true (nothing is sent; an audit row is still written). A live send needs `dryRun: false` and `confirm: true`. There is no send-to-everyone. A live send checks the recipient count first and sends only when it is above 0. If a live send errors or times out, do not send it again blindly. | `confirm: true` to send |
 
-Quotes and bookings are readable on `get_task` only. The panel has no control that edits them or changes settings, so the MCP does not either.
+Quotes and bookings are readable on `get_task`, and a worker's quotes and finished jobs on `get_worker_history`. The panel has no control that edits them or changes settings, so the MCP does not either.
+
+### Right to work
+
+- **Never returned:** a worker's share code and date of birth. A person does that check at the panel. The tools say how it is checked, where it stands, and whether tax details and a date of birth are on file.
+- **An assistant never decides a result.** `record_right_to_work` writes down what a person checked: a code on gov.uk, or a passport they have seen.
 
 ### Deleting test data
 

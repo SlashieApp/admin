@@ -5,8 +5,12 @@ import {
   formatBirthDate,
   formatShareCode,
   passedDates,
-  RIGHT_TO_WORK_STATES,
+  recordedMessage,
+  recordQuestion,
+  RIGHT_TO_WORK_CHECKS,
+  rightToWorkCheckLabel,
   rightToWorkErrorMessage,
+  rightToWorkPanel,
   rightToWorkState,
   type RightToWorkView,
 } from './rightToWork'
@@ -34,11 +38,169 @@ describe('rightToWorkState', () => {
     expect(rightToWorkState(check({ status: 'EXPIRED' }))).toBe('expired')
   })
 
-  it('offers Passed and Failed only while a code waits', () => {
-    const recordable = Object.entries(RIGHT_TO_WORK_STATES)
-      .filter(([, view]) => view.canRecord)
-      .map(([name]) => name)
-    expect(recordable).toEqual(['waiting', 'renewalWaiting'])
+})
+
+const shareCodeWaiting = check({
+  status: 'PENDING',
+  method: 'SHARE_CODE',
+  pendingMethod: 'SHARE_CODE',
+  shareCode: 'WAAAAAAAA',
+})
+const passportWaiting = check({
+  status: 'PENDING',
+  method: 'MANUAL_PASSPORT',
+  pendingMethod: 'MANUAL_PASSPORT',
+})
+const renewal = (pendingMethod: string) =>
+  check({
+    status: 'VERIFIED',
+    method: 'SHARE_CODE',
+    pendingMethod,
+    recheckDue: true,
+    renewalPending: true,
+  })
+
+describe('rightToWorkPanel', () => {
+  it('names the kind of check that waits', () => {
+    expect(rightToWorkPanel(shareCodeWaiting).check?.label).toBe('Share code')
+    expect(rightToWorkPanel(passportWaiting).check?.label).toBe(
+      'British or Irish passport, manual check',
+    )
+  })
+
+  it('sends an admin to gov.uk for a share code and not for a passport', () => {
+    expect(rightToWorkPanel(shareCodeWaiting).note).toContain('gov.uk')
+    const passport = rightToWorkPanel(passportWaiting)
+    expect(passport.note).toContain('passport')
+    expect(passport.note).not.toMatch(/gov\.uk|code/)
+  })
+
+  it('records the check that waits, a first one or a renewal', () => {
+    expect(rightToWorkPanel(shareCodeWaiting).record).toEqual({
+      method: 'SHARE_CODE',
+      direct: false,
+    })
+    expect(rightToWorkPanel(passportWaiting).record).toEqual({
+      method: 'MANUAL_PASSPORT',
+      direct: false,
+    })
+    expect(rightToWorkPanel(renewal('SHARE_CODE')).record).toEqual({
+      method: 'SHARE_CODE',
+      direct: false,
+    })
+    expect(rightToWorkPanel(renewal('MANUAL_PASSPORT')).record).toEqual({
+      method: 'MANUAL_PASSPORT',
+      direct: false,
+    })
+  })
+
+  it('names the kind of renewal that waits, not the one on file', () => {
+    expect(rightToWorkPanel(renewal('MANUAL_PASSPORT')).check).toBe(
+      RIGHT_TO_WORK_CHECKS.MANUAL_PASSPORT,
+    )
+  })
+
+  it('lets a passport check be recorded directly while nothing waits', () => {
+    for (const view of [
+      null,
+      check({}),
+      check({ status: 'FAILED', method: 'SHARE_CODE' }),
+      check({ status: 'EXPIRED', method: 'SHARE_CODE' }),
+      check({ status: 'VERIFIED', method: 'SHARE_CODE' }),
+      check({ status: 'VERIFIED', method: 'SHARE_CODE', recheckDue: true }),
+    ]) {
+      expect(rightToWorkPanel(view).record).toEqual({
+        method: 'MANUAL_PASSPORT',
+        direct: true,
+      })
+    }
+  })
+
+  it('leaves the result of a provider to the provider', () => {
+    const panel = rightToWorkPanel(
+      check({ status: 'PENDING', method: 'PASSPORT', pendingMethod: 'PASSPORT' }),
+    )
+    expect(panel.record).toBeNull()
+    expect(panel.check?.label).toContain('provider')
+  })
+
+  it('shows the kind of check behind the result on file', () => {
+    expect(
+      rightToWorkPanel(check({ status: 'VERIFIED', method: 'MANUAL_PASSPORT' })).check?.label,
+    ).toBe('British or Irish passport, manual check')
+    expect(rightToWorkPanel(check({})).check).toBeNull()
+  })
+
+  it('never tells a worker who can use a passport that only a share code will do', () => {
+    for (const status of ['NOT_STARTED', 'FAILED', 'EXPIRED']) {
+      expect(rightToWorkPanel(check({ status })).note).toContain('passport')
+    }
+    expect(
+      rightToWorkPanel(check({ status: 'VERIFIED', recheckDue: true })).note,
+    ).toContain('passport')
+  })
+})
+
+describe('rightToWorkCheckLabel', () => {
+  it('names each kind of check, and nothing for none or one it does not know', () => {
+    expect(rightToWorkCheckLabel('SHARE_CODE')).toBe('Share code')
+    expect(rightToWorkCheckLabel('MANUAL_PASSPORT')).toBe(
+      'British or Irish passport, manual check',
+    )
+    expect(rightToWorkCheckLabel(null)).toBeNull()
+    expect(rightToWorkCheckLabel('SOMETHING_NEW')).toBeNull()
+  })
+})
+
+describe('recordQuestion', () => {
+  const ask = (patch: Partial<Parameters<typeof recordQuestion>[0]> = {}) =>
+    recordQuestion({
+      method: 'MANUAL_PASSPORT',
+      passed: true,
+      expiresAt: null,
+      standing: false,
+      ...patch,
+    })
+
+  it('asks about the passport, never about a code', () => {
+    for (const passed of [true, false]) {
+      expect(ask({ passed })).toContain('passport')
+    }
+    expect(ask()).not.toMatch(/gov\.uk|code/)
+  })
+
+  it('asks whether the admin saw the passport before it is recorded as passed', () => {
+    expect(ask()).toMatch(/seen/)
+  })
+
+  it('says so when Failed takes a standing right away', () => {
+    expect(ask({ passed: false, standing: true })).toContain('Verified tick')
+    expect(ask({ passed: false, standing: false })).not.toContain('Verified tick')
+  })
+
+  it('gives the end date when there is one', () => {
+    const expiresAt = new Date(2027, 2, 4, 23, 59, 59, 999).toISOString()
+    expect(ask({ expiresAt })).toContain('4 Mar 2027')
+    expect(ask({ method: 'SHARE_CODE', expiresAt })).toContain('4 Mar 2027')
+  })
+
+  it('keeps the share code questions about the code', () => {
+    expect(ask({ method: 'SHARE_CODE' })).toContain('gov.uk shows no time limit')
+    expect(ask({ method: 'SHARE_CODE', passed: false })).toContain('share code')
+  })
+})
+
+describe('recordedMessage', () => {
+  it('says what is still missing before the tick shows', () => {
+    expect(recordedMessage({ passed: true, taxDetailsComplete: true })).toBe(
+      'Recorded as passed.',
+    )
+    expect(recordedMessage({ passed: true, taxDetailsComplete: false })).toContain(
+      'tax details',
+    )
+    expect(recordedMessage({ passed: false, taxDetailsComplete: false })).toBe(
+      'Recorded as failed.',
+    )
   })
 })
 
@@ -103,7 +265,14 @@ describe('passedDates', () => {
 
 describe('rightToWorkErrorMessage', () => {
   it('puts the API codes in plain words and passes anything else through', () => {
-    expect(rightToWorkErrorMessage('RIGHT_TO_WORK_NOT_SUBMITTED')).toMatch(/no share code/)
+    for (const code of [
+      'RIGHT_TO_WORK_NOT_SUBMITTED',
+      'RIGHT_TO_WORK_SHARE_CODE_WAITING',
+      'RIGHT_TO_WORK_METHOD_INVALID',
+    ]) {
+      expect(rightToWorkErrorMessage(code)).not.toContain(code)
+    }
+    expect(rightToWorkErrorMessage('RIGHT_TO_WORK_SHARE_CODE_WAITING')).toContain('share code')
     expect(rightToWorkErrorMessage('Network down')).toBe('Network down')
   })
 })

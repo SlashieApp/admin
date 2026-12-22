@@ -21,6 +21,7 @@ import {
   userListPath,
   usersEmptyMessage,
   usersIntro,
+  waitingCheckLabel,
   type UserListFilters,
   type UserListRow,
 } from '@/lib/userList'
@@ -72,6 +73,13 @@ export function UsersTable() {
 
   const visible = sortUsers(rows, filters)
 
+  /** Only in the waiting list: which kind of check each worker waits for. */
+  const waitingCheckColumn: DataColumn<UserHit> = {
+    key: 'check',
+    header: 'Check waiting',
+    render: (user) => <WaitingCheck user={user} />,
+  }
+
   const columns: DataColumn<UserHit>[] = [
     {
       key: 'name',
@@ -89,6 +97,7 @@ export function UsersTable() {
       sortKey: 'email',
       render: (user) => user.email,
     },
+    ...(filters.rtw === 'waiting' ? [waitingCheckColumn] : []),
     {
       key: 'role',
       header: 'Role',
@@ -205,7 +214,9 @@ export function UsersTable() {
         onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
         loading={busy}
         empty={usersEmptyMessage(filters)}
-        renderCard={(user) => <UserCard user={user} />}
+        renderCard={(user) => (
+          <UserCard user={user} waiting={filters.rtw === 'waiting'} />
+        )}
         footer={
           <TablePager
             shown={visible.length}
@@ -238,7 +249,7 @@ export function UsersTable() {
   )
 }
 
-function UserCard({ user }: { user: UserListRow }) {
+function UserCard({ user, waiting }: { user: UserListRow; waiting: boolean }) {
   return (
     <>
       <div className="card-top">
@@ -255,6 +266,16 @@ function UserCard({ user }: { user: UserListRow }) {
         {user.email}
         {isWorkerUser(user) ? ' · worker' : ''}
       </p>
+      {waiting ? (
+        <p>
+          <WaitingCheck user={user} />
+        </p>
+      ) : null}
     </>
   )
+}
+
+function WaitingCheck({ user }: { user: UserListRow }) {
+  const label = waitingCheckLabel(user)
+  return label ? <span className="pill pill-warn">{label}</span> : <>—</>
 }

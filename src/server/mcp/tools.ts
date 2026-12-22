@@ -1,4 +1,4 @@
-import type { AdminUpdateTaskInput } from '@codegen/schema'
+import type { AdminUpdateTaskInput, AdminWorkerHistoryQuery } from '@codegen/schema'
 import {
   Currency as CurrencyEnum,
   TaskBudgetType as BudgetTypeEnum,
@@ -43,6 +43,12 @@ import {
   type ReportTargetType,
 } from '@/lib/reports'
 import {
+  passedDates,
+  type RecordableMethod,
+  rightToWorkCheckLabel,
+  rightToWorkErrorMessage,
+} from '@/lib/rightToWork'
+import {
   taskSuspensionResult,
   userDisabledResult,
 } from '@/lib/suspension'
@@ -57,6 +63,7 @@ import {
   AdminFeedbackSummary,
   AdminFeedbacks,
   AdminOpsSummary,
+  AdminRecordRightToWorkCheck,
   AdminReports,
   AdminSendSystemFlash,
   AdminSetTaskSuspended,
@@ -68,8 +75,9 @@ import {
   AdminUpdateReportStatus,
   AdminUpdateTask,
   AdminUpdateUser,
-  AdminUserDetail,
+  AdminUserForAssistant,
   AdminUsers,
+  AdminWorkerHistory,
   PopularTaskCategories,
 } from '@/graphql/operations'
 
@@ -175,10 +183,11 @@ const BUDGET_TYPES = Object.values(BudgetTypeEnum)
 const BUDGET_UNITS = [...TASK_BUDGET_UNITS]
 const PAYMENT_METHODS = Object.values(PaymentEnum)
 const LENGTHS = ['1m', '3m', '6m', '1y', 'date', 'never'] as const
+const RIGHT_TO_WORK_METHODS: RecordableMethod[] = ['SHARE_CODE', 'MANUAL_PASSPORT']
 const COHORT_KEYS = ANNOUNCEMENT_COHORTS.map((row) => row.key)
 
 export const INSTRUCTIONS =
-  'Slashie admin tools. They do what the Slashie admin panel can do, through the same Apollo @admin API. Read the dashboard, tasks (quotes and bookings are on the task), users and workers, reports, and product feedback. Write only what the panel can change: god-mode task and user fields, suspend or unsuspend a task, disable or re-enable a user, give or end Slashie Pro, report and feedback status, and announcements. There is no account deletion, no quote or booking edit, and no feedback email. Disable, suspend, ending Pro, giving Pro, and a real announcement all need confirm: true. Announcements have no send-to-everyone: dry-run first (the default).'
+  'Slashie admin tools. They do what the Slashie admin panel can do, through the same Apollo @admin API. Read the dashboard, tasks (quotes and bookings are on the task), users and workers, reports, and product feedback. Write only what the panel can change: god-mode task and user fields, suspend or unsuspend a task, disable or re-enable a user, give or end Slashie Pro, the result of a right to work check a person has done, report and feedback status, and announcements. There is no account deletion, no quote or booking edit, and no feedback email. Disable, suspend, ending Pro, giving Pro, a right to work result, and a real announcement all need confirm: true. A worker’s share code and date of birth are never returned: a person does that check in the panel. Announcements have no send-to-everyone: dry-run first (the default).'
 
 type ToolRun = (client: AdminMcpClient, args: unknown) => Promise<unknown>
 
@@ -214,6 +223,9 @@ const END_PRO_BECAUSE =
 
 const GIVE_PRO_BECAUSE =
   'This gives Slashie Pro, which reads like a paid plan with no auto-renew. Stripe is not changed, so a worker who already pays keeps paying.'
+
+const RIGHT_TO_WORK_BECAUSE =
+  'This records a check a person has already done: a share code they looked up on gov.uk, or a British or Irish passport they have seen. Never record a result that nobody gave you. Passed shows the Verified tick once tax details are on file too. Failed on a worker who is verified now takes the tick away, unless a new check was waiting beside a right that still stands.'
 
 const SEND_BECAUSE =
   'This sends the announcement now. It lands in each person’s Slashie messages with a push and cannot be taken back. If this call fails or times out, do not send again blindly: it may already have gone out.'
@@ -294,11 +306,15 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'list_users',
     title: 'List users',
     description:
-      'People the admin panel lists (adminUsers), newest first. Workers are users: pass isWorker true for the Worker filter. search matches name or email, and a 24-character hex id also matches the user id. Does not apply the panel’s column sort.',
+      'People the admin panel lists (adminUsers), newest first. Workers are users: pass isWorker true for the Worker filter. search matches name or email, and a 24-character hex id also matches the user id. rightToWorkWaiting true lists only workers whose right to work waits for a check, longest wait first; worker.verification.rightToWork.pendingMethod says which kind: SHARE_CODE, or MANUAL_PASSPORT for a British or Irish passport a person checks by hand. Does not apply the panel’s column sort.',
     inputSchema: schema({
       search: { type: 'string' },
       disabled: { type: 'boolean', description: 'True: disabled accounts only. False: enabled only.' },
       isWorker: { type: 'boolean', description: 'True: workers only. False: people who are not workers.' },
+      rightToWorkWaiting: {
+        type: 'boolean',
+        description: 'True: only workers whose right to work waits for a check.',
+      },
       from: { type: 'string', description: 'Joined on or after YYYY-MM-DD (UTC).' },
       to: { type: 'string', description: 'Joined on or before YYYY-MM-DD (UTC).' },
       ...PAGE,
@@ -310,7 +326,7 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'get_user',
     title: 'Get a user',
     description:
-      'One person (adminUsers by id), including their worker profile when they have one, Slashie Pro (membership and adminPro), and tasks they posted. The user id is not the worker profile id.',
+      'One person (adminUsers by id), including their worker profile when they have one, Slashie Pro (membership and adminPro), and tasks they posted. For a worker: how finished the profile is (publishState, profileGaps, setupProgress) and their checks (verification): the right to work status, how it is checked (method) and what waits for a check now (pendingMethod), whether tax details are on file, and what is missing. The share code and the date of birth are never returned. For quotes, jobs and reviews use get_worker_history. The user id is not the worker profile id.',
     inputSchema: schema(
       { id: { type: 'string', description: 'User id.' } },
       ['id'],
@@ -319,13 +335,34 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     run: getUser,
   },
   {
+    name: 'get_worker_history',
+    title: 'Get a worker’s history',
+    description:
+      'A worker’s quotes (every status, withdrawn and closed ones included, each with its task), finished jobs, and public reviews, newest first. quotesSentCount leaves withdrawn quotes out, so it can be lower than the quotes listed. Pass the user id, not the worker profile id.',
+    inputSchema: schema(
+      {
+        userId: { type: 'string', description: 'User id, not the worker profile id.' },
+        first: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'How many of each. Defaults to 20.',
+        },
+      },
+      ['userId'],
+    ),
+    annotations: READ_ONLY,
+    run: getWorkerHistory,
+  },
+  {
     name: 'list_reports',
     title: 'List reports',
     description:
-      'Trust-and-safety inbox (adminReports). Every type is listed by default (TASK, WORKER, USER, REVIEW, MESSAGE), matching the panel. Pass one targetType to narrow it. When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
+      'Trust-and-safety inbox (adminReports). Every type is listed by default (TASK, WORKER, USER, REVIEW, MESSAGE), matching the panel. Pass one targetType to narrow it. about is a user id: only reports about that person, which means their account, their worker profile, the tasks they posted, and the reviews and messages they wrote. When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
     inputSchema: schema({
       status: { type: 'string', enum: [...REPORT_STATUSES, 'ALL'] },
       targetType: { type: 'string', enum: [...REPORT_TARGET_TYPES, 'ALL'] },
+      about: { type: 'string', description: 'User id. Only reports about this person.' },
       ...PAGE,
     }),
     annotations: READ_ONLY,
@@ -347,6 +384,7 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     inputSchema: schema({
       status: { type: 'string', enum: [...FEEDBACK_STATUSES, 'ALL'] },
       category: { type: 'string', enum: [...FEEDBACK_CATEGORIES, 'ALL'] },
+      email: { type: 'string', description: 'Only feedback left with this email address.' },
       ...PAGE,
     }),
     annotations: READ_ONLY,
@@ -543,6 +581,31 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     ),
     annotations: SUSPEND,
     run: endWorkerPro,
+  },
+  {
+    name: 'record_right_to_work',
+    title: 'Record a right to work check',
+    description: `Record Passed or Failed for a worker’s right to work (adminRecordRightToWorkCheck), the same control as the user page. ${RIGHT_TO_WORK_BECAUSE} method says which check it was: SHARE_CODE needs a share code waiting; MANUAL_PASSPORT works when the worker asked for a passport check or when nothing is waiting, and is refused while a share code waits. endsOn and recheckOn are only for a right gov.uk shows with a time limit: leave them out for a British or Irish passport, even one that has run out. Pass the user id, not the worker profile id. Needs confirm: true.`,
+    inputSchema: schema(
+      {
+        userId: { type: 'string', description: 'User id, not the worker profile id.' },
+        method: { type: 'string', enum: RIGHT_TO_WORK_METHODS },
+        passed: { type: 'boolean', description: 'True: Passed. False: Failed.' },
+        endsOn: {
+          type: 'string',
+          description: 'YYYY-MM-DD. The last day of a time-limited right. Only with passed: true.',
+        },
+        recheckOn: {
+          type: 'string',
+          description:
+            'YYYY-MM-DD. When to ask for a new check. Needs endsOn. Defaults to 30 days before it.',
+        },
+        confirm: CONFIRM,
+      },
+      ['userId', 'method', 'passed', 'confirm'],
+    ),
+    annotations: SUSPEND,
+    run: recordRightToWork,
   },
   {
     name: 'update_report_status',
@@ -777,6 +840,7 @@ async function listUsers(client: AdminMcpClient, args: unknown) {
     'search',
     'disabled',
     'isWorker',
+    'rightToWorkWaiting',
     'from',
     'to',
     'first',
@@ -788,7 +852,7 @@ async function listUsers(client: AdminMcpClient, args: unknown) {
     q: optString(record, 'search'),
     disabled: disabled === true ? 'yes' : disabled === false ? 'no' : 'all',
     worker: isWorker === true ? 'yes' : isWorker === false ? 'no' : 'all',
-    rtw: 'all',
+    rtw: optBoolean(record, 'rightToWorkWaiting') ? 'waiting' : 'all',
     from: optDay(record, 'from'),
     to: optDay(record, 'to'),
     after: optString(record, 'after'),
@@ -809,14 +873,40 @@ async function getUser(client: AdminMcpClient, args: unknown) {
   const id = requireId(argsOf(args, ['id']))
   const data = await client.graphql<{
     adminUsers: { items: unknown[] }
-  }>(AdminUserDetail, { id })
+  }>(AdminUserForAssistant, { id })
   const user = data.adminUsers?.items?.[0]
   if (!user) throw new Error('User not found.')
   return { user }
 }
 
+async function getWorkerHistory(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, ['userId', 'first'])
+  const userId = requireId(record, 'userId')
+  const first = optInt(record, 'first', { min: 1, max: 100 }) ?? 20
+  const data = await client.graphql<AdminWorkerHistoryQuery>(AdminWorkerHistory, {
+    id: userId,
+    first,
+  })
+  const user = data.adminUsers?.items?.[0]
+  if (!user) throw new Error('User not found.')
+  const worker = user.worker
+  if (!worker) throw new Error('This user is not a worker.')
+  return {
+    userId: user.id,
+    workerId: worker.id,
+    quotesSentCount: worker.quotesSentCount,
+    quotes: worker.adminQuotes,
+    completedJobsCount: worker.completedJobsCount,
+    jobs: worker.completedJobs,
+    ratingSummary: worker.ratingSummary,
+    // The API answers every review; the page size applies to all three lists.
+    reviewsCount: worker.reviews.length,
+    reviews: worker.reviews.slice(0, first),
+  }
+}
+
 async function listReports(client: AdminMcpClient, args: unknown) {
-  const record = argsOf(args, ['status', 'targetType', 'first', 'after'])
+  const record = argsOf(args, ['status', 'targetType', 'about', 'first', 'after'])
   const status =
     optEnum<ReportStatus | 'ALL'>(record, 'status', [...REPORT_STATUSES, 'ALL']) ??
     'ALL'
@@ -828,6 +918,7 @@ async function listReports(client: AdminMcpClient, args: unknown) {
   const variables = toAdminReportsVariables({
     status,
     targetType,
+    about: optString(record, 'about') || null,
     first: pageSize(record),
     after: optString(record, 'after') || null,
   })
@@ -858,7 +949,7 @@ async function feedbackSummary(client: AdminMcpClient, args: unknown) {
 }
 
 async function listFeedback(client: AdminMcpClient, args: unknown) {
-  const record = argsOf(args, ['status', 'category', 'first', 'after'])
+  const record = argsOf(args, ['status', 'category', 'email', 'first', 'after'])
   const status =
     optEnum<FeedbackStatus | 'ALL'>(record, 'status', [
       ...FEEDBACK_STATUSES,
@@ -872,6 +963,7 @@ async function listFeedback(client: AdminMcpClient, args: unknown) {
   const variables = toAdminFeedbacksVariables({
     status,
     category,
+    email: optString(record, 'email') || null,
     first: pageSize(record),
     after: optString(record, 'after') || null,
   })
@@ -1176,6 +1268,48 @@ async function endWorkerPro(client: AdminMcpClient, args: unknown) {
   return {
     userId: data.adminEndWorkerPro.id,
     message: 'Slashie Pro ended. Nothing changed in Stripe.',
+  }
+}
+
+async function recordRightToWork(client: AdminMcpClient, args: unknown) {
+  const record = argsOf(args, [
+    'userId',
+    'method',
+    'passed',
+    'endsOn',
+    'recheckOn',
+    'confirm',
+  ])
+  requireConfirm(record, RIGHT_TO_WORK_BECAUSE)
+  const userId = requireId(record, 'userId')
+  const method = optEnum(record, 'method', RIGHT_TO_WORK_METHODS)
+  if (!method) throw new ToolInputError('method is required.')
+  const passed = requireBoolean(record, 'passed')
+  const endsOn = optDay(record, 'endsOn')
+  const recheckOn = optDay(record, 'recheckOn')
+  if (!passed && (endsOn || recheckOn)) {
+    throw new ToolInputError('endsOn and recheckOn only go with passed: true.')
+  }
+  const dates = passedDates(endsOn, recheckOn)
+  if ('error' in dates) throw new ToolInputError(dates.error)
+  try {
+    await client.graphql(AdminRecordRightToWorkCheck, {
+      userId,
+      method,
+      passed,
+      ...dates,
+    })
+  } catch (error) {
+    throw new Error(
+      rightToWorkErrorMessage(error instanceof Error ? error.message : ''),
+    )
+  }
+  return {
+    userId,
+    method,
+    passed,
+    ...dates,
+    message: `${rightToWorkCheckLabel(method)}: recorded as ${passed ? 'passed' : 'failed'}.`,
   }
 }
 

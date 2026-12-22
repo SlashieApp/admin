@@ -72,6 +72,17 @@ export type Admin = {
   userId?: Maybe<Scalars['ID']['output']>;
 };
 
+export type AdminAddLlmKeyInput = {
+  defaultModel?: InputMaybe<Scalars['String']['input']>;
+  /** Makes it the default in place of the current one. The first key always is. */
+  isDefault?: InputMaybe<Scalars['Boolean']['input']>;
+  /** The provider's API key. Kept encrypted and never returned. */
+  key: Scalars['String']['input'];
+  /** 1 to 60 characters. */
+  label: Scalars['String']['input'];
+  provider: LlmProvider;
+};
+
 /**
  * A key an AI assistant uses to call the `@admin` operations through the admin
  * MCP (BE-165). The key itself is shown once, when it is made; only its
@@ -190,6 +201,46 @@ export type AdminFeedbackSummary = {
 };
 
 /**
+ * An AI provider's API key for the agent in the admin panel (BE-174): Slashie's
+ * own account at Anthropic, OpenAI and so on. Not an `AdminAiKey`, which lets
+ * an outside assistant call this API.
+ *
+ * Stored encrypted (AES-256-GCM). The key itself is on no type and in no list.
+ * Every admin sees and uses the same keys. While there is any key, exactly one
+ * has `isDefault`.
+ */
+export type AdminLlmKey = {
+  /** Email of the admin who added the key. */
+  addedBy: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  /**
+   * The model a new chat starts with, by the provider's own name for it. Null:
+   * none chosen.
+   */
+  defaultModel?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** The key a new chat starts with. */
+  isDefault: Scalars['Boolean']['output'];
+  label: Scalars['String']['output'];
+  /** The last 4 characters of the key, to tell keys apart. */
+  last4: Scalars['String']['output'];
+  /** The last time the agent used the key, to the nearest minute. Null: never. */
+  lastUsedAt?: Maybe<Scalars['DateTime']['output']>;
+  provider: LlmProvider;
+  /** When the key was last swapped for a new one (`adminReplaceLlmKey`). */
+  replacedAt?: Maybe<Scalars['DateTime']['output']>;
+};
+
+export type AdminOpenLlmKeyPayload = {
+  /**
+   * The whole key. For the admin panel's server only; never send it to a
+   * browser and never log it.
+   */
+  key: Scalars['String']['output'];
+  llmKey: AdminLlmKey;
+};
+
+/**
  * A ranged Mongo count plus the immediately preceding window of the same length.
  * `percentChange` is `((current - previous) / previous) * 100`. Null when previous
  * is 0 and current is not (undefined % from zero). 0 when both are 0.
@@ -259,8 +310,9 @@ export type AdminOpsSummary = {
   /** Trust reports with `createdAt` in the window (any status). */
   reportsSubmitted: AdminOpsMetric;
   /**
-   * Point-in-time: workers with a right to work share code waiting for a check
-   * (a first code or a renewal code).
+   * Point-in-time: workers waiting for an admin to check their right to work, by
+   * share code (BE-164) or by a manual passport check (BE-174). The same workers
+   * `adminUsers(rightToWorkWaiting: true)` lists.
    */
   rightToWorkWaiting: Scalars['Int']['output'];
   /** Point-in-time: every `TaskStatus` and its current document count. */
@@ -464,6 +516,15 @@ export type AdminUnlimited = {
   grantedAt: Scalars['DateTime']['output'];
   grantedBy?: Maybe<Scalars['String']['output']>;
   until?: Maybe<Scalars['DateTime']['output']>;
+};
+
+/** A field left out stays as it is. */
+export type AdminUpdateLlmKeyInput = {
+  /** Null or empty clears it. */
+  defaultModel?: InputMaybe<Scalars['String']['input']>;
+  /** True makes it the default. False does nothing: choose another key instead. */
+  isDefault?: InputMaybe<Scalars['Boolean']['input']>;
+  label?: InputMaybe<Scalars['String']['input']>;
 };
 
 /**
@@ -837,6 +898,15 @@ export type LinkLoginMethodInput = {
   oauthToken: Scalars['String']['input'];
 };
 
+/** A company whose AI models the agent in the admin panel can use (BE-174). */
+export enum LlmProvider {
+  Anthropic = 'ANTHROPIC',
+  GoogleGemini = 'GOOGLE_GEMINI',
+  Openai = 'OPENAI',
+  Openrouter = 'OPENROUTER',
+  Xai = 'XAI'
+}
+
 export type Location = {
   /** Free-text or structured address line when present. */
   address?: Maybe<Scalars['String']['output']>;
@@ -940,6 +1010,15 @@ export type Mutation = {
    */
   addQuote: Quote;
   /**
+   * Saves an AI provider's key for the agent in the admin panel (BE-174).
+   * Nothing is sent to the provider. Errors: `LLM_KEY_LABEL_REQUIRED`,
+   * `LLM_KEY_LABEL_TOO_LONG`, `LLM_KEY_INVALID` (not 12 to 1000 printable
+   * characters without spaces), `LLM_KEY_MODEL_INVALID`,
+   * `LLM_KEY_STORAGE_UNAVAILABLE` (this server has no encryption key, so
+   * nothing was stored).
+   */
+  adminAddLlmKey: AdminLlmKey;
+  /**
    * Makes an AI key (BE-165) and returns it once. `name` is 1 to 60 characters
    * after trimming. Signed-in admins only: a request made with an AI key gets
    * `AI_KEY_CANNOT_MANAGE_KEYS`. Errors: `AI_KEY_NAME_REQUIRED`,
@@ -964,6 +1043,11 @@ export type Mutation = {
    */
   adminDeleteForGood: AdminDeleteResult;
   /**
+   * Deletes a key for good (BE-174) and returns its id. When it was the
+   * default, the newest key left becomes the default.
+   */
+  adminDeleteLlmKey: Scalars['ID']['output'];
+  /**
    * Ends an admin-given Slashie Pro now (BE-117). A no-op when there is none.
    * Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`.
    */
@@ -976,15 +1060,42 @@ export type Mutation = {
   /** Ops soft-hide. Keeps the row. Does not add the author review-then-delete flag. */
   adminHideReview: Review;
   /**
-   * Records the result of a right to work share code checked on gov.uk
-   * (BE-158). `expiresAt` is the end of a time-limited right (null: no time
-   * limit). `recheckAt` defaults to 30 days before it. The code and the date of
-   * birth to check with are on the user's `worker.verification` and
-   * `dateOfBirth`. Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`,
-   * `RIGHT_TO_WORK_NOT_SUBMITTED`, `INVALID_RIGHT_TO_WORK_EXPIRY`,
+   * Hands the admin panel's server the key itself, to call the provider with
+   * (BE-174), and marks it as used. Needs an admin's sign-in and the header
+   * `x-admin-server-secret`; without that header it is `LLM_KEY_SERVER_ONLY`, so
+   * a browser that holds the same sign-in cannot read a key back. Other errors:
+   * `LLM_KEY_NOT_FOUND`, `LLM_KEY_STORAGE_UNAVAILABLE`, `LLM_KEY_UNREADABLE`
+   * (stored under an encryption key this server no longer has).
+   */
+  adminOpenLlmKey: AdminOpenLlmKeyPayload;
+  /**
+   * Records the result of a right to work check an admin did: a share code
+   * checked on gov.uk (BE-158), or a British or Irish passport seen on a call or
+   * in person (BE-174). Keeps who checked it and when. `expiresAt` is the end of
+   * a time-limited right (null: no time limit; a British or Irish passport
+   * proves a right with no end, even if the passport itself runs out).
+   * `recheckAt` defaults to 30 days before it. The code and the date of birth to
+   * check with are on the user's `worker.verification` and `dateOfBirth`.
+   *
+   * `method` is the check that was done, so a result is never recorded for
+   * something else the worker sent in the meantime:
+   * - omitted: whatever is waiting;
+   * - `SHARE_CODE`: a share code must be waiting;
+   * - `MANUAL_PASSPORT`: a manual check that is waiting, or, when nothing is
+   *   waiting, a check done directly. Refused while a share code waits.
+   *
+   * Errors: `USER_NOT_FOUND`, `NOT_A_WORKER`, `RIGHT_TO_WORK_NOT_SUBMITTED`
+   * (what was named, or anything at all, is not waiting),
+   * `RIGHT_TO_WORK_SHARE_CODE_WAITING`, `RIGHT_TO_WORK_METHOD_INVALID` (a
+   * provider records `PASSPORT` itself), `INVALID_RIGHT_TO_WORK_EXPIRY`,
    * `INVALID_RIGHT_TO_WORK_RECHECK`.
    */
   adminRecordRightToWorkCheck: User;
+  /**
+   * Swaps the key itself for a new one from the same provider (BE-174). The old
+   * one is gone for good; label, default model and default stay.
+   */
+  adminReplaceLlmKey: AdminLlmKey;
   /**
    * Revokes an AI key for good (BE-165). Any signed-in admin can revoke any
    * key; a request made with an AI key gets `AI_KEY_CANNOT_MANAGE_KEYS`.
@@ -1040,6 +1151,11 @@ export type Mutation = {
   adminSetWorkerUnlimited: User;
   /** Set product-feedback status. Does not send the draft reply. */
   adminUpdateFeedbackStatus: Feedback;
+  /**
+   * Changes a key's label or default model, or makes it the default (BE-174).
+   * Errors: `LLM_KEY_NOT_FOUND` and those of `adminAddLlmKey`.
+   */
+  adminUpdateLlmKey: AdminLlmKey;
   /**
    * Set report status for the ops inbox. Same `reports` collection as BE-40
    * `updateReportStatus` (env allowlist). Does not require ADMIN_EMAILS.
@@ -1286,8 +1402,11 @@ export type Mutation = {
   /**
    * Delete my account. The account is disabled straight away and anonymised 30
    * days later unless restored. Open tasks are cancelled and pending quotes
-   * withdrawn (they stay that way after a restore). Emails a confirmation now, a
-   * reminder around day 25, and a notice when done.
+   * withdrawn (they stay that way after a restore). The other side is told as
+   * for `cancelTask` and `withdrawQuote`: each worker with a pending quote on a
+   * cancelled task gets `TASK_CANCELLED`, and each task owner gets
+   * `QUOTE_WITHDRAWN`. Emails a confirmation now, a reminder around day 25, and
+   * a notice when done.
    *
    * Re-auth: password accounts must pass `password` (behind the login rate limit
    * and lockout; wrong: `INVALID_CREDENTIALS`). Google / Apple-only accounts must
@@ -1320,6 +1439,16 @@ export type Mutation = {
    * new slots replace it, and the other party is asked instead (BE-125).
    */
   requestReschedule: Order;
+  /**
+   * Asks for a manual right to work check, for a worker with a British or Irish
+   * passport (BE-174), who cannot get a share code. Nothing is uploaded: an
+   * admin gets in touch, sees the passport on a call or in person, and records
+   * the result. It waits as `PENDING`, in place of a share code that was
+   * waiting. Asked again while it waits, it changes nothing. Asked while a
+   * verified right is due a recheck, it is kept as a renewal and the worker
+   * stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_ALREADY_VERIFIED`.
+   */
+  requestWorkerManualRightToWorkCheck: Worker;
   /**
    * Resend the verification email. Goes to `pendingEmail` when an email change is
    * waiting, otherwise to the unverified `email`. Rate-limited (max once per 2 minutes):
@@ -1528,6 +1657,11 @@ export type MutationAddQuoteArgs = {
 };
 
 
+export type MutationAdminAddLlmKeyArgs = {
+  input: AdminAddLlmKeyInput;
+};
+
+
 export type MutationAdminCreateAiKeyArgs = {
   name: Scalars['String']['input'];
 };
@@ -1536,6 +1670,11 @@ export type MutationAdminCreateAiKeyArgs = {
 export type MutationAdminDeleteForGoodArgs = {
   input: AdminDeleteInput;
   token: Scalars['String']['input'];
+};
+
+
+export type MutationAdminDeleteLlmKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -1554,11 +1693,23 @@ export type MutationAdminHideReviewArgs = {
 };
 
 
+export type MutationAdminOpenLlmKeyArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationAdminRecordRightToWorkCheckArgs = {
   expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  method?: InputMaybe<RightToWorkMethod>;
   passed: Scalars['Boolean']['input'];
   recheckAt?: InputMaybe<Scalars['DateTime']['input']>;
   userId: Scalars['ID']['input'];
+};
+
+
+export type MutationAdminReplaceLlmKeyArgs = {
+  id: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
 };
 
 
@@ -1599,6 +1750,12 @@ export type MutationAdminSetWorkerUnlimitedArgs = {
 export type MutationAdminUpdateFeedbackStatusArgs = {
   id: Scalars['ID']['input'];
   status: FeedbackStatus;
+};
+
+
+export type MutationAdminUpdateLlmKeyArgs = {
+  id: Scalars['ID']['input'];
+  input: AdminUpdateLlmKeyInput;
 };
 
 
@@ -2792,6 +2949,12 @@ export type Query = {
    */
   adminFeedbacks: FeedbackPage;
   /**
+   * The AI providers' keys for the agent in the admin panel, newest first
+   * (BE-174). Signed-in admins only: a request made with an AI key gets
+   * `AI_KEY_CANNOT_MANAGE_KEYS`, here and on every `…LlmKey` mutation.
+   */
+  adminLlmKeys: Array<AdminLlmKey>;
+  /**
    * Mongo-authoritative ops summary for the admin dashboard. Requires `@admin`.
    * Provide `range`, or both `dateFrom` and `dateTo` (half-open, UTC). When both
    * custom dates are set they override the preset window; `range` is still
@@ -2804,6 +2967,9 @@ export type Query = {
    * for reported tasks. `first` defaults to 50 (clamped 1–100). `after` is
    * the previous page's last report id. Does not require ADMIN_EMAILS.
    * `reporter` matches reporter email, profile name, or user id.
+   * `about` (BE-174) is a user id: only reports about that person, which means
+   * their account, their worker profile, and the tasks they posted and reviews
+   * and messages they wrote. Not an id: `USER_NOT_FOUND`.
    */
   adminReports: ReportPage;
   /**
@@ -2831,6 +2997,11 @@ export type Query = {
    * second query. Empty or omitted search returns the newest users. `first`
    * defaults to 50 (clamped 1–100). `after` is the previous page's last user id.
    * `disabled` / `isWorker` / date bounds are optional composed filters.
+   * `rightToWorkWaiting: true` (BE-164) returns only workers waiting for an
+   * admin to check their right to work (a share code, or a manual passport check
+   * (BE-174); a first check or a renewal), longest wait first instead of newest
+   * first; it composes with the other filters. `pendingMethod` on their
+   * `worker.verification.rightToWork` says which. False or omitted does nothing.
    */
   adminUsers: UserPage;
   /**
@@ -3002,6 +3173,7 @@ export type QueryAdminOpsSummaryArgs = {
 
 
 export type QueryAdminReportsArgs = {
+  about?: InputMaybe<Scalars['ID']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
   createdAfter?: InputMaybe<Scalars['DateTime']['input']>;
   createdBefore?: InputMaybe<Scalars['DateTime']['input']>;
@@ -3359,6 +3531,12 @@ export enum ReviewPartyRole {
 }
 
 export enum RightToWorkMethod {
+  /**
+   * A British or Irish passport, checked by an admin who meets or calls the
+   * worker (BE-174), until a provider is connected. No photo, copy or passport
+   * number is uploaded or kept.
+   */
+  ManualPassport = 'MANUAL_PASSPORT',
   /** A British or Irish passport, checked by a provider. */
   Passport = 'PASSPORT',
   /** A Home Office share code, checked by hand on gov.uk. */
@@ -4658,7 +4836,10 @@ export type WebPushSubscription = {
 
 /** Where one verification check stands (BE-158). */
 export enum WorkerCheckStatus {
-  /** A time-limited right to work has run out. The worker sends a new share code. */
+  /**
+   * A time-limited right to work has run out. The worker sends a new share code
+   * or asks for a manual passport check.
+   */
   Expired = 'EXPIRED',
   /** Checked and not passed. The worker can try again. */
   Failed = 'FAILED',
@@ -4872,18 +5053,29 @@ export type WorkerRightToWorkCheck = {
   checkedAt?: Maybe<Scalars['DateTime']['output']>;
   /** When a time-limited right ends. Null: no time limit, or not checked yet. */
   expiresAt?: Maybe<Scalars['DateTime']['output']>;
+  /** How the check `status` speaks of is done. Null: nothing sent yet. */
   method?: Maybe<RightToWorkMethod>;
   /** False until a passport provider is connected. */
   passportAvailable: Scalars['Boolean']['output'];
-  /** From this date the worker is asked for a new share code. */
+  /**
+   * What is waiting to be checked now (BE-174): a first check, or one that
+   * renews a right that still stands (`renewalPending`). Null: nothing is
+   * waiting.
+   */
+  pendingMethod?: Maybe<RightToWorkMethod>;
+  /** From this date the worker is asked for a new check. */
   recheckAt?: Maybe<Scalars['DateTime']['output']>;
   /**
-   * True from `recheckAt` until a new code is checked. Still verified until
+   * True from `recheckAt` until a new check is done. Still verified until
    * `expiresAt`.
    */
   recheckDue: Scalars['Boolean']['output'];
-  /** A new share code was sent for the recheck and is waiting to be checked. */
+  /**
+   * A new share code was sent, or a manual check asked for, for the recheck and
+   * is waiting. `pendingMethod` says which.
+   */
   renewalPending: Scalars['Boolean']['output'];
+  /** The code sent for the recheck. Null for a manual check. */
   renewalShareCode?: Maybe<Scalars['String']['output']>;
   /** The share code the worker sent, so they can see and correct it. */
   shareCode?: Maybe<Scalars['String']['output']>;
@@ -5014,7 +5206,7 @@ export type WorkerTaxDetailsStatus = {
 };
 
 export type WorkerVerification = {
-  /** All three checks are passed. */
+  /** Every check that counts is passed: nothing is in `missing`. */
   complete: Scalars['Boolean']['output'];
   /**
    * Whether quoting and booking need these checks now. While false, nothing is
@@ -5022,14 +5214,18 @@ export type WorkerVerification = {
    */
   gateEnabled: Scalars['Boolean']['output'];
   identity: WorkerIdentityCheck;
-  /** The checks still to pass, in order. */
+  /**
+   * The checks still to pass, in order. `IDENTITY` counts only once an ID
+   * provider is connected (BE-174), the same rule as `worker.isVerified`.
+   */
   missing: Array<WorkerVerificationCheck>;
   rightToWork: WorkerRightToWorkCheck;
   /**
    * Whether this server can store a share code and tax details (its encryption
    * key is set). While false, `submitWorkerRightToWorkShareCode` and
    * `setWorkerTaxDetails` are refused, so clients do not show those steps
-   * unless `gateEnabled` is true.
+   * unless `gateEnabled` is true. A manual passport check stores nothing secret
+   * and does not need it.
    */
   storageAvailable: Scalars['Boolean']['output'];
   taxDetails: WorkerTaxDetailsStatus;
@@ -5050,7 +5246,7 @@ export type WorkerVerificationSession = {
 
 /** Server settings for worker verification. No personal data. */
 export type WorkerVerificationSettings = {
-  /** Whether quoting and booking need the three checks now. */
+  /** Whether quoting and booking need the checks now. */
   gateEnabled: Scalars['Boolean']['output'];
   identityProviderAvailable: Scalars['Boolean']['output'];
   passportProviderAvailable: Scalars['Boolean']['output'];
@@ -5067,6 +5263,12 @@ export type Worker = {
    * Admin only.
    */
   adminPro?: Maybe<AdminPro>;
+  /**
+   * The quotes this worker has sent, newest first, for the admin panel (BE-174).
+   * Withdrawn and closed ones are included; older versions that a newer quote
+   * on the same task replaced are not. `first` is clamped to 1–100. Admin only.
+   */
+  adminQuotes: Array<Quote>;
   /**
    * The same as `adminPro`, under its old name.
    * @deprecated Use `adminPro` (BE-136).
@@ -5101,6 +5303,14 @@ export type Worker = {
    * `membership`, for the worker and ops only (BE-118).
    */
   hasPro: Scalars['Boolean']['output'];
+  /**
+   * True when this finished profile is hidden from other people because checks
+   * are missing (BE-168): the verification gate is on, setup is finished and
+   * the worker is not verified. `publishState` does not change for this, so
+   * the worker's own screens read both. For the worker only: false for anyone
+   * else, and always false while the gate is off.
+   */
+  hiddenForVerification: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   /**
    * Identity verification progress (Trust & verification card). Distinguishes
@@ -5247,6 +5457,11 @@ export type Worker = {
 };
 
 
+export type WorkerAdminQuotesArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
 export type WorkerCompletedJobsArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -5306,14 +5521,31 @@ export type AdminUsersQueryVariables = Exact<{
 }>;
 
 
-export type AdminUsersQuery = { adminUsers: { nextCursor?: string | null, items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null }> } };
+export type AdminUsersQuery = { adminUsers: { nextCursor?: string | null, items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, verification?: { complete: boolean, rightToWork: { status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null } } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null } }> } };
+
+export type UserDetailFieldsFragment = { id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, verification?: { complete: boolean, identity: { status: WorkerCheckStatus }, rightToWork: { status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean }, taxDetails: { complete: boolean, kind?: WorkerTaxDetailsKind | null } } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null } };
 
 export type AdminUserDetailQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type AdminUserDetailQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, verification?: { complete: boolean, identity: { status: WorkerCheckStatus }, rightToWork: { status: WorkerCheckStatus, shareCode?: string | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean, renewalShareCode?: string | null }, taxDetails: { complete: boolean, kind?: WorkerTaxDetailsKind | null } } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, profile: { dateOfBirth?: any | null, name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }> }> } };
+export type AdminUserDetailQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, verification?: { complete: boolean, rightToWork: { shareCode?: string | null, renewalShareCode?: string | null, status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean }, identity: { status: WorkerCheckStatus }, taxDetails: { complete: boolean, kind?: WorkerTaxDetailsKind | null } } | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, profile: { dateOfBirth?: any | null, name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }> }> } };
+
+export type AdminUserForAssistantQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminUserForAssistantQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, worker?: { id: string, publishState: WorkerPublishState, hiddenForVerification: boolean, profileGaps: Array<WorkerProfileGap>, qualifications: Array<string>, travelRadiusMiles?: number | null, portfolioUrls: Array<string>, quotesSentCount: number, completedJobsCount: number, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, setupProgress?: { isComplete: boolean, currentSubStep: string } | null, verification?: { gateEnabled: boolean, missing: Array<WorkerVerificationCheck>, complete: boolean, taxDetails: { dateOfBirthOnFile: boolean, complete: boolean, kind?: WorkerTaxDetailsKind | null }, identity: { status: WorkerCheckStatus }, rightToWork: { status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean } } | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null } }> } };
+
+export type AdminWorkerHistoryQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+  first: Scalars['Int']['input'];
+}>;
+
+
+export type AdminWorkerHistoryQuery = { adminUsers: { items: Array<{ id: string, worker?: { id: string, quotesSentCount: number, completedJobsCount: number, adminQuotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, closedAt?: any | null, price?: { amount: number, currency: Currency } | null, task: { id: string, title: string, categories: Array<string>, status: TaskStatus } }>, completedJobs: Array<{ taskId: string, title: string, categories: Array<string>, areaLabel?: string | null, completedAt: any, rating?: number | null }>, ratingSummary: { average?: number | null, count: number }, reviews: Array<{ id: string, stars: number, comment?: string | null, jobTitle?: string | null, createdAt: any }> } | null }> } };
 
 export type AdminUpdateTaskMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5350,6 +5582,7 @@ export type AdminSetWorkerProMutation = { adminSetWorkerPro: { id: string } };
 export type AdminRecordRightToWorkCheckMutationVariables = Exact<{
   userId: Scalars['ID']['input'];
   passed: Scalars['Boolean']['input'];
+  method: RightToWorkMethod;
   expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   recheckAt?: InputMaybe<Scalars['DateTime']['input']>;
 }>;
@@ -5377,6 +5610,7 @@ export type ReportFieldsFragment = { id: string, targetId: string, targetType: R
 export type AdminReportsQueryVariables = Exact<{
   status?: InputMaybe<ReportStatus>;
   targetType?: InputMaybe<ReportTargetType>;
+  about?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
@@ -5402,6 +5636,7 @@ export type AdminFeedbackSummaryQuery = { adminFeedbackSummary: { total: number,
 export type AdminFeedbacksQueryVariables = Exact<{
   status?: InputMaybe<FeedbackStatus>;
   category?: InputMaybe<FeedbackCategory>;
+  email?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;

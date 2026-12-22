@@ -9,6 +9,7 @@ import {
   sortUsers,
   toUserListQueryVariables,
   userListPath,
+  waitingCheckLabel,
   type UserListRow,
 } from './userList'
 
@@ -145,6 +146,26 @@ describe('right to work waiting filter', () => {
     )
     expect(usersEmptyMessage({ rtw: 'all' })).toBe('No users for this filter.')
     expect(usersIntro({ rtw: 'waiting' })).toContain('Longest wait first')
+  })
+
+  it('covers both kinds of check a person does by hand', () => {
+    expect(usersIntro({ rtw: 'waiting' })).toContain('share code')
+    expect(usersIntro({ rtw: 'waiting' })).toContain('passport')
+  })
+
+  it('labels each worker with the kind of check that waits', () => {
+    const waiting = (pendingMethod: string | null) =>
+      user({
+        id: '1',
+        email: 'pat@x.com',
+        worker: { id: 'w1', verification: { rightToWork: { pendingMethod } } },
+      })
+    expect(waitingCheckLabel(waiting('SHARE_CODE'))).toBe('Share code')
+    expect(waitingCheckLabel(waiting('MANUAL_PASSPORT'))).toBe(
+      'British or Irish passport, manual check',
+    )
+    expect(waitingCheckLabel(waiting(null))).toBeNull()
+    expect(waitingCheckLabel(user({ id: '2', email: 'lee@x.com' }))).toBeNull()
   })
 
   it('gives the dashboard a link that turns the filter on', () => {
