@@ -6,6 +6,7 @@ import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { AdminRecordRightToWorkCheck } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
+import { inWords } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
   codeToCheck,
@@ -20,6 +21,7 @@ import {
   rightToWorkErrorMessage,
   rightToWorkPanel,
 } from '@/lib/rightToWork'
+import { useWaiting } from '@/lib/waitingCounts'
 import type {
   AdminRecordRightToWorkCheckMutation,
   AdminUserDetailQuery,
@@ -52,6 +54,7 @@ export function WorkerRightToWork({
   dateOfBirth: unknown
   onChanged: () => void
 }) {
+  const { refresh: refreshWaiting } = useWaiting()
   const [done, setDone] = useState<string | null>(null)
 
   const verification = worker.verification
@@ -75,6 +78,8 @@ export function WorkerRightToWork({
           }),
         )
         onChanged()
+        // One fewer waits, so the menu counts again.
+        refreshWaiting()
       }}
     />
   ) : null
@@ -132,7 +137,7 @@ export function WorkerRightToWork({
         </div>
         <div>
           <dt>ID check</dt>
-          <dd>{verification?.identity.status ?? '—'}</dd>
+          <dd>{inWords(verification?.identity.status) || '—'}</dd>
         </div>
       </dl>
       {done ? (
