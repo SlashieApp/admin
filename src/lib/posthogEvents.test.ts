@@ -21,6 +21,7 @@ describe('DASHBOARD_PRODUCT_EVENTS', () => {
         'register_success',
         'login_success',
         'google_login_success',
+        'apple_login_success',
         'task_create_success',
         'task_view',
         'worker_setup_success',

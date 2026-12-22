@@ -61,12 +61,13 @@ export function PostHogAnalytics(props: Props) {
 
   return (
     <article className="section">
-      <h2>On the website, last 30 days</h2>
+      <h2>
+        {props.kind === 'user' ? 'What this person did' : 'What people did'},
+        last 30 days
+      </h2>
       <p className="muted">
-        {props.kind === 'user'
-          ? 'What this person did while signed in.'
-          : 'What people did on this task.'}{' '}
-        Only people who accept analytics cookies are counted.
+        On the website and in the app. Only people who accept analytics are
+        counted.
       </p>
       {loading ? <p className="muted">Loading…</p> : null}
       {error ? (

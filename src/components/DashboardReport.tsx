@@ -91,8 +91,8 @@ export function WebsiteNumbers({
     <>
       <h3 className="section-heading">On the website</h3>
       <p className="muted">
-        Only people who accept analytics cookies are counted, so the real
-        numbers are higher. The phone app is not counted here.
+        Only people who accept analytics are counted, so the real numbers are
+        higher. Most of what people do in the phone app is not counted yet.
       </p>
       <WebsiteBody product={product} />
     </>
