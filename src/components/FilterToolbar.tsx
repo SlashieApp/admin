@@ -136,7 +136,7 @@ export function FilterToolbar({
             </button>
           ) : null}
           {onClear ? (
-            <button type="button" className="btn btn-ghost" onClick={clear}>
+            <button type="button" className="btn" onClick={clear}>
               Clear
             </button>
           ) : null}

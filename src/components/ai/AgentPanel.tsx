@@ -34,7 +34,7 @@ export function AgentPanel() {
       </div>
     )
   }
-  if (!state.keys) return <p className="muted agent-note">Loading the agent…</p>
+  if (!state.keys) return <p className="muted">Loading the agent…</p>
   if (state.keys.length === 0) return <NoKeys />
   return (
     <div className="agent">
@@ -47,7 +47,7 @@ export function AgentPanel() {
 
 function NoKeys() {
   return (
-    <div className="agent-note stack">
+    <div className="stack">
       <p>
         The agent runs on your own key from an AI provider: Anthropic, OpenAI,
         Google, xAI or OpenRouter. There is none yet.
@@ -243,7 +243,7 @@ function Composer() {
       <textarea
         id={id}
         className="textarea"
-        rows={2}
+        rows={1}
         value={state.draft}
         placeholder={isReady(state) ? 'Ask the agent' : 'Pick a model first'}
         onChange={(event) => session.setDraft(event.target.value)}

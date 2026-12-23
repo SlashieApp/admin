@@ -25,20 +25,28 @@ import type {
 } from '@/lib/dashboardCharts'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 
+// The same values as in globals.css: a chart needs them as plain colours.
 const INK = '#0A1512'
-const MUTED = '#3F514B'
-const GRID = '#D7E0DC'
-const BRAND = '#00DC82'
-const PREVIOUS = '#6B7F77'
-const TREND = '#0B6B45'
+const MUTED = '#52525B'
+const LINE = '#E4E4E7'
+/** What is counted now. What it is measured against is grey. */
+const NOW = '#02A567'
+const BEFORE = '#A1A1AA'
+
+const tick = { fill: MUTED, fontSize: 12 }
+const baseline = { stroke: LINE }
 
 const tooltipStyle = {
   background: '#FFFFFF',
-  border: `1px solid ${GRID}`,
+  border: 0,
   borderRadius: 12,
+  boxShadow: 'var(--floating)',
   color: INK,
   fontSize: 13,
 }
+
+/** Behind the bar the pointer is on. */
+const tooltipBand = { fill: INK, fillOpacity: 0.04 }
 
 /** Names and numbers stay in the text colour; the mark beside them has the other. */
 const tooltipText = { color: INK }
@@ -63,7 +71,7 @@ export function VisitorsChart({ points }: { points: TrendPoint[] }) {
   const animate = !usePrefersReducedMotion()
   if (points.length === 0) return null
   return (
-    <article className="section chart-card">
+    <article className="section">
       <h3>People on the website each day</h3>
       <div
         className="chart-frame"
@@ -75,21 +83,33 @@ export function VisitorsChart({ points }: { points: TrendPoint[] }) {
             data={points}
             margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
           >
-            <CartesianGrid stroke={GRID} strokeDasharray="4 4" />
-            <XAxis dataKey="name" tick={{ fill: MUTED, fontSize: 12 }} />
+            <CartesianGrid stroke={LINE} vertical={false} />
+            <XAxis
+              dataKey="name"
+              tick={tick}
+              tickLine={false}
+              axisLine={baseline}
+            />
             <YAxis
               allowDecimals={false}
-              tick={{ fill: MUTED, fontSize: 12 }}
+              tick={tick}
+              tickLine={false}
+              axisLine={false}
               width={36}
             />
-            <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipText} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={tooltipText}
+              cursor={{ stroke: BEFORE }}
+            />
             <Line
               type="monotone"
               dataKey="users"
               name="People"
-              stroke={TREND}
+              stroke={NOW}
               strokeWidth={2}
-              dot={{ r: 3, fill: BRAND, stroke: TREND }}
+              dot={{ r: 3, fill: NOW, stroke: '#FFFFFF', strokeWidth: 1 }}
+              activeDot={{ r: 5, fill: NOW, stroke: '#FFFFFF', strokeWidth: 2 }}
               isAnimationActive={animate}
             />
           </LineChart>
@@ -108,7 +128,7 @@ export function ComparisonChart({ bars }: { bars: ComparisonBar[] }) {
   const animate = !usePrefersReducedMotion()
   if (bars.length === 0) return null
   return (
-    <article className="section chart-card">
+    <article className="section">
       <h3>This period and the one before</h3>
       <div
         className="chart-frame"
@@ -119,21 +139,38 @@ export function ComparisonChart({ bars }: { bars: ComparisonBar[] }) {
           <BarChart
             data={bars}
             margin={{ top: 24, right: 8, left: 0, bottom: 0 }}
+            barGap={2}
           >
-            <CartesianGrid stroke={GRID} strokeDasharray="4 4" />
-            <XAxis dataKey="name" tick={{ fill: MUTED, fontSize: 12 }} />
+            <CartesianGrid stroke={LINE} vertical={false} />
+            <XAxis
+              dataKey="name"
+              tick={tick}
+              tickLine={false}
+              axisLine={baseline}
+            />
             <YAxis
               allowDecimals={false}
-              tick={{ fill: MUTED, fontSize: 12 }}
+              tick={tick}
+              tickLine={false}
+              axisLine={false}
               width={36}
             />
-            <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipText} />
-            <Legend formatter={legendText} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={tooltipText}
+              cursor={tooltipBand}
+            />
+            <Legend
+              formatter={legendText}
+              iconSize={10}
+              wrapperStyle={{ fontSize: 13 }}
+            />
             <Bar
               dataKey="previous"
               name="Before"
-              fill={PREVIOUS}
-              radius={[8, 8, 0, 0]}
+              fill={BEFORE}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={32}
               isAnimationActive={animate}
             >
               <LabelList
@@ -146,8 +183,9 @@ export function ComparisonChart({ bars }: { bars: ComparisonBar[] }) {
             <Bar
               dataKey="current"
               name="This period"
-              fill={BRAND}
-              radius={[8, 8, 0, 0]}
+              fill={NOW}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={32}
               isAnimationActive={animate}
             >
               <LabelList
@@ -177,7 +215,7 @@ export function StatusChart({ bars }: { bars: StatusBar[] }) {
   const animate = !usePrefersReducedMotion()
   if (bars.length === 0) return null
   return (
-    <article className="section chart-card">
+    <article className="section">
       <h3>All tasks by status</h3>
       <div
         className="chart-frame chart-frame-status"
@@ -190,24 +228,33 @@ export function StatusChart({ bars }: { bars: StatusBar[] }) {
             data={bars}
             margin={{ top: 8, right: 36, left: 8, bottom: 0 }}
           >
-            <CartesianGrid stroke={GRID} strokeDasharray="4 4" />
+            <CartesianGrid stroke={LINE} horizontal={false} />
             <XAxis
               type="number"
               allowDecimals={false}
-              tick={{ fill: MUTED, fontSize: 12 }}
+              tick={tick}
+              tickLine={false}
+              axisLine={false}
             />
             <YAxis
               type="category"
               dataKey="name"
               width={80}
               tick={{ fill: INK, fontSize: 12 }}
+              tickLine={false}
+              axisLine={baseline}
             />
-            <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipText} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={tooltipText}
+              cursor={tooltipBand}
+            />
             <Bar
               dataKey="count"
               name="Tasks"
-              fill={BRAND}
-              radius={[0, 8, 8, 0]}
+              fill={NOW}
+              radius={[0, 4, 4, 0]}
+              maxBarSize={24}
               isAnimationActive={animate}
             >
               <LabelList
@@ -245,7 +292,7 @@ function KpiCard({ kpi, animate }: { kpi: KpiCardModel; animate: boolean }) {
   const spark = kpi.sparkline.map((value, index) => ({ i: index, v: value }))
 
   return (
-    <article className="metric metric-kpi">
+    <article className="metric">
       <p className="metric-label">{kpi.label}</p>
       <p className="metric-value">{kpi.current}</p>
       <p className={tone}>
@@ -259,9 +306,10 @@ function KpiCard({ kpi, animate }: { kpi: KpiCardModel; animate: boolean }) {
               <Area
                 type="monotone"
                 dataKey="v"
-                stroke={TREND}
-                fill={BRAND}
-                fillOpacity={0.22}
+                stroke={NOW}
+                strokeWidth={2}
+                fill={NOW}
+                fillOpacity={0.1}
                 isAnimationActive={animate}
               />
             </AreaChart>

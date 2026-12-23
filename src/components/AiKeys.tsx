@@ -238,7 +238,7 @@ export function AiKeys() {
       </div>
 
       <form
-        className="section stack form"
+        className="section"
         noValidate
         onSubmit={(event) => event.preventDefault()}
       >
@@ -267,7 +267,7 @@ export function AiKeys() {
             />
           </div>
           {nameError ? (
-            <button type="button" className="btn is-unavailable" disabled>
+            <button type="button" className="btn" disabled>
               Make a key
             </button>
           ) : (

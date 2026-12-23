@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { AdminTasks, AdminUpdateTask } from '@/graphql/operations'
@@ -22,7 +21,7 @@ import {
   taskToFormValues,
   type TaskEditFormValues,
 } from '@/lib/taskInput'
-import { TASKS_PATH, taskStatusLabel } from '@/lib/taskList'
+import { taskStatusLabel } from '@/lib/taskList'
 import { useFormValues } from '@/lib/useFormValues'
 import { Currency, TaskBudgetUnit } from '@codegen/schema'
 import type { TaskPaymentMethod } from '@codegen/schema'
@@ -31,13 +30,7 @@ import type {
   AdminUpdateTaskMutation,
 } from '@codegen/schema'
 
-type Props = {
-  taskId: string
-  hidePageHead?: boolean
-}
-
-export function TaskEditForm({ taskId, hidePageHead }: Props) {
-  const router = useRouter()
+export function TaskEditForm({ taskId }: { taskId: string }) {
   const { values, setValues, onLoaded, onSaved } =
     useFormValues<TaskEditFormValues>()
   const [hadPaymentMethods, setHadPaymentMethods] = useState(false)
@@ -115,22 +108,8 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
   if (!values) return <p className="muted">Task not found.</p>
 
   return (
-    <form className="stack form section" onSubmit={(e) => void onSubmit(e)}>
-      {hidePageHead ? (
-        <h2>Edit task</h2>
-      ) : (
-        <div className="page-head">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => router.push(TASKS_PATH)}
-          >
-            ← Tasks
-          </button>
-          <h1>Edit task</h1>
-          <p className="mono muted">{taskId}</p>
-        </div>
-      )}
+    <form className="section form" onSubmit={(e) => void onSubmit(e)}>
+      <h2>Edit task</h2>
 
       {saveError ? <p className="banner banner-error">{saveError}</p> : null}
       {saveOk ? <p className="banner banner-ok">{saveOk}</p> : null}
@@ -148,7 +127,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
       <label className="field">
         Description
         <textarea
-          className="input textarea"
+          className="textarea"
           value={values.description}
           onChange={(e) => patch('description', e.target.value)}
           rows={6}
@@ -181,7 +160,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
             onChange={(e) => patch('categories', e.target.value)}
             placeholder="Plumbing, Leaky tap"
           />
-          <span className="meta">Comma-separated, 1 to 10.</span>
+          <span className="field-hint">Comma-separated, 1 to 10.</span>
         </label>
       </div>
 
@@ -281,7 +260,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
             </label>
           ) : null}
         </div>
-        <p className="muted">
+        <p className="field-hint">
           Leave the amount empty to keep the budget as it is. An open budget
           has no amount.
         </p>
@@ -308,7 +287,7 @@ export function TaskEditForm({ taskId, hidePageHead }: Props) {
             {paymentMethodLabel(method)}
           </label>
         ))}
-        <p className="muted">
+        <p className="field-hint">
           The customer pays the worker directly. Tick every method the task
           accepts.
         </p>

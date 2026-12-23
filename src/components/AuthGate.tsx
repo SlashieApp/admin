@@ -40,9 +40,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <main id="main-content" className="main" tabIndex={-1}>
           <p className="muted">Checking you are signed in…</p>
           <div className="kpi-grid" aria-hidden>
-            <div className="metric skeleton-card" />
-            <div className="metric skeleton-card" />
-            <div className="metric skeleton-card" />
+            <div className="skeleton-card" />
+            <div className="skeleton-card" />
+            <div className="skeleton-card" />
           </div>
         </main>
       </div>

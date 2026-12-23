@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
+import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
@@ -163,15 +164,13 @@ export function TaskDossier({ taskId }: { taskId: string }) {
   return (
     <section className="stack">
       <div className="page-head">
-        <Link href={TASKS_PATH} className="btn btn-ghost">
-          ← Tasks
-        </Link>
+        <BackLink href={TASKS_PATH}>Tasks</BackLink>
         <h1>{task.title}</h1>
         <p className="mono muted">{taskId}</p>
         <div className="useful-links">
           <a
             href={liveUrl}
-            className="btn btn-ghost"
+            className="btn"
             target="_blank"
             rel="noreferrer"
           >
@@ -179,7 +178,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
             Open on slashie.app
           </a>
           {poster?.id ? (
-            <Link href={`/users/${poster.id}`} className="btn btn-ghost">
+            <Link href={`/users/${poster.id}`} className="btn">
               Person who posted it
             </Link>
           ) : null}
@@ -282,7 +281,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
           aria-labelledby="task-tab-admin"
           className="stack"
         >
-          <TaskEditForm taskId={taskId} hidePageHead />
+          <TaskEditForm taskId={taskId} />
         </div>
       ) : null}
     </section>
@@ -375,9 +374,9 @@ function OverviewPanel({
         {workers.length === 0 ? (
           <p className="muted">No worker has quoted or been booked yet.</p>
         ) : (
-          <ul className="list">
+          <ul className="rows">
             {workers.map((row) => (
-              <li key={row.id} className="card card-pad">
+              <li key={row.id}>
                 <div className="card-top">
                   {row.href ? (
                     <Link href={row.href} className="inline-link">
@@ -423,9 +422,9 @@ function QuotesPanel({
         {quotes.length === 0 ? (
           <p className="muted">No quotes yet.</p>
         ) : (
-          <ul className="list">
+          <ul className="rows">
             {quotes.map((quote) => (
-              <li key={quote.id} className="card card-pad">
+              <li key={quote.id}>
                 <div className="card-top">
                   <strong>{inWords(quote.status)}</strong>
                   <span className="pills">
@@ -434,7 +433,7 @@ function QuotesPanel({
                         {ACCOUNT_SUSPENDED_LABEL}
                       </span>
                     ) : null}
-                    <span className="pill">
+                    <span className="figure">
                       {formatMoney(quote.price?.amount, quote.price?.currency)}
                     </span>
                   </span>
@@ -470,9 +469,9 @@ function QuotesPanel({
         {sortedOrders.length === 0 ? (
           <p className="muted">No bookings yet.</p>
         ) : (
-          <ul className="list">
+          <ul className="rows">
             {sortedOrders.map((order, index) => (
-              <li key={order.id} className="card card-pad">
+              <li key={order.id}>
                 <div className="card-top">
                   <strong>{inWords(order.status)}</strong>
                   <span className="pills">
@@ -481,7 +480,7 @@ function QuotesPanel({
                         {index === 0 ? 'Latest' : 'Earlier'}
                       </span>
                     ) : null}
-                    <span className="pill">
+                    <span className="figure">
                       {formatMoney(
                         order.agreedPrice?.amount,
                         order.agreedPrice?.currency,
@@ -524,9 +523,9 @@ function ActivityPanel({
       {activity.length === 0 ? (
         <p className="muted">Nothing has happened on this task yet.</p>
       ) : (
-        <ul className="list">
+        <ul className="rows">
           {activity.map((row) => (
-            <li key={row.id} className="card card-pad">
+            <li key={row.id}>
               <div className="card-top">
                 <strong>{row.title}</strong>
                 <span className="pill">
@@ -569,7 +568,7 @@ function OrderTimes({ order }: { order: DossierOrder }) {
   }
   if (order.closedAt) rows.push(['Closed', formatWhen(order.closedAt)])
   return (
-    <dl className="kv">
+    <dl className="kv is-rows">
       {rows.map(([label, value], index) => (
         <div key={`${label}-${index}`}>
           <dt>{label}</dt>

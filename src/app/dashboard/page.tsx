@@ -35,9 +35,7 @@ export default async function DashboardPage({
       </div>
 
       <section className="stack" aria-labelledby="needs-you">
-        <h2 id="needs-you" className="section-heading">
-          Needs you
-        </h2>
+        <h2 id="needs-you">Needs you</h2>
         <Suspense fallback={<Loading />}>
           <Waiting />
         </Suspense>
@@ -45,9 +43,7 @@ export default async function DashboardPage({
 
       <section className="stack dashboard-doing" aria-labelledby="doing">
         <div className="section-head">
-          <h2 id="doing" className="section-heading">
-            How Slashie is doing
-          </h2>
+          <h2 id="doing">How Slashie is doing</h2>
           <RangeTabs range={range} />
         </div>
         <div className="stack dashboard-numbers">

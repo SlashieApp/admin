@@ -86,29 +86,24 @@ export function PostHogAnalytics(props: Props) {
       {data?.configured && !data.error && !loading ? (
         <>
           {data.counts.length ? (
-            <ul className="list">
+            <dl className="kv">
               {data.counts.map((row) => (
-                <li key={row.event} className="card card-pad">
-                  <div className="card-top">
-                    <strong>{productEventLabel(row.event)}</strong>
-                    <span className="pill">{row.count}</span>
-                  </div>
-                </li>
+                <div key={row.event}>
+                  <dt>{productEventLabel(row.event)}</dt>
+                  <dd className="figure">{row.count}</dd>
+                </div>
               ))}
-            </ul>
+            </dl>
           ) : (
             <p className="muted">Nothing in the last 30 days.</p>
           )}
           {data.events.length ? (
-            <ul className="list">
+            <ul className="rows sub-section">
               {data.events.map((row, index) => (
-                <li
-                  key={`${row.timestamp}-${row.event}-${index}`}
-                  className="card card-pad"
-                >
+                <li key={`${row.timestamp}-${row.event}-${index}`}>
                   <div className="card-top">
                     <strong>{productEventLabel(row.event)}</strong>
-                    <span className="pill">{formatWhen(row.timestamp)}</span>
+                    <span className="meta">{formatWhen(row.timestamp)}</span>
                   </div>
                   <p className="meta mono">{row.distinctId}</p>
                 </li>

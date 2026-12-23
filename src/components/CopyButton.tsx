@@ -23,11 +23,7 @@ export function CopyButton({
   }
 
   return (
-    <button
-      type="button"
-      className="btn btn-ghost"
-      onClick={() => void onCopy()}
-    >
+    <button type="button" className="btn" onClick={() => void onCopy()}>
       {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
       {copied ? 'Copied' : label}
     </button>

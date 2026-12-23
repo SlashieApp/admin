@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 
 import { useAgent, useAgentState } from '@/lib/ai/agent'
 import { ModelField } from '@/components/ai/ModelField'
+import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import {
   deleteLlmKeyQuestion,
@@ -42,9 +43,7 @@ export function ProviderKeys() {
   return (
     <section className="stack">
       <div className="page-head">
-        <Link href="/ai" className="btn btn-ghost">
-          ← AI agent
-        </Link>
+        <BackLink href="/ai">AI agent</BackLink>
         <h1>Provider keys</h1>
         <p className="muted">
           The AI agent runs on your own keys from AI providers. Keep as many as
@@ -132,7 +131,7 @@ function AddKey({ onAdded }: { onAdded: (id: string) => Promise<void> }) {
   }
 
   return (
-    <form className="section provider-key-add" noValidate onSubmit={add}>
+    <form className="section" noValidate onSubmit={add}>
       <h2>Add a key</h2>
       <div className="search-row">
         <div className="field">
@@ -165,7 +164,7 @@ function AddKey({ onAdded }: { onAdded: (id: string) => Promise<void> }) {
         <SecretField id={`${id}-key`} label="Key" value={key} onChange={setKey} />
         <button
           type="submit"
-          className={canAdd(label, key) ? 'btn btn-primary' : 'btn is-unavailable'}
+          className="btn btn-primary"
           disabled={busy || !canAdd(label, key)}
         >
           {busy ? 'Adding…' : 'Add key'}
@@ -206,7 +205,7 @@ function KeyCard({
         <h2>{row.label}</h2>
         {row.isDefault ? <span className="pill pill-ok">Default</span> : null}
       </div>
-      <dl className="kv provider-key-facts">
+      <dl className="kv">
         <div>
           <dt>Provider</dt>
           <dd>{PROVIDER_LABELS[row.provider]}</dd>
@@ -220,7 +219,7 @@ function KeyCard({
           <dd>{row.defaultModel ?? 'None. Pick one in each chat'}</dd>
         </div>
       </dl>
-      <p className="meta provider-key-small">{llmKeyFacts(row).join('. ')}.</p>
+      <p className="meta">{llmKeyFacts(row).join('. ')}.</p>
 
       {panel === 'edit' ? (
         <EditKey
@@ -429,7 +428,7 @@ function SecretField({
         onChange={(event) => onChange(event.target.value)}
       />
       {hint ? (
-        <p id={hintId} className="field-hint muted">
+        <p id={hintId} className="field-hint">
           {hint}
         </p>
       ) : null}

@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import {
@@ -32,7 +33,7 @@ export function SlashieNumbers({
       <KpiTiles kpis={kpis} />
       <ComparisonChart bars={toComparisonBars(kpis)} />
 
-      <h3 className="section-heading">Quotes, bookings and reports</h3>
+      <h3>Quotes, bookings and reports</h3>
       <div className="metrics">
         <CountTile label="Quotes sent" count={ops.quotesSent} />
         <CountTile label="Quotes accepted" count={ops.quotesAccepted} />
@@ -41,24 +42,23 @@ export function SlashieNumbers({
         <CountTile label="Reports sent" count={ops.reportsSubmitted} />
       </div>
 
-      <h3 className="section-heading">Right now</h3>
-      <dl className="kv">
-        <div>
-          <dt>Tasks suspended by Slashie</dt>
-          <dd>{ops.hiddenTasks}</dd>
-        </div>
-        <div>
-          <dt>Disabled users</dt>
-          <dd>
-            <Link
-              href={userListPath({ disabled: 'yes' })}
-              className="inline-link"
-            >
-              {ops.disabledUsers}
-            </Link>
-          </dd>
-        </div>
-      </dl>
+      <h3>Right now</h3>
+      <div className="metrics">
+        <article className="metric">
+          <p className="metric-label">Tasks suspended by Slashie</p>
+          <p className="metric-value">{ops.hiddenTasks}</p>
+        </article>
+        <Link
+          href={userListPath({ disabled: 'yes' })}
+          className="metric is-link"
+        >
+          <p className="metric-label">
+            Disabled users
+            <ChevronRight size={16} aria-hidden />
+          </p>
+          <p className="metric-value">{ops.disabledUsers}</p>
+        </Link>
+      </div>
       <StatusChart bars={toStatusBars(ops.tasksByStatus)} />
     </>
   )
@@ -89,7 +89,7 @@ export function WebsiteNumbers({
 }) {
   return (
     <>
-      <h3 className="section-heading">On the website</h3>
+      <h3>On the website</h3>
       <p className="muted">
         Only people who accept analytics are counted, so the real numbers are
         higher. Most of what people do in the phone app is not counted yet.

@@ -88,7 +88,7 @@ export function GoogleSignIn() {
           }
           useOneTap={false}
           text="signin_with"
-          shape="rectangular"
+          shape="pill"
           size="large"
           width="320"
         />

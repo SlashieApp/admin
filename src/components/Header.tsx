@@ -68,7 +68,7 @@ export function Header() {
         <div id={menuId} className="header-drawer">
           <NavLinks onNavigate={() => setOpen(false)} />
           <p className="header-email header-email-mobile">{user.email}</p>
-          <button type="button" className="btn btn-ghost header-logout" onClick={logout}>
+          <button type="button" className="nav-link" onClick={logout}>
             Log out
           </button>
         </div>
@@ -97,7 +97,7 @@ export function SideNav() {
           <span className="header-email" title={user.email}>
             {user.email}
           </span>
-          <button type="button" className="btn btn-ghost header-logout" onClick={logout}>
+          <button type="button" className="nav-link" onClick={logout}>
             Log out
           </button>
         </div>
@@ -111,7 +111,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   const { counts } = useWaiting()
   return (
-    <nav className="header-nav is-stacked" aria-label="Admin sections">
+    <nav className="header-nav" aria-label="Admin sections">
       {ADMIN_NAV.map((item) => {
         const active = isNavActive(item.href, pathname)
         const waiting = item.waiting && counts ? counts[item.waiting] : 0
@@ -119,7 +119,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           <Link
             key={item.href}
             href={item.href}
-            className={active ? 'tab is-active' : 'tab'}
+            className={active ? 'nav-link is-active' : 'nav-link'}
             aria-current={active ? 'page' : undefined}
             onClick={onNavigate}
           >

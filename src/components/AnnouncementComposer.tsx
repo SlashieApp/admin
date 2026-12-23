@@ -152,7 +152,7 @@ export function AnnouncementComposer() {
 
       <div className="announcement-layout">
         <form
-          className="stack form section"
+          className="section form"
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
@@ -182,7 +182,7 @@ export function AnnouncementComposer() {
             {(props) => (
               <textarea
                 {...props}
-                className="input textarea"
+                className="textarea"
                 rows={4}
                 value={values.body}
                 maxLength={ANNOUNCEMENT_BODY_MAX}
@@ -217,7 +217,7 @@ export function AnnouncementComposer() {
             {(props) => (
               <textarea
                 {...props}
-                className="input textarea mono"
+                className="textarea mono"
                 rows={3}
                 value={values.userIdsText}
                 disabled={sending}
@@ -296,7 +296,7 @@ export function AnnouncementComposer() {
             ) : (
               <button
                 type="button"
-                className="btn is-unavailable"
+                className="btn"
                 disabled
                 aria-describedby={hint ? hintId : undefined}
               >
@@ -362,7 +362,7 @@ function Field({
         'aria-invalid': error ? true : undefined,
       })}
       {hint ? (
-        <span id={hintId} className="meta field-hint">
+        <span id={hintId} className="field-hint">
           {hint}
         </span>
       ) : null}

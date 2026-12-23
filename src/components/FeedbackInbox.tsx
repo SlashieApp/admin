@@ -194,7 +194,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
         </p>
       </div>
 
-      <dl className="kpi-grid feedback-kpis" aria-label="Feedback counts">
+      <nav className="kpi-grid feedback-kpis" aria-label="Feedback counts">
         <SummaryMetric
           label="Total"
           value={summary?.total}
@@ -219,7 +219,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           href={feedbackPath({ ...filters, status: 'REPLIED', after: '' })}
           active={filters.status === 'REPLIED'}
         />
-      </dl>
+      </nav>
 
       <FilterToolbar
         value={filterKey}
@@ -266,6 +266,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           rows={visible}
           columns={columns}
           rowKey={(row) => row.id}
+          selectedKey={filters.id}
           sort={filters.sort}
           dir={filters.dir}
           onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
@@ -428,7 +429,7 @@ function FeedbackDetail({
         <h2>{submitterLabel(row)}</h2>
         <FeedbackStatusPill status={row.status} />
       </div>
-      <dl className="kv report-kv">
+      <dl className="kv is-rows">
         <div>
           <dt>Category</dt>
           <dd>{categoryLabel(row.category)}</dd>
@@ -470,7 +471,7 @@ function FeedbackDetail({
         </p>
       ) : null}
       {row.userAgent ? <p className="meta">Browser: {row.userAgent}</p> : null}
-      <p>{row.message}</p>
+      <p className="feedback-message">{row.message}</p>
       <label className="field">
         Status
         <FeedbackStatusMenu row={row} className="input" onChange={onChange} />
@@ -532,7 +533,7 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
     : null
 
   return (
-    <div className="draft-panel">
+    <div className="stack sub-section">
       <h3>Reply</h3>
       <p className="muted">
         Nothing is sent from here. Open the reply in your email app, or copy it.
@@ -560,7 +561,7 @@ function DraftReplyPanel({ row }: { row: FeedbackRow }) {
               aria-label="Message of the reply"
             />
           </label>
-          <div className="draft-actions">
+          <div className="confirm-actions">
             <button
               type="button"
               className="btn"
@@ -602,14 +603,14 @@ function SummaryMetric({
   active: boolean
 }) {
   return (
-    <div className={active ? 'metric is-active' : 'metric'}>
+    <Link
+      href={href}
+      className={active ? 'metric is-link is-active' : 'metric is-link'}
+      aria-current={active ? 'page' : undefined}
+    >
       <p className="metric-label">{label}</p>
-      <p className="metric-value">
-        <Link href={href} className="inline-link">
-          {value ?? '—'}
-        </Link>
-      </p>
-    </div>
+      <p className="metric-value">{value ?? '—'}</p>
+    </Link>
   )
 }
 

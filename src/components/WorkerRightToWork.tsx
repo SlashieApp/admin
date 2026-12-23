@@ -85,7 +85,7 @@ export function WorkerRightToWork({
   ) : null
 
   return (
-    <div className="stack">
+    <div className="stack sub-section">
       <h3>Right to work</h3>
       <p className="pills">
         <span className={PILL[panel.tone]}>{panel.label}</span>
@@ -217,7 +217,7 @@ function RecordCheck({
   }
 
   const dateFields = (
-    <>
+    <div className="grid-2">
       <label className="field">
         {text.endDateLabel}
         <input
@@ -242,7 +242,7 @@ function RecordCheck({
           }}
         />
       </label>
-    </>
+    </div>
   )
 
   return (
@@ -250,7 +250,12 @@ function RecordCheck({
       <p className="meta">
         {method === 'SHARE_CODE' ? (
           <>
-            <a href={GOV_UK_CHECK} target="_blank" rel="noreferrer">
+            <a
+              href={GOV_UK_CHECK}
+              className="inline-link"
+              target="_blank"
+              rel="noreferrer"
+            >
               Check the code on gov.uk
             </a>
             .{' '}
@@ -261,7 +266,7 @@ function RecordCheck({
       {text.datesFold ? (
         <details className="disclosure">
           <summary>{text.datesFold}</summary>
-          <div className="stack">{dateFields}</div>
+          {dateFields}
         </details>
       ) : (
         dateFields
@@ -271,35 +276,37 @@ function RecordCheck({
           {error}
         </p>
       ) : null}
-      <ConfirmAction
-        label="Passed"
-        busyLabel="Saving…"
-        confirmText={
-          'error' in dates
-            ? dates.error
-            : recordQuestion({
-                method,
-                passed: true,
-                expiresAt: dates.expiresAt,
-                standing,
-              })
-        }
-        busy={busy}
-        onConfirm={() => void record(true)}
-      />
-      <ConfirmAction
-        danger
-        label="Failed"
-        busyLabel="Saving…"
-        confirmText={recordQuestion({
-          method,
-          passed: false,
-          expiresAt: null,
-          standing,
-        })}
-        busy={busy}
-        onConfirm={() => void record(false)}
-      />
+      <div className="confirm-actions">
+        <ConfirmAction
+          label="Passed"
+          busyLabel="Saving…"
+          confirmText={
+            'error' in dates
+              ? dates.error
+              : recordQuestion({
+                  method,
+                  passed: true,
+                  expiresAt: dates.expiresAt,
+                  standing,
+                })
+          }
+          busy={busy}
+          onConfirm={() => void record(true)}
+        />
+        <ConfirmAction
+          danger
+          label="Failed"
+          busyLabel="Saving…"
+          confirmText={recordQuestion({
+            method,
+            passed: false,
+            expiresAt: null,
+            standing,
+          })}
+          busy={busy}
+          onConfirm={() => void record(false)}
+        />
+      </div>
     </>
   )
 }

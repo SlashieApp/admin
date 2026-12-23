@@ -26,6 +26,16 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 **Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI agent | AI keys**, and **Ask AI**, which opens the agent beside any page. `/` opens the dashboard (an old link to `/` with task filters goes to the same filters on `/tasks`). The menu shows how many open reports, workers waiting for a right to work check and open feedback messages there are (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute). `/tasks` has a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
+## Look
+
+The panel wears the shared Slashie look ([FE-714](https://linear.app/slashie/issue/FE-714)): Geist, flat cards with a hairline, fields with a label above and a line under the value, pill buttons. It is plain CSS, all in `src/app/globals.css`. The values at the top of that file are web's (`src/theme/chakraSystem.ts` and `src/theme/styles.ts` in `SlashieApp/web`): change them there first. What is different here is on purpose, because staff need speed more than polish:
+
+- **Lists and small print are 13px**, and rows stay close together, so as many as possible are on one screen. Below 768px a list turns into cards.
+- **No wave.** The menu is dark and plain, with the open page as a raised row.
+- **Green fills only what is pressed or marked:** a main button, a ticked box, a pin, the open page's small bar, the bars of a chart. A card, a tab or a menu row is never filled green.
+- **Charts:** green is this period, grey is the one before, and every chart has its numbers in a table under it.
+- **Finger or mouse:** what you press is at least 44px tall under a finger (a map pin is 32, so it does not take its neighbour's taps). Under a mouse, buttons in a list are 36.
+
 ## GraphQL
 
 Operations live in `src/graphql/operations.ts`, one per screen, matching the live Apollo schema. There are no fallback queries: if an `@admin` field is missing or changed, the screen shows the API error. Fix the operation or open a `BE-*` ticket; do not work around it in the panel.

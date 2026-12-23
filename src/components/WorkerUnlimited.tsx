@@ -103,7 +103,7 @@ export function WorkerUnlimited({
         : 'with no end'
 
   return (
-    <div className="stack">
+    <div className="stack sub-section">
       <h3>Slashie Pro</h3>
       <dl className="kv">
         <div>
@@ -130,58 +130,62 @@ export function WorkerUnlimited({
       {error ? <p className="banner banner-error">{error}</p> : null}
       {done ? <p className="banner banner-ok">{done}</p> : null}
 
-      <label className="field">
-        How long
-        <select
-          className="input"
-          value={length}
-          onChange={(e) => {
-            setLength(e.target.value as UnlimitedLength)
-            setError(null)
-          }}
-        >
-          {UNLIMITED_LENGTHS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {length === 'date' ? (
+      <div className="grid-2">
         <label className="field">
-          End date
-          <input
+          How long
+          <select
             className="input"
-            type="date"
-            value={date}
+            value={length}
             onChange={(e) => {
-              setDate(e.target.value)
+              setLength(e.target.value as UnlimitedLength)
               setError(null)
             }}
-          />
+          >
+            {UNLIMITED_LENGTHS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </label>
-      ) : null}
-      <ConfirmAction
-        label={active ? 'Replace Slashie Pro' : 'Give Slashie Pro'}
-        busyLabel="Saving…"
-        confirmText={
-          untilText
-            ? `Give this worker Slashie Pro ${untilText}? It reads like a paid plan with no auto-renew. Nothing changes in Stripe.`
-            : 'Pick an end date first.'
-        }
-        busy={busy}
-        onConfirm={() => void give()}
-      />
-      {active ? (
+        {length === 'date' ? (
+          <label className="field">
+            End date
+            <input
+              className="input"
+              type="date"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value)
+                setError(null)
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
+      <div className="confirm-actions">
         <ConfirmAction
-          danger
-          label="End Slashie Pro now"
-          busyLabel="Ending…"
-          confirmText="End this worker's Slashie Pro now? They go back to Free and the monthly quote limit."
+          label={active ? 'Replace Slashie Pro' : 'Give Slashie Pro'}
+          busyLabel="Saving…"
+          confirmText={
+            untilText
+              ? `Give this worker Slashie Pro ${untilText}? It reads like a paid plan with no auto-renew. Nothing changes in Stripe.`
+              : 'Pick an end date first.'
+          }
           busy={busy}
-          onConfirm={() => void end()}
+          onConfirm={() => void give()}
         />
-      ) : null}
+        {active ? (
+          <ConfirmAction
+            danger
+            label="End Slashie Pro now"
+            busyLabel="Ending…"
+            confirmText="End this worker's Slashie Pro now? They go back to Free and the monthly quote limit."
+            busy={busy}
+            onConfirm={() => void end()}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }

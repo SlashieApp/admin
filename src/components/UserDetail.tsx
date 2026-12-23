@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { AnalyseWithAi } from '@/components/ai/AnalyseWithAi'
+import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
 import { WorkerRightToWork } from '@/components/WorkerRightToWork'
@@ -37,7 +37,6 @@ import type {
 type UserRow = AdminUserDetailQuery['adminUsers']['items'][number]
 
 export function UserDetail({ userId }: { userId: string }) {
-  const router = useRouter()
   const [user, setUser] = useState<UserRow | null>(null)
   const { values, setValues, onLoaded, onSaved } =
     useFormValues<UserEditFormValues>()
@@ -146,13 +145,7 @@ export function UserDetail({ userId }: { userId: string }) {
   return (
     <section className="stack">
       <div className="page-head">
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => router.push('/users')}
-        >
-          ← Users
-        </button>
+        <BackLink href="/users">Users</BackLink>
         <h1>{displayName(user)}</h1>
         <p className="mono muted">{userId}</p>
       </div>
@@ -299,10 +292,10 @@ export function UserDetail({ userId }: { userId: string }) {
             {posted.length === 0 ? (
               <p className="muted">No tasks yet.</p>
             ) : (
-              <ul className="list">
+              <ul className="rows">
                 {posted.map((task) => (
-                  <li key={task.id} className="card">
-                    <Link href={`/tasks/${task.id}`} className="card-link">
+                  <li key={task.id}>
+                    <Link href={`/tasks/${task.id}`} className="row-link">
                       <div className="card-top">
                         <strong>{task.title}</strong>
                         <span className="pill">
@@ -318,7 +311,7 @@ export function UserDetail({ userId }: { userId: string }) {
           </article>
         </div>
 
-        <form className="stack form section" onSubmit={(e) => void onSubmit(e)}>
+        <form className="section form" onSubmit={(e) => void onSubmit(e)}>
           <h2>Edit</h2>
           <label className="field">
             Name
@@ -355,13 +348,15 @@ export function UserDetail({ userId }: { userId: string }) {
           <button className="btn btn-primary" type="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Save user'}
           </button>
-          <ConfirmAction
-            danger
-            label={user.disabled ? 'Re-enable user' : 'Disable user'}
-            confirmText={userDisabledConfirm(!user.disabled)}
-            busy={toggling}
-            onConfirm={() => void onToggleDisabled()}
-          />
+          <div className="sub-section">
+            <ConfirmAction
+              danger
+              label={user.disabled ? 'Re-enable user' : 'Disable user'}
+              confirmText={userDisabledConfirm(!user.disabled)}
+              busy={toggling}
+              onConfirm={() => void onToggleDisabled()}
+            />
+          </div>
         </form>
       </div>
 

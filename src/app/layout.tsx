@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
+import { Geist, Geist_Mono } from 'next/font/google'
 
 import { AuthGate } from '@/components/AuthGate'
 import { Providers } from '@/app/providers'
@@ -7,16 +7,10 @@ import { slashieFaviconSrc } from '@/lib/brand'
 
 import './globals.css'
 
-const inter = Inter({
+const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
+const geistMono = Geist_Mono({
   subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-})
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-display',
-  display: 'swap',
+  variable: '--font-geist-mono',
 })
 
 export const metadata: Metadata = {
@@ -41,8 +35,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
-      <body className={inter.className}>
+    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+      <body>
         <Providers>
           <AuthGate>{children}</AuthGate>
         </Providers>

@@ -21,11 +21,9 @@ export default function ForbiddenPage() {
           An <code>@slashie.app</code> account also has to be added as an admin
           first. Ask whoever runs admin to add yours.
         </p>
-        <div className="search-row" style={{ marginTop: 16 }}>
-          <Link href="/login" className="btn btn-primary" onClick={logout}>
-            Use another account
-          </Link>
-        </div>
+        <Link href="/login" className="btn btn-primary" onClick={logout}>
+          Use another account
+        </Link>
       </div>
     </main>
   )
