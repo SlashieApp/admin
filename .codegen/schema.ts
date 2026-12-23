@@ -836,7 +836,14 @@ export enum FlashKind {
    * The owner reopened the task (`reopenTask`). Each worker whose quote is
    * pending again gets one, carrying their quote.
    */
-  TaskReopened = 'TASK_REOPENED'
+  TaskReopened = 'TASK_REOPENED',
+  /**
+   * The worker said they are on the way (BE-180). Carries `orderId`; push goes to
+   * the customer. Its `title` and `body` are worded for the viewer ("{worker} is
+   * on the way", "Due about 13:40." for the customer), in their language, with
+   * the time in UK time. `Order.onTheWay` says whether it still holds.
+   */
+  WorkerOnTheWay = 'WORKER_ON_THE_WAY'
 }
 
 export type ForgotPasswordPayload = {
@@ -1357,6 +1364,16 @@ export type Mutation = {
    * `ORDER_NOT_ACTIVE`.
    */
   markOrderInvoicePaid: Order;
+  /**
+   * The booked worker says they are on the way (BE-180), and about how far away they are:
+   * 10, 20 or 30 `minutes`, or none for longer or not sure. The customer is told
+   * (`WORKER_ON_THE_WAY`). No status changes. From 3 hours before the booked start until 12
+   * hours after it, once for each booked time: a confirmed reschedule allows it again.
+   * Errors: `FORBIDDEN` (not the worker), `ORDER_NOT_ACTIVE` (a request is pending, or the
+   * order is over), `ON_THE_WAY_TOO_EARLY`, `ON_THE_WAY_TOO_LATE` (12 hours have passed, or
+   * an invoice is sent), `ON_THE_WAY_ALREADY_SENT`, `ON_THE_WAY_MINUTES_INVALID`.
+   */
+  markOrderOnTheWay: Order;
   /** Mark everything in the thread read for the viewer. */
   markThreadRead: Thread;
   /**
@@ -1930,6 +1947,12 @@ export type MutationMarkOrderInvoicePaidArgs = {
 };
 
 
+export type MutationMarkOrderOnTheWayArgs = {
+  minutes?: InputMaybe<Scalars['Int']['input']>;
+  orderId: Scalars['ID']['input'];
+};
+
+
 export type MutationMarkThreadReadArgs = {
   threadId: Scalars['ID']['input'];
 };
@@ -2184,6 +2207,13 @@ export type Order = {
    */
   canMarkInvoicePaid: Scalars['Boolean']['output'];
   /**
+   * The viewer is the worker and may say they are on the way now
+   * (`markOrderOnTheWay`): from 3 hours before the booked start until 12 hours
+   * after it, while the order is ACTIVE with no request pending and no invoice
+   * sent, once for each booked time. A frozen booking still refuses the mutation.
+   */
+  canMarkOnTheWay: Scalars['Boolean']['output'];
+  /**
    * The viewer is the worker and may send an invoice now, or replace the one
    * sent: the booked start has passed, the order is ACTIVE (or a retired
    * CONFLICT) with no request pending, the invoice is not paid and has not been
@@ -2211,6 +2241,13 @@ export type Order = {
   invoice?: Maybe<OrderInvoice>;
   /** @deprecated Done and Failed are retired (BE-155). Always null. */
   myCloseAction?: Maybe<OrderCloseAction>;
+  /**
+   * The worker is on the way now (BE-180), for the order's two parties. Null
+   * until the worker says so, and again once it is over: an invoice is sent, the
+   * booking ended or moved to a new time, an hour has passed since `dueAt`, or
+   * three hours since `at` when they gave no time.
+   */
+  onTheWay?: Maybe<OrderOnTheWay>;
   /**
    * Until when either party may cancel on their own (`cancelOrder`): 24 hours
    * before the booked start (BE-125). Null when the booking cannot be cancelled
@@ -2323,6 +2360,25 @@ export type OrderLocationSnapshot = {
   lat?: Maybe<Scalars['Float']['output']>;
   lng?: Maybe<Scalars['Float']['output']>;
   name?: Maybe<Scalars['String']['output']>;
+};
+
+/**
+ * The worker said they are on the way to the job (BE-180). No location is read
+ * or stored: only when they said it and how far away they said they were.
+ */
+export type OrderOnTheWay = {
+  /** When the worker said it. */
+  at: Scalars['DateTime']['output'];
+  /**
+   * About when they are due: `at` plus `minutes`, to the nearest five minutes.
+   * Null without `minutes`.
+   */
+  dueAt?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * About how far away they were then: 10, 20 or 30. Null for "longer, or not
+   * sure".
+   */
+  minutes?: Maybe<Scalars['Int']['output']>;
 };
 
 export enum OrderPartyRole {
@@ -3015,7 +3071,7 @@ export type Query = {
   me: User;
   /**
    * Load an order by id (authenticated party only) or by task id (viewer's booking on that task).
-   * Pass exactly one of `id` or `taskId`. Prefer `task(id) { viewerOrder }` on task detail.
+   * Pass exactly one of `id` or `taskId`. Prefer `task(id) { orders }` on task detail.
    */
   order?: Maybe<Order>;
   /**
@@ -4277,7 +4333,12 @@ export enum TaskTimelineEventType {
    */
   TaskUnsuspended = 'TASK_UNSUSPENDED',
   /** The task was edited (`changedFields`). */
-  TaskUpdated = 'TASK_UPDATED'
+  TaskUpdated = 'TASK_UPDATED',
+  /**
+   * The worker (the actor) said they are on the way (BE-180). The log never has
+   * the time they gave.
+   */
+  WorkerOnTheWay = 'WORKER_ON_THE_WAY'
 }
 
 /** A worker who fits one of the viewer's own OPEN tasks (BE-149, Find worker). */

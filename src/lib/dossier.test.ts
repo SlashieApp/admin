@@ -174,6 +174,39 @@ describe('timeline labels', () => {
   })
 })
 
+describe('activityFromDossier on the way rows (BE-180)', () => {
+  it("shows the API's own words, with the time the customer was told", () => {
+    const [row] = activityFromDossier([
+      {
+        source: 'FLASH',
+        type: 'WORKER_ON_THE_WAY',
+        title: 'On the way',
+        body: 'The worker is on the way to "Put up a shelf". Due about 13:40.',
+        visibleToUserIds: ['c1', 'w1'],
+        createdAt: '2026-12-23T13:22:00.000Z',
+      },
+    ])
+    expect([row.title, row.body]).toEqual([
+      'On the way',
+      'The worker is on the way to "Put up a shelf". Due about 13:40. · Visible to: c1, w1',
+    ])
+  })
+
+  it('reads as words when only the activity log has it', () => {
+    const [row] = activityFromDossier([
+      {
+        source: 'TIMELINE',
+        type: 'WORKER_ON_THE_WAY',
+        title: 'WORKER_ON_THE_WAY',
+        body: null,
+        actorUserId: 'w1',
+        createdAt: '2026-12-23T13:22:00.000Z',
+      },
+    ])
+    expect([row.title, row.body]).toEqual(['Worker on the way', 'Actor: w1'])
+  })
+})
+
 describe('activityFromDossier suspension and reopen rows (BE-108)', () => {
   it('reads suspended, unsuspended and reopened timeline rows', () => {
     const rows = activityFromDossier([
