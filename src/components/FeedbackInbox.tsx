@@ -40,6 +40,7 @@ import {
 import { showFilters } from '@/lib/filterForm'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { nextSort } from '@/lib/listParams'
+import { publicPageUrl } from '@/lib/publicLinks'
 import { useListPage } from '@/lib/useListPage'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 import { useStatusChange } from '@/lib/useStatusChange'
@@ -615,13 +616,11 @@ function SummaryMetric({
 }
 
 function PageLink({ href }: { href: string }) {
-  const absolute = href.startsWith('http://') || href.startsWith('https://')
-  if (absolute) {
-    return (
-      <a className="inline-link" href={href} target="_blank" rel="noreferrer">
-        {href}
-      </a>
-    )
-  }
-  return <span>{href}</span>
+  const page = publicPageUrl(href)
+  if (!page) return <span>{href}</span>
+  return (
+    <a className="inline-link" href={page} target="_blank" rel="noreferrer">
+      {page}
+    </a>
+  )
 }
