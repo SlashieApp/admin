@@ -48,13 +48,13 @@ export function createAdminMcpClient(key: string): AdminMcpClient {
       )
     },
     dashboardProduct(range: AdminOpsRange) {
-      return fetchDashboardProductMetrics(range)
+      return fetchDashboardProductMetrics(range, key)
     },
     personAnalytics(input: { userId: string; email?: string | null }) {
-      return fetchPersonAnalytics(input)
+      return fetchPersonAnalytics(input, key)
     },
     taskAnalytics(taskId: string) {
-      return fetchTaskAnalytics(taskId)
+      return fetchTaskAnalytics(taskId, key)
     },
   }
 }

@@ -616,6 +616,15 @@ const FEEDBACK_FIELDS = gql`
   }
 `
 
+/** The smallest read only an admin gets. `assertAdmin` asks it (BE-175). */
+export const AdminCheck = gql`
+  query AdminCheck {
+    adminFeedbackSummary {
+      total
+    }
+  }
+`
+
 export const AdminFeedbackSummary = gql`
   query AdminFeedbackSummary {
     adminFeedbackSummary {

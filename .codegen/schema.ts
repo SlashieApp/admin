@@ -5628,6 +5628,11 @@ export type AdminUpdateReportStatusMutation = { adminUpdateReportStatus: { id: s
 
 export type FeedbackFieldsFragment = { id: string, userId?: string | null, email: string, name?: string | null, category: FeedbackCategory, rating?: number | null, message: string, pageUrl?: string | null, path?: string | null, userAgent?: string | null, status: FeedbackStatus, ackEmailSentAt?: any | null, createdAt: any, updatedAt: any };
 
+export type AdminCheckQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminCheckQuery = { adminFeedbackSummary: { total: number } };
+
 export type AdminFeedbackSummaryQueryVariables = Exact<{ [key: string]: never; }>;
 
 

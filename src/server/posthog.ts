@@ -5,6 +5,8 @@ import type { AdminOpsRange } from '@/lib/opsRange'
 import { rangeToHogqlWhere } from '@/lib/opsRange'
 import { DASHBOARD_PRODUCT_EVENTS } from '@/lib/posthogEvents'
 
+import { assertAdmin, type CheckedAdmin } from './adminCheck'
+
 export type PosthogEnv = {
   host: string
   projectId: string
@@ -32,7 +34,9 @@ type HogqlResponse = {
   results?: unknown[]
 }
 
-export async function runHogql(
+/** Takes the proof, so no query can be written without the check (BE-175). */
+async function runHogql(
+  _admin: CheckedAdmin,
   query: string,
   name: string,
 ): Promise<{ columns: string[]; rows: unknown[][] }> {
@@ -105,9 +109,12 @@ export type ProductDashboardMetrics = {
   dau: ProductDayRow[]
 }
 
+/** For the admin `token` signs in. Throws `AdminRefused` for anyone else, as the two below do. */
 export async function fetchDashboardProductMetrics(
   range: AdminOpsRange,
+  token: string | null,
 ): Promise<ProductDashboardMetrics> {
+  const admin = await assertAdmin(token)
   if (!isPosthogConfigured()) {
     return { configured: false, totals: [], dau: [] }
   }
@@ -120,6 +127,7 @@ export async function fetchDashboardProductMetrics(
   try {
     const [totals, dau] = await Promise.all([
       runHogql(
+        admin,
         `SELECT event, count() AS n, count(DISTINCT distinct_id) AS users
          FROM events
          WHERE ${where}
@@ -129,6 +137,7 @@ export async function fetchDashboardProductMetrics(
         'admin-dashboard-event-totals',
       ),
       runHogql(
+        admin,
         `SELECT toDate(timestamp) AS day, count(DISTINCT distinct_id) AS users
          FROM events
          WHERE ${where}
@@ -174,10 +183,11 @@ export type PersonAnalytics = {
   counts: ProductMetricRow[]
 }
 
-export async function fetchPersonAnalytics(input: {
-  userId: string
-  email?: string | null
-}): Promise<PersonAnalytics> {
+export async function fetchPersonAnalytics(
+  input: { userId: string; email?: string | null },
+  token: string | null,
+): Promise<PersonAnalytics> {
+  const admin = await assertAdmin(token)
   if (!isPosthogConfigured()) {
     return { configured: false, events: [], counts: [] }
   }
@@ -192,6 +202,7 @@ export async function fetchPersonAnalytics(input: {
   try {
     const [events, counts] = await Promise.all([
       runHogql(
+        admin,
         `SELECT timestamp, event, distinct_id
          FROM events
          WHERE timestamp >= now() - INTERVAL 30 DAY
@@ -201,6 +212,7 @@ export async function fetchPersonAnalytics(input: {
         'admin-user-recent-events',
       ),
       runHogql(
+        admin,
         `SELECT event, count() AS n, count(DISTINCT distinct_id) AS users
          FROM events
          WHERE timestamp >= now() - INTERVAL 30 DAY
@@ -234,7 +246,11 @@ export async function fetchPersonAnalytics(input: {
   }
 }
 
-export async function fetchTaskAnalytics(taskId: string): Promise<PersonAnalytics> {
+export async function fetchTaskAnalytics(
+  taskId: string,
+  token: string | null,
+): Promise<PersonAnalytics> {
+  const admin = await assertAdmin(token)
   if (!isPosthogConfigured()) {
     return { configured: false, events: [], counts: [] }
   }
@@ -245,6 +261,7 @@ export async function fetchTaskAnalytics(taskId: string): Promise<PersonAnalytic
   try {
     const [events, counts] = await Promise.all([
       runHogql(
+        admin,
         `SELECT timestamp, event, distinct_id
          FROM events
          WHERE timestamp >= now() - INTERVAL 30 DAY
@@ -254,6 +271,7 @@ export async function fetchTaskAnalytics(taskId: string): Promise<PersonAnalytic
         'admin-task-recent-events',
       ),
       runHogql(
+        admin,
         `SELECT event, count() AS n, count(DISTINCT distinct_id) AS users
          FROM events
          WHERE timestamp >= now() - INTERVAL 30 DAY

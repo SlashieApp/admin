@@ -61,9 +61,13 @@ export default async function DashboardPage({
 }
 
 async function Waiting() {
-  const result = await load<AdminWaitingQuery>(AdminWaiting, {
-    first: WAITING_SHOWN,
-  })
+  const result = await load((token) =>
+    serverGraphql<AdminWaitingQuery>(
+      AdminWaiting,
+      { first: WAITING_SHOWN },
+      token,
+    ),
+  )
   if ('error' in result) {
     return <LoadError what="What is waiting for you" reason={result.error} />
   }
@@ -71,7 +75,9 @@ async function Waiting() {
 }
 
 async function Numbers({ range }: { range: AdminOpsRange }) {
-  const result = await load<AdminOpsSummaryQuery>(AdminOpsSummary, { range })
+  const result = await load((token) =>
+    serverGraphql<AdminOpsSummaryQuery>(AdminOpsSummary, { range }, token),
+  )
   if ('error' in result) {
     return <LoadError what="These numbers" reason={result.error} />
   }
@@ -79,18 +85,23 @@ async function Numbers({ range }: { range: AdminOpsRange }) {
 }
 
 async function Website({ range }: { range: AdminOpsRange }) {
-  return <WebsiteNumbers product={await fetchDashboardProductMetrics(range)} />
+  const result = await load((token) =>
+    fetchDashboardProductMetrics(range, token),
+  )
+  if ('error' in result) {
+    return <LoadError what="The website numbers" reason={result.error} />
+  }
+  return <WebsiteNumbers product={result.data} />
 }
 
 /** Never answers with a 0 it does not know: a failure is said as a failure. */
 async function load<T>(
-  document: Parameters<typeof serverGraphql>[0],
-  variables: Record<string, unknown>,
+  read: (token: string) => Promise<T>,
 ): Promise<{ data: T } | { error: string }> {
   const token = await getServerAuthToken()
   if (!token) return { error: 'Sign in again to see it.' }
   try {
-    return { data: await serverGraphql<T>(document, variables, token) }
+    return { data: await read(token) }
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Unknown error' }
   }
