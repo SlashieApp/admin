@@ -7,6 +7,8 @@ import { useCallback, useMemo } from 'react'
 import { AccountPills } from '@/components/AccountPills'
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
+import { Header } from '@/components/Header'
+import { InboxTabs } from '@/components/InboxTabs'
 import { TablePager } from '@/components/TablePager'
 import { AdminUsers } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
@@ -40,6 +42,8 @@ export function UsersTable() {
   const router = useRouter()
   const filters = useMemo(() => parseUserListFilters(params), [params])
   const { counts } = useWaiting()
+  // Those who wait for a check are work for the Inbox.
+  const isInbox = filters.rtw === 'waiting'
 
   const load = useCallback(async () => {
     const result = await apolloClient.query<AdminUsersQuery>({
@@ -121,10 +125,10 @@ export function UsersTable() {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>Users</h1>
-        <p className="muted">{usersIntro(filters)}</p>
-      </div>
+      <Header title={isInbox ? 'Inbox' : 'People'}>
+        {isInbox ? <InboxTabs open="checks" /> : null}
+        <p>{usersIntro(filters)}</p>
+      </Header>
 
       <FilterToolbar
         value={filterKey}

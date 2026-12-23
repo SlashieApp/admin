@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
+import { Header } from '@/components/Header'
 import { TablePager } from '@/components/TablePager'
 import { AdminTasks, PopularTaskCategories } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
@@ -226,12 +227,9 @@ export function TasksTable() {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>Tasks</h1>
-        <p className="muted">
-          Every task on Slashie. Move or zoom the map to see one area.
-        </p>
-      </div>
+      <Header title="Tasks">
+        <p>Every task on Slashie. Move or zoom the map to see one area.</p>
+      </Header>
 
       <FilterToolbar
         value={filterKey}

@@ -1,6 +1,10 @@
 import Image from 'next/image'
 
-import { slashieWordmarkSrc, type BrandSurface } from '@/lib/brand'
+import {
+  slashieMarkSrc,
+  slashieWordmarkSrc,
+  type BrandSurface,
+} from '@/lib/brand'
 
 type Props = {
   surface: BrandSurface
@@ -15,6 +19,21 @@ export function BrandLogo({ surface, className }: Props) {
       width={148}
       height={34}
       className={className ?? 'brand-logo'}
+      unoptimized
+      priority
+    />
+  )
+}
+
+/** The mark without the name, where there is room for an icon only. */
+export function BrandMark() {
+  return (
+    <Image
+      src={slashieMarkSrc()}
+      alt="Slashie"
+      width={26}
+      height={26}
+      className="brand-mark"
       unoptimized
       priority
     />

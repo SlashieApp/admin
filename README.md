@@ -1,6 +1,6 @@
 # Slashie Admin
 
-Private ops panel for the Slashie marketplace. Google sign-in, a dashboard that opens on what needs a person, tasks, users, reports, feedback, and task and user edits via Apollo `@admin` APIs ([BE-42](https://linear.app/slashie/issue/BE-42), [BE-43](https://linear.app/slashie/issue/BE-43), [BE-44](https://linear.app/slashie/issue/BE-44)).
+Private ops panel for the Slashie marketplace. Google sign-in, a Home that opens on what needs a person, an inbox of reports, checks and feedback, tasks, people, and task and user edits via Apollo `@admin` APIs ([BE-42](https://linear.app/slashie/issue/BE-42), [BE-43](https://linear.app/slashie/issue/BE-43), [BE-44](https://linear.app/slashie/issue/BE-44)).
 
 Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-on-login-task-dossier-user-searchmanagement), [FE-157](https://linear.app/slashie/issue/FE-157/admin-dashboard-weekly-report-posthog-on-detail-pages), [FE-158](https://linear.app/slashie/issue/FE-158/admin-ui-slashie-brand-charts-mobile-responsive-layout), [FE-160](https://linear.app/slashie/issue/FE-160/admin-panel-reports-inbox-all-reported-tasks), [FE-165](https://linear.app/slashie/issue/FE-165/admin-product-feedback-inbox-draft-reply), [FE-170](https://linear.app/slashie/issue/FE-170/admin-practical-dashboard-paginated-filterable-tables-full-bleed-shell), [FE-171](https://linear.app/slashie/issue/FE-171/admin-tasks-map-pins-area-browse-task-detail-tabs-live-links), [FE-203](https://linear.app/slashie/issue/FE-203/fix-admin-panel-api-out-of-sync-panel-too-old), [FE-385](https://linear.app/slashie/issue/FE-385) (task suspension, API [BE-108](https://linear.app/slashie/issue/BE-108)), [FE-699](https://linear.app/slashie/issue/FE-699) (opens on what needs a person), [BE-174](https://linear.app/slashie/issue/BE-174) (manual right to work check, AI agent).
 
@@ -24,17 +24,31 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 ## Nav
 
-**Dashboard | Tasks | Users | Reports | Feedback | Announcements | AI agent | AI keys**, and **Ask AI**, which opens the agent beside any page. `/` opens the dashboard (an old link to `/` with task filters goes to the same filters on `/tasks`). The menu shows how many open reports, workers waiting for a right to work check and open feedback messages there are (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute). `/tasks` has a Mapbox pin map and shareable table filters. Users covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
+**Home | Inbox | Tasks | People**, then **Announcements | AI keys**, and **Ask AI**, which opens the agent beside any page. The entries are in `src/lib/nav.ts`: a new page is one line there. `/` opens Home (an old link to `/` with task filters goes to the same filters on `/tasks`).
+
+- **The menu** has its words where the window is wide, icons where it is not (with the words under them for a finger), and on a phone it is a bar at the foot with the four daily pages and **More**. A wide menu can be folded; the browser remembers it.
+- **Search** (Ctrl K, or ⌘ K) finds people by name, email or id, tasks by title or id, and the pages of the panel. It opens with what was opened last, kept in the tab's memory only (`src/components/QuickSearch.tsx`).
+- **Inbox** is three lists with a tab each: `/reports`, the workers waiting for a right to work check (`/users?rtw=waiting`) and `/feedback`. The number beside it is how many wait in all three (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute).
+- **Back on a phone** closes what lies over the page first, and leaves the page second (`src/lib/backStep.ts`).
+
+`/tasks` has a Mapbox pin map and shareable table filters. People covers workers too (Worker filter = `isWorker`). `/reports` is the trust-and-safety inbox: every type of report, open first, with what the reporter wrote in the row. `/feedback` is the product-feedback inbox. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
 ## Look
 
 The panel wears the shared Slashie look ([FE-714](https://linear.app/slashie/issue/FE-714)): Geist, flat cards with a hairline, fields with a label above and a line under the value, pill buttons. It is plain CSS, all in `src/app/globals.css`. The values at the top of that file are web's (`src/theme/chakraSystem.ts` and `src/theme/styles.ts` in `SlashieApp/web`): change them there first. What is different here is on purpose, because staff need speed more than polish:
 
-- **Lists and small print are 13px**, and rows stay close together, so as many as possible are on one screen. Below 768px a list turns into cards.
+- **Lists and small print are 13px**, and rows stay close together, so as many as possible are on one screen. A list is a table where its columns fit, and cards where they do not.
 - **No wave.** The menu is dark and plain, with the open page as a raised row.
 - **Green fills only what is pressed or marked:** a main button, a ticked box, a pin, the open page's small bar, the bars of a chart. A card, a tab or a menu row is never filled green.
 - **Charts:** green is this period, grey is the one before, and every chart has its numbers in a table under it.
-- **Finger or mouse:** what you press is at least 44px tall under a finger (a map pin is 32, so it does not take its neighbour's taps). Under a mouse, buttons in a list are 36.
+- **Finger or mouse:** what you press is at least 44px tall under a finger (a map pin is 32, so it does not take its neighbour's taps). Under a mouse it is 36, and 32 in a list.
+
+How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
+
+- **Only the frame asks how wide the window is** (`@media`: the menu, the bar, Ask AI beside or over the page). Everything in a page asks how wide the page or its list is (`@container`), so it also has the right shape beside Ask AI. The code needs two of those widths; they are in `src/lib/frame.ts`.
+- **A new width is where the words stop fitting**, in rem or em, never the size of a device. Try a page from 320 to 1920 wide: nothing may stick out, and it may not go back to a smaller shape as the window widens.
+- **What lies over a page** is a `Layer` (`src/components/Layer.tsx`): a question, a menu or the search. Use it for anything new: it keeps the focus, gives it back, closes with Escape, Back or a press outside, and is a sheet from the bottom on a phone. `ConfirmAction` is the question before a serious action.
+- **The top of a page** is `Header`, on every page.
 
 ## GraphQL
 
@@ -55,6 +69,7 @@ bun run codegen && bun run test
 | `adminUsers(search, id, disabled, isWorker, createdAfter, createdBefore, first, after): UserPage` | Users table, user detail (with `tasksPosted`) |
 | `adminOpsSummary(range): AdminOpsSummary` | Dashboard numbers (`hiddenTasks` is shown as "Tasks suspended by Slashie") |
 | `AdminWaitingCounts`, `AdminWaiting($first)` (`adminOpsSummary`, `adminFeedbackSummary`, and the first few open rows of `adminReports`, `adminUsers`, `adminFeedbacks`) | The counts in the menu, and **Needs you** at the top of the dashboard |
+| `AdminFindPeople`, `AdminFindTasks` (`adminUsers`, `adminTasks`, five of each) | Search |
 | `popularTaskCategories(first)` | Category suggestions on the Tasks filter |
 | `adminUpdateTask`, `adminUpdateUser` | Task and user edits (`adminUpdateTask` never sends `hidden`; the budget is sent as `unit` and `customUnit`, the accepted payment methods as `paymentMethods`) |
 | `adminSetTaskSuspended(id, suspended): Task` | Suspend task / Unsuspend task on the task dossier, after a confirm step |

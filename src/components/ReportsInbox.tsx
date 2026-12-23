@@ -13,6 +13,8 @@ import {
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
+import { Header } from '@/components/Header'
+import { InboxTabs } from '@/components/InboxTabs'
 import { TablePager } from '@/components/TablePager'
 import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
@@ -161,14 +163,14 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>Reports</h1>
-        <p className="muted">
+      <Header title="Inbox">
+        <InboxTabs open="reports" />
+        <p>
           What people reported, open ones first. Resolve a report once you have
           acted on it. Dismiss it when nothing is wrong. Neither one removes
           anything or suspends anyone.
         </p>
-      </div>
+      </Header>
 
       <FilterToolbar
         value={filterKey}

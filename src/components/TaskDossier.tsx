@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ActionResult, type Result } from '@/components/ActionResult'
-import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
+import { Header } from '@/components/Header'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
+import { useOpened } from '@/components/QuickSearch'
 import { TaskEditForm } from '@/components/TaskEditForm'
 import { AdminSetTaskSuspended, AdminTask } from '@/graphql/operations'
 import { useAgentChanges } from '@/lib/ai/agent'
@@ -25,6 +26,7 @@ import {
 } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { publicTaskUrl } from '@/lib/publicLinks'
+import { taskHit } from '@/lib/quickSearch'
 import {
   OPEN_BUDGET_LABEL,
   budgetUnitLabel,
@@ -55,6 +57,8 @@ import type {
 type Dossier = AdminTaskQuery['adminTask']
 type DossierTask = Dossier['task']
 type DossierOrder = Dossier['orders'][number]
+
+const BACK = { href: TASKS_PATH, label: 'Tasks' }
 
 const TAB_LABELS: Record<TaskDossierTab, string> = {
   overview: 'Overview',
@@ -151,10 +155,22 @@ export function TaskDossier({ taskId }: { taskId: string }) {
   }
 
   usePageTitle(dossier?.task.title)
+  useOpened(dossier && taskHit({ ...dossier.task, poster: dossier.poster }))
 
-  if (loading) return <p className="muted">Loading task…</p>
-  if (error) return <p className="banner banner-error">{error}</p>
-  if (!dossier) return <p className="muted">Task not found.</p>
+  if (!dossier || error) {
+    return (
+      <section className="stack">
+        <Header title="Task" back={BACK} />
+        {error ? (
+          <p className="banner banner-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="muted">{loading ? 'Loading task…' : 'Task not found.'}</p>
+        )}
+      </section>
+    )
+  }
 
   const { task, poster, quotes, orders } = dossier
   const liveUrl = publicTaskUrl(taskId)
@@ -166,40 +182,39 @@ export function TaskDossier({ taskId }: { taskId: string }) {
 
   return (
     <section className="stack">
-      <div className="page-head">
-        <BackLink href={TASKS_PATH}>Tasks</BackLink>
-        <h1>{task.title}</h1>
-        <p className="mono muted">{taskId}</p>
-        <div className="useful-links">
-          <a
-            href={liveUrl}
-            className="btn"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink size={16} aria-hidden />
-            Open on slashie.app
-          </a>
-          {poster?.id ? (
-            <Link href={`/users/${poster.id}`} className="btn">
-              Person who posted it
-            </Link>
-          ) : null}
-          <CopyButton value={taskId} label="Copy id" />
-          <ConfirmAction
-            danger={!suspended}
-            label={suspended ? 'Unsuspend task' : 'Suspend task'}
-            busyLabel={suspended ? 'Unsuspending…' : 'Suspending…'}
-            confirmText={
-              suspended
-                ? unsuspendTaskConfirm(task.suspension)
-                : suspendTaskConfirm(task.suspension)
-            }
-            busy={suspending}
-            onConfirm={() => void onSetSuspended(!suspended)}
-          />
-          <ActionResult result={notice} />
-        </div>
+      <Header title={task.title} back={BACK}>
+        <p className="mono">{taskId}</p>
+      </Header>
+      <div className="useful-links">
+        <a
+          href={liveUrl}
+          className="btn"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <ExternalLink size={16} aria-hidden />
+          Open on slashie.app
+        </a>
+        {poster?.id ? (
+          <Link href={`/users/${poster.id}`} className="btn">
+            Person who posted it
+          </Link>
+        ) : null}
+        <CopyButton value={taskId} label="Copy id" />
+        <ConfirmAction
+          danger={!suspended}
+          label={suspended ? 'Unsuspend task' : 'Suspend task'}
+          busyLabel={suspended ? 'Unsuspending…' : 'Suspending…'}
+          about={task.title}
+          confirmText={
+            suspended
+              ? unsuspendTaskConfirm(task.suspension)
+              : suspendTaskConfirm(task.suspension)
+          }
+          busy={suspending}
+          onConfirm={() => void onSetSuspended(!suspended)}
+        />
+        <ActionResult result={notice} />
       </div>
 
       {suspensionSentence(task.suspension) ? (

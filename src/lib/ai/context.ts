@@ -2,6 +2,9 @@ import { isNavActive } from '@/lib/nav'
 
 export const AGENT_PATH = '/ai'
 
+/** The keys the agent runs on. */
+export const PROVIDER_KEYS_PATH = '/ai/keys'
+
 /**
  * What goes along with the admin's message, for the model only: the day in the
  * UK, and the page they have open, so "this worker" means something.

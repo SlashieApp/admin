@@ -6,9 +6,10 @@ import { useEffect, useState } from 'react'
 import { AccountPills } from '@/components/AccountPills'
 import { ActionResult, type Result } from '@/components/ActionResult'
 import { AnalyseWithAi } from '@/components/ai/AnalyseWithAi'
-import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
+import { Header } from '@/components/Header'
 import { PostHogAnalytics } from '@/components/PostHogAnalytics'
+import { useOpened } from '@/components/QuickSearch'
 import { WorkerRightToWork } from '@/components/WorkerRightToWork'
 import { WorkerUnlimited } from '@/components/WorkerUnlimited'
 import {
@@ -22,6 +23,7 @@ import { analyseWorkerApplication } from '@/lib/ai/questions'
 import { apolloClient } from '@/lib/apollo'
 import { displayName, formatWhen, inWords } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { personHit } from '@/lib/quickSearch'
 import { userDisabledConfirm, userDisabledResult } from '@/lib/suspension'
 import { taskStatusLabel } from '@/lib/taskList'
 import { useFormValues } from '@/lib/useFormValues'
@@ -37,6 +39,8 @@ import type {
   AdminUpdateUserMutation,
   AdminUserDetailQuery,
 } from '@codegen/schema'
+
+const BACK = { href: '/users', label: 'People' }
 
 type UserRow = AdminUserDetailQuery['adminUsers']['items'][number]
 
@@ -138,10 +142,24 @@ export function UserDetail({ userId }: { userId: string }) {
   }
 
   usePageTitle(user && displayName(user))
+  useOpened(user && personHit(user))
 
-  if (loading) return <p className="muted">Loading user…</p>
-  if (error) return <p className="banner banner-error">{error}</p>
-  if (!user || !values) return <p className="muted">User not found.</p>
+  if (!user || !values || error) {
+    return (
+      <section className="stack">
+        <Header title="Person" back={BACK} />
+        {error ? (
+          <p className="banner banner-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="muted">
+            {loading ? 'Loading person…' : 'Person not found.'}
+          </p>
+        )}
+      </section>
+    )
+  }
 
   const worker = user.worker
   const posted = user.tasksPosted
@@ -149,11 +167,9 @@ export function UserDetail({ userId }: { userId: string }) {
 
   return (
     <section className="stack">
-      <div className="page-head">
-        <BackLink href="/users">Users</BackLink>
-        <h1>{displayName(user)}</h1>
-        <p className="mono muted">{userId}</p>
-      </div>
+      <Header title={displayName(user)} back={BACK}>
+        <p className="mono">{userId}</p>
+      </Header>
 
       {isWorkerUser(user) ? (
         <div className="worker-line">
@@ -363,6 +379,7 @@ export function UserDetail({ userId }: { userId: string }) {
             <ConfirmAction
               danger
               label={user.disabled ? 'Re-enable user' : 'Disable user'}
+              about={displayName(user)}
               confirmText={userDisabledConfirm(!user.disabled)}
               busy={toggling}
               onConfirm={() => void onToggleDisabled()}

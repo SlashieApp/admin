@@ -46,7 +46,7 @@ export function ChangeCard({
         </ul>
       ) : null}
       <ArgList args={card.call.args} />
-      {because ? <p className="agent-card-because">{because}</p> : null}
+      {because ? <p>{because}</p> : null}
       <div className="confirm-actions">
         <button
           type="button"

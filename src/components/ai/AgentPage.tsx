@@ -3,6 +3,9 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 
+import { Header } from '@/components/Header'
+import { PROVIDER_KEYS_PATH } from '@/lib/ai/context'
+
 const AgentPanel = dynamic(() =>
   import('@/components/ai/AgentPanel').then((module) => module.AgentPanel),
 )
@@ -11,12 +14,14 @@ const AgentPanel = dynamic(() =>
 export function AgentPage() {
   return (
     <section className="agent-page">
-      <div className="agent-page-head">
-        <h1>AI agent</h1>
-        <Link href="/ai/keys" className="btn">
-          Provider keys
-        </Link>
-      </div>
+      <Header
+        title="Ask AI"
+        actions={
+          <Link href={PROVIDER_KEYS_PATH} className="btn">
+            Provider keys
+          </Link>
+        }
+      />
       <AgentPanel />
     </section>
   )

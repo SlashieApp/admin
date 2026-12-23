@@ -4,6 +4,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors'
 import { useId, useState } from 'react'
 
 import { ConfirmAction } from '@/components/ConfirmAction'
+import { Header } from '@/components/Header'
 import { AdminSendSystemFlash } from '@/graphql/operations'
 import {
   ANNOUNCEMENT_BODY_MAX,
@@ -144,14 +145,13 @@ export function AnnouncementComposer() {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>Send an announcement</h1>
-        <p className="muted">
+      <Header title="Send an announcement">
+        <p>
           It lands in each person&apos;s Slashie thread in Messages, with a
           push. Pick people, a cohort, or both, check the recipient count,
           then send. Nothing here reaches everyone.
         </p>
-      </div>
+      </Header>
 
       <div className="announcement-layout">
         <form
@@ -216,7 +216,7 @@ export function AnnouncementComposer() {
 
           <Field
             label="User IDs"
-            hint="One per line or comma-separated. Copy an ID from the user's page under Users."
+            hint="One per line or comma-separated. Copy an ID from the person's page under People."
             error={errors.userIdsText}
           >
             {(props) => (
@@ -293,6 +293,7 @@ export function AnnouncementComposer() {
                 key={matching.key}
                 label="Send"
                 busyLabel="Sending…"
+                about={values.title.trim()}
                 confirmLabel={`Send to ${peopleCount(matching.recipientCount)}`}
                 confirmText={sendQuestion(matching.recipientCount)}
                 busy={busy}

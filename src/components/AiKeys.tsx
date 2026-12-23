@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from 'react'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { DataTable, type DataColumn } from '@/components/DataTable'
+import { Header } from '@/components/Header'
 import {
   AdminAiKeys,
   AdminCreateAiKey,
@@ -30,6 +31,7 @@ import {
   revokeKeyQuestion,
   workingKeysLine,
 } from '@/lib/aiKeys'
+import { PROVIDER_KEYS_PATH } from '@/lib/ai/context'
 import { apolloClient } from '@/lib/apollo'
 import { useKeptFocus } from '@/lib/useKeptFocus'
 import type {
@@ -156,6 +158,7 @@ export function AiKeys() {
       <ConfirmAction
         label="Revoke"
         busyLabel="Revoking…"
+        about={key.name}
         confirmLabel="Revoke key"
         confirmText={revokeKeyQuestion(key)}
         busy={revokingId !== null}
@@ -188,22 +191,21 @@ export function AiKeys() {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>AI keys</h1>
-        <p className="muted">
+      <Header title="AI keys">
+        <p>
           A key lets an AI assistant, such as Claude Code, do what this admin
           panel can do for you through Slashie&apos;s admin MCP. It works until
           you revoke it. What an assistant changes is recorded under the
           key&apos;s name.
         </p>
-        <p className="muted">
-          The panel&apos;s own AI agent does not need one. It runs on your{' '}
-          <Link href="/ai/keys" className="table-link">
+        <p>
+          Ask AI, in this panel, does not need one. It runs on your{' '}
+          <Link href={PROVIDER_KEYS_PATH} className="table-link">
             provider keys
           </Link>
           .
         </p>
-      </div>
+      </Header>
 
       <div className="section ai-key-about">
         <div>
@@ -282,6 +284,7 @@ export function AiKeys() {
               key={name.trim()}
               label="Make a key"
               busyLabel="Making…"
+              about={name.trim()}
               confirmText={makeKeyQuestion(name)}
               busy={making}
               onConfirm={() => void onMake()}

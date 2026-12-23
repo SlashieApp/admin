@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 
 import { LoadError, RangeTabs } from '@/components/DashboardControls'
 import { SlashieNumbers, WebsiteNumbers } from '@/components/DashboardReport'
+import { Header } from '@/components/Header'
 import { NeedsYou } from '@/components/NeedsYou'
 import { AdminOpsSummary, AdminWaiting } from '@/graphql/operations'
 import {
@@ -16,7 +17,7 @@ import { serverGraphql } from '@/server/graphql'
 import { fetchDashboardProductMetrics } from '@/server/posthog'
 import type { AdminOpsSummaryQuery, AdminWaitingQuery } from '@codegen/schema'
 
-export const metadata: Metadata = { title: 'Dashboard' }
+export const metadata: Metadata = { title: 'Home' }
 export const dynamic = 'force-dynamic'
 
 /**
@@ -32,9 +33,7 @@ export default async function DashboardPage({
 
   return (
     <div className="stack dashboard">
-      <div className="page-intro">
-        <h1>Dashboard</h1>
-      </div>
+      <Header title="Home" />
 
       <section className="stack" aria-labelledby="needs-you">
         <h2 id="needs-you">Needs you</h2>

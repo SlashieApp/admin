@@ -3,9 +3,9 @@
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
-import { AgentDrawer } from '@/components/ai/AgentDrawer'
+import { QuickSearchProvider } from '@/components/QuickSearch'
+import { BareShell, Shell } from '@/components/Shell'
 import { AgentProvider } from '@/lib/ai/agent'
-import { Header, SideNav } from '@/components/Header'
 import { useAuth } from '@/lib/auth'
 import { ADMIN_HOME } from '@/lib/nav'
 import { WaitingProvider } from '@/lib/waitingCounts'
@@ -32,53 +32,30 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="shell">
-        <a className="skip-link" href="#main-content">
-          Skip to main content
-        </a>
-        <Header />
-        <main id="main-content" className="main" tabIndex={-1}>
-          <p className="muted">Checking you are signed in…</p>
-          <div className="kpi-grid" aria-hidden>
-            <div className="skeleton-card" />
-            <div className="skeleton-card" />
-            <div className="skeleton-card" />
-          </div>
-        </main>
-      </div>
+      <BareShell>
+        <p className="page-wait">Checking you are signed in…</p>
+        <div className="stack" aria-hidden>
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
+        </div>
+      </BareShell>
     )
   }
 
   if (!user) {
     return (
-      <div className="shell">
-        <a className="skip-link" href="#main-content">
-          Skip to main content
-        </a>
-        <Header />
-        <main id="main-content" className="main" tabIndex={-1}>
-          <p className="muted">Redirecting to sign in…</p>
-        </main>
-      </div>
+      <BareShell>
+        <p className="page-wait">Redirecting to sign in…</p>
+      </BareShell>
     )
   }
 
   return (
     <WaitingProvider>
       <AgentProvider>
-        <div className="shell">
-          <a className="skip-link" href="#main-content">
-            Skip to main content
-          </a>
-          <SideNav />
-          <div className="app-body">
-            <Header />
-            <main id="main-content" className="main" tabIndex={-1}>
-              {children}
-            </main>
-          </div>
-          <AgentDrawer />
-        </div>
+        <QuickSearchProvider>
+          <Shell>{children}</Shell>
+        </QuickSearchProvider>
       </AgentProvider>
     </WaitingProvider>
   )

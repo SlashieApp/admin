@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
+
+import { Layer } from '@/components/Layer'
 
 type Props = {
   /** Trigger button text, also the confirm button text unless `confirmLabel` is set. */
@@ -8,6 +10,8 @@ type Props = {
   /** Shown on the trigger while `busy`. */
   busyLabel?: string
   confirmLabel?: string
+  /** Who or what it is about, as the question's heading. Else it is the label. */
+  about?: string
   /** The question the admin answers before anything is sent. */
   confirmText: string
   busy?: boolean
@@ -16,45 +20,54 @@ type Props = {
 }
 
 /**
- * A button that asks before it acts. Clicking it swaps the button for the
- * question with Confirm and Cancel, so a stray click never changes anything.
+ * A button that asks before it acts. The question lies over the page with the
+ * focus on Cancel, so a stray press or Enter never changes anything.
  */
 export function ConfirmAction({
   label,
   busyLabel = 'Updating…',
   confirmLabel,
+  about,
   confirmText,
   busy = false,
   danger = false,
   onConfirm,
 }: Props) {
   const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const wasOpen = useRef(false)
-  const textId = useId()
+  const id = useId()
 
-  // Put focus back on the trigger when the question closes.
-  useEffect(() => {
-    if (wasOpen.current && !open) triggerRef.current?.focus()
-    wasOpen.current = open
-  }, [open])
-
-  if (open) {
-    return (
-      <div
-        className="banner banner-warn confirm-panel"
-        role="group"
-        aria-label={label}
-        aria-describedby={textId}
+  // Not `disabled` while busy: a disabled button loses the focus it just got back.
+  return (
+    <>
+      <button
+        type="button"
+        className={danger ? 'btn btn-danger' : 'btn'}
+        aria-disabled={busy}
+        aria-haspopup="dialog"
+        onClick={() => {
+          if (!busy) setOpen(true)
+        }}
       >
-        <p id={textId}>{confirmText}</p>
-        <div className="confirm-actions">
+        {busy ? busyLabel : label}
+      </button>
+      <Layer
+        open={open}
+        onClose={() => setOpen(false)}
+        kind="question"
+        role="alertdialog"
+        labelledBy={`${id}-about`}
+        describedBy={`${id}-text`}
+      >
+        <h2 id={`${id}-about`}>{about ?? label}</h2>
+        <p id={`${id}-text`}>{confirmText}</p>
+        <div className="layer-actions">
           <button
             type="button"
-            className={danger ? 'btn btn-danger' : 'btn btn-primary'}
+            className={danger ? 'btn btn-danger-yes' : 'btn btn-primary'}
             aria-disabled={busy}
-            onClick={() => {
-              if (busy) return
+            onClick={(event) => {
+              // The end of a double click on what opened this is not a yes.
+              if (busy || event.detail > 1) return
               setOpen(false)
               onConfirm()
             }}
@@ -63,29 +76,14 @@ export function ConfirmAction({
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
-            autoFocus
+            className="btn"
+            data-autofocus
             onClick={() => setOpen(false)}
           >
             Cancel
           </button>
         </div>
-      </div>
-    )
-  }
-
-  // Not `disabled` while busy: a disabled button loses the focus it just got back.
-  return (
-    <button
-      ref={triggerRef}
-      type="button"
-      className={danger ? 'btn btn-danger' : 'btn'}
-      aria-disabled={busy}
-      onClick={() => {
-        if (!busy) setOpen(true)
-      }}
-    >
-      {busy ? busyLabel : label}
-    </button>
+      </Layer>
+    </>
   )
 }

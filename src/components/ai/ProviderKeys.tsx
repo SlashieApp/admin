@@ -5,8 +5,9 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 
 import { useAgent, useAgentState } from '@/lib/ai/agent'
 import { ModelField } from '@/components/ai/ModelField'
-import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
+import { Header } from '@/components/Header'
+import { AGENT_PATH } from '@/lib/ai/context'
 import {
   deleteLlmKeyQuestion,
   LLM_KEY_LABEL_MAX,
@@ -29,7 +30,7 @@ type Panel = 'edit' | 'replace'
 
 /**
  * Provider keys (BE-174): the admins' own keys for AI providers, which the
- * panel's AI agent runs on. The API stores them encrypted and never sends one
+ * panel's Ask AI runs on. The API stores them encrypted and never sends one
  * back, so there is nothing here that could show a key.
  */
 export function ProviderKeys() {
@@ -45,23 +46,24 @@ export function ProviderKeys() {
 
   return (
     <section className="stack">
-      <div className="page-head">
-        <BackLink href="/ai">AI agent</BackLink>
-        <h1>Provider keys</h1>
-        <p className="muted">
-          The AI agent runs on your own keys from AI providers. Keep as many as
-          you like and switch between them in any chat. Every Slashie admin can
-          use them. A key is stored encrypted and is never shown again.
+      <Header
+        title="Provider keys"
+        back={{ href: AGENT_PATH, label: 'Ask AI' }}
+      >
+        <p>
+          Ask AI runs on your own keys from AI providers. Keep as many as you
+          like and switch between them in any chat. Every Slashie admin can use
+          them. A key is stored encrypted and is never shown again.
         </p>
-        <p className="muted">{PROVIDER_SEES}</p>
-        <p className="muted">
+        <p>{PROVIDER_SEES}</p>
+        <p>
           These are not the{' '}
           <Link href="/ai-keys" className="table-link">
             AI keys
           </Link>
           , which let an assistant outside this panel use it.
         </p>
-      </div>
+      </Header>
 
       <AddKey
         onAdded={async (id) => {
@@ -272,6 +274,7 @@ function KeyCard({
           <ConfirmAction
             label="Delete"
             busyLabel="Working…"
+            about={row.label}
             confirmLabel="Delete key"
             confirmText={deleteLlmKeyQuestion(row)}
             busy={busy}

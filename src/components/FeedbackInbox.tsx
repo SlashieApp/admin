@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
+import { Header } from '@/components/Header'
+import { InboxTabs } from '@/components/InboxTabs'
 import { TablePager } from '@/components/TablePager'
 import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
@@ -194,17 +196,13 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
 
   return (
     <section className="stack">
-      <div className="page-intro">
-        <h1>Feedback</h1>
-        <p className="muted">
+      <Header title="Inbox">
+        <InboxTabs open="feedback" />
+        <p>
           Bugs, ratings, ideas and comments people sent about Slashie. Choose
-          one to read it and write back. A report about a person or a task is in{' '}
-          <Link href="/reports" className="inline-link">
-            Reports
-          </Link>
-          .
+          one to read it and write back.
         </p>
-      </div>
+      </Header>
 
       <nav className="kpi-grid feedback-kpis" aria-label="Feedback counts">
         <SummaryMetric
@@ -273,9 +271,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
         </label>
       </FilterToolbar>
 
-      <div
-        className={filters.id ? 'layout-split has-selection' : 'layout-split'}
-      >
+      <div className={filters.id ? 'layout-split has-selection' : undefined}>
         <DataTable
           rows={visible}
           columns={columns}
@@ -309,17 +305,19 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
             />
           }
         />
-        <aside id="feedback-detail" className="section sticky-detail">
-          {open.row ? (
-            <FeedbackDetail
-              row={open.row}
-              filters={filters}
-              onChange={change}
-            />
-          ) : (
-            <NoMessage open={open} />
-          )}
-        </aside>
+        {filters.id ? (
+          <aside id="feedback-detail" className="section sticky-detail">
+            {open.row ? (
+              <FeedbackDetail
+                row={open.row}
+                filters={filters}
+                onChange={change}
+              />
+            ) : (
+              <NoMessage open={open} />
+            )}
+          </aside>
+        ) : null}
       </div>
 
       <UndoNotice notice={notice} onClose={closeNotice} />
@@ -438,7 +436,7 @@ function FeedbackCard({
   )
 }
 
-/** Nothing is chosen, or what the link names is not here (yet). */
+/** What the link names is not here (yet). */
 function NoMessage({
   open,
 }: {
@@ -455,22 +453,12 @@ function NoMessage({
       </div>
     )
   }
-  if (open.missing) {
-    return (
-      <>
-        <h2>Message not found</h2>
-        <p className="muted">
-          It has been deleted, or the link is not complete. Choose another one
-          from the list.
-        </p>
-      </>
-    )
-  }
   return (
     <>
-      <h2>Nothing chosen</h2>
+      <h2>Message not found</h2>
       <p className="muted">
-        Choose a message to read all of it, with a reply ready to send.
+        It has been deleted, or the link is not complete. Choose another one
+        from the list.
       </p>
     </>
   )

@@ -254,6 +254,49 @@ export const AdminTask = gql`
   }
 `
 
+/** What the quick search shows of a person. The list asks for much more. */
+export const AdminFindPeople = gql`
+  query AdminFindPeople($search: String, $id: ID, $first: Int) {
+    adminUsers(search: $search, id: $id, first: $first) {
+      items {
+        id
+        email
+        disabled
+        profile {
+          name
+        }
+        worker {
+          id
+        }
+      }
+    }
+  }
+`
+
+/** What the quick search shows of a task. */
+export const AdminFindTasks = gql`
+  query AdminFindTasks($filter: AdminTaskFilter, $first: Int) {
+    adminTasks(filter: $filter, first: $first) {
+      items {
+        id
+        title
+        status
+        categories
+        suspension {
+          bySlashie
+          posterSuspended
+        }
+        poster {
+          id
+          profile {
+            name
+          }
+        }
+      }
+    }
+  }
+`
+
 export const AdminUsers = gql`
   ${USER_ADMIN_FIELDS}
   query AdminUsers(

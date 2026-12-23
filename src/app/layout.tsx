@@ -28,6 +28,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Colours reach the edges of the screen. What is read or pressed keeps clear
+  // of the notch and the home indicator (`env()` in globals.css).
+  viewportFit: 'cover',
+  // On Android the page gets shorter for the keyboard, not covered by it. An
+  // iPhone does not know this one: `src/lib/keyboard.ts`.
+  interactiveWidget: 'resizes-content',
 }
 
 export default function RootLayout({

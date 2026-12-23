@@ -26,7 +26,7 @@ export function TablePager({
 }) {
   return (
     <div className="table-pager">
-      <p className="meta table-pager-count">
+      <p className="meta">
         Showing {shown}
         {fetched !== shown ? ` of ${fetched} on this page` : ''}
       </p>

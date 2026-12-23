@@ -1,8 +1,16 @@
 /*
- * Admin has the website's look (FE-714). The values below are the ones in
- * SlashieApp/web, `src/theme/chakraSystem.ts` and `src/theme/styles.ts`: change
- * them there first. Two things differ on purpose. Lists and small print are 13px,
- * because staff read long lists all day, and the brand wave stays out of admin.
+ * Admin has the website's colours, type and corners (FE-714). Those values are
+ * the ones in SlashieApp/web, `src/theme/chakraSystem.ts` and
+ * `src/theme/styles.ts`: change them there first. The layout is admin's own.
+ *
+ * How sizes work here (FE-722):
+ * - The frame asks how wide the window is (`@media`). Everything in a page asks
+ *   how wide the page or the list is (`@container`), so it has the right shape
+ *   beside Ask AI too. A width is where the words stop fitting, not a device.
+ * - Widths are in rem and em, so larger text in someone's browser counts.
+ * - Never put `<` and `and` in one `@media`: the build writes that as a query
+ *   that browsers drop, with everything in it. Nest them, or use the order.
+ * - A mouse gets 36px to press and a finger 44: `--h`. A list row is `--row`.
  */
 :root {
   /* Page, cards, quiet fills */
@@ -15,7 +23,7 @@
   --header-raised: #1f2a25;
   --header-line: #283330;
   --header-text: #f2f5f4;
-  --header-muted: #d4d4d8;
+  --header-muted: #b4beb9;
 
   /* Text. Green text is a link, and nothing else. */
   --text: #0a1512;
@@ -24,6 +32,7 @@
   --link: #05683f;
 
   /* Lines, and the green that marks focus and what is open */
+  --hair: #eeeef0;
   --line: #e4e4e7;
   --line-strong: #d4d4d8;
   --line-hover: #a1a1aa;
@@ -54,11 +63,29 @@
     monospace;
 
   --radius: 12px;
-  --touch: 44px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Only for what floats over the page. A card has a line, never a shadow. */
-  --floating: 0 0 0 1px rgba(10, 21, 18, 0.06), 0 8px 24px rgba(10, 21, 18, 0.08);
+  --floating:
+    0 0 0 1px rgba(10, 21, 18, 0.06), 0 16px 40px -8px rgba(10, 21, 18, 0.18);
+  --scrim: rgba(10, 21, 18, 0.36);
+
+  /* Under a mouse */
+  --h: 2.25rem;
+  --row: 2.5rem;
+  --field-text: 0.875rem;
+
+  /* The space at the sides of a page, from 16 on a phone to 40 on a wide screen */
+  --gut: clamp(1rem, 0.413rem + 2.61cqi, 2.5rem);
+}
+
+/* Under a finger. A phone zooms in on a field whose text is under 16px. */
+@media (any-pointer: coarse) {
+  :root {
+    --h: max(44px, 2.75rem);
+    --row: max(48px, 3rem);
+    --field-text: max(16px, 1rem);
+  }
 }
 
 * {
@@ -72,6 +99,10 @@
 
 html {
   color-scheme: light;
+  transition: background-color 240ms var(--ease);
+  /* A list that gets longer or shorter does not move the page to the side. */
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
 }
 
 html,
@@ -83,10 +114,12 @@ body {
   overflow-x: clip;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
-  font-size: 16px;
-  line-height: 1.5;
   touch-action: manipulation;
+}
+
+body {
+  font: 400 0.875rem/1.25rem var(--font);
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -105,22 +138,22 @@ th {
 }
 
 h1 {
-  font-size: 24px;
-  line-height: 30px;
+  font-size: clamp(1.375rem, 1.228rem + 0.652cqi, 1.75rem);
   letter-spacing: -0.02em;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
 h2 {
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 1rem;
   letter-spacing: -0.01em;
+  line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
 
 h3 {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
 }
 
 a {
@@ -137,7 +170,8 @@ button {
 code,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.875em;
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
 }
 
 :focus-visible {
@@ -152,15 +186,14 @@ code,
 
 .skip-link {
   position: absolute;
-  left: 8px;
   top: 8px;
-  z-index: 40;
+  left: 8px;
+  z-index: 50;
   padding: 8px 16px;
   border-radius: 8px;
   background: var(--bg-elev);
   color: var(--text);
   box-shadow: var(--floating);
-  font-size: 14px;
   font-weight: 500;
   transform: translateY(-300%);
 }
@@ -176,246 +209,639 @@ code,
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
 
-/* The dark menu: a bar on a phone, a panel down the side on anything wider. */
-.shell,
-.app-body {
+/*
+ * The frame. `src/lib/frame.ts` has the two widths that the code needs too.
+ *   under 40em   a bar at the foot of the screen, under the thumb
+ *   from 40em    a menu of icons down the side, with words under them for a finger
+ *   from 76em    the menu with its words beside the icons
+ *   Ask AI       over the page, and beside it from 72em
+ * What lies over what: menu 2, page head 5, bar 20, notices 30, Ask AI over the
+ * page 40, the skip link 50, and dialogs in the browser's own top layer.
+ */
+.shell {
+  --menu: 0px;
+  --agent: 0px;
+  --bar: calc(3.375rem + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: var(--header-bg);
-  color: var(--header-text);
+/* The keyboard takes the bar's place. */
+[data-keyboard] .shell {
+  --bar: 0px;
 }
 
-.header-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 64px;
-  padding: 8px 16px;
-  width: 100%;
+.main {
+  container: main / inline-size;
+  min-width: 0;
+  padding-bottom: var(--bar);
 }
 
-.sidenav {
+.page {
+  --left: var(--gut);
+  --right: max(var(--gut), env(safe-area-inset-right));
+  --foot: clamp(2rem, 0.826rem + 5.22cqi, 5rem);
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 0 var(--right) var(--foot) var(--left);
+}
+
+.menu,
+.menu-tip {
   display: none;
 }
 
-.brand {
+.bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+
+[data-keyboard] .bar {
+  display: none;
+}
+
+.bar-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0 6px;
+  border: 0;
+  background: none;
+  color: var(--subtle);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  outline-offset: -3px;
+}
+
+.bar-item[aria-current] {
+  color: var(--text);
+}
+
+/* The open page has a small green bar, here and in the menu. */
+.bar-item[aria-current]::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  width: 28px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--focus);
+}
+
+/* How many wait for a person, on the corner of an icon. */
+.bar-count,
+.menu-count {
+  position: absolute;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  text-align: center;
+}
+
+.bar-count {
+  top: 4px;
+  left: calc(50% + 6px);
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-elev);
+  color: #ffffff;
+}
+
+/* A short window: icons only, their names still read out. */
+@media (height < 34em) {
+  .shell {
+    --bar: calc(2.75rem + env(safe-area-inset-bottom));
+  }
+
+  .bar-item {
+    justify-content: center;
+    min-height: 2.6875rem;
+    padding-block: 0;
+  }
+
+  .bar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (width < 40em) {
+  html {
+    /* What is scrolled to stays clear of the page's head and the bar. */
+    scroll-padding-block: 4.75rem calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* No menu there, so the page itself keeps clear of the notch. */
+  .page {
+    --left: max(var(--gut), env(safe-area-inset-left));
+  }
+}
+
+@media (width >= 40em) {
+  .shell {
+    --icons: calc(4rem + max(0px, env(safe-area-inset-left) - 10px));
+    --menu: var(--icons);
+    --bar: 0px;
+    grid-template-columns: var(--menu) minmax(0, 1fr) var(--agent);
+  }
+
+  .bar {
+    display: none;
+  }
+
+  .menu {
+    container: menu / inline-size;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    height: 100vh;
+    height: 100dvh;
+    padding: 12px 10px 10px max(10px, env(safe-area-inset-left));
+    overflow: hidden auto;
+    background: var(--header-bg);
+    color: var(--header-text);
+    scrollbar-width: none;
+  }
+}
+
+/* An icon says nothing under a finger, where no name shows beside it. */
+@media (width >= 40em) and (height >= 34em) and (any-pointer: coarse) {
+  .shell {
+    --icons: calc(4.75rem + max(0px, env(safe-area-inset-left) - 8px));
+  }
+
+  .menu {
+    padding-inline: max(8px, env(safe-area-inset-left)) 8px;
+  }
+}
+
+@media (width >= 76em) {
+  .shell:not([data-folded]) {
+    --menu: 14.5rem;
+  }
+}
+
+.menu > * {
+  flex: none;
+}
+
+.menu :focus-visible {
+  outline-color: var(--brand);
+}
+
+.menu-brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  min-height: var(--touch);
-  flex-shrink: 0;
+  height: var(--h);
+  margin-bottom: 8px;
+  border-radius: 6px;
 }
 
-.brand-logo {
-  display: block;
-  width: min(148px, 100vw - 206px);
-  height: auto;
+.menu .brand-logo {
+  display: none;
+  width: auto;
+  height: 24px;
 }
 
-.brand-product {
-  padding: 3px 8px;
+.menu-tag {
+  display: none;
+  padding: 1px 7px;
   border: 1px solid var(--header-line);
   border-radius: 999px;
   color: var(--header-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
+  font-size: 0.6875rem;
+  line-height: 1rem;
 }
 
-.header-nav {
+.menu-group,
+.menu-foot {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.nav-link {
+.menu-second {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--header-line);
+}
+
+.menu-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--header-line);
+}
+
+.menu-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 12px;
   width: 100%;
-  min-height: var(--touch);
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
+  min-height: var(--h);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
   color: var(--header-muted);
   font-weight: 500;
   text-align: left;
   transition:
-    background-color 150ms var(--ease),
-    color 150ms var(--ease);
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
 }
 
-/* The menu down the side stands closer together under a mouse. */
-@media (min-width: 768px) and (pointer: fine) {
-  .nav-link {
-    min-height: 40px;
+.menu-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu-row > svg {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .menu-row:hover {
+    background: color-mix(in srgb, var(--header-raised) 60%, transparent);
+    color: var(--header-text);
   }
 }
 
-.nav-link:hover {
-  background: rgba(255, 255, 255, 0.06);
+.menu-row[aria-current],
+.menu-row[aria-current]:hover {
+  background: var(--header-raised);
   color: var(--header-text);
 }
 
-/* The open page: a raised row with a green bar. Green fills are for what to press. */
-.nav-link.is-active {
-  background: var(--header-raised);
-  color: #ffffff;
-}
-
-.nav-link.is-active::before {
+.menu-row[aria-current]::before {
   content: '';
   position: absolute;
-  inset: 12px auto 12px 0;
+  inset: 9px auto 9px -1px;
   width: 3px;
-  border-radius: 999px;
+  border-radius: 0 3px 3px 0;
   background: var(--brand);
 }
 
-/* How many wait for a person, beside a menu entry or on the shut menu's button. */
-.nav-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
+.menu-find {
+  margin-bottom: 6px;
+  border-color: var(--header-line);
+}
+
+.menu kbd {
+  display: none;
   margin-left: auto;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--header-text);
-  color: var(--header-bg);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  padding: 1px 6px;
+  border: 1px solid var(--header-line);
+  border-radius: 5px;
+  font: 500 0.6875rem/1rem var(--font);
 }
 
-.header-menu-count {
-  position: absolute;
-  top: 1px;
+.menu-count {
+  top: 0;
   right: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  font-size: 11px;
+  background: var(--header-text);
+  box-shadow: 0 0 0 2px var(--header-bg);
+  color: var(--header-bg);
 }
 
-.header-email {
-  overflow: hidden;
-  padding: 0 12px;
-  color: var(--header-muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.header-email-mobile {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.header-menu-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--touch);
-  height: var(--touch);
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
+.menu .avatar {
+  width: 24px;
+  height: 24px;
+  background: var(--header-raised);
   color: var(--header-text);
 }
 
-.header-menu-btn:hover,
-.header-menu-btn:active {
-  background: rgba(255, 255, 255, 0.08);
+/* More has what the icons leave out: see the two shapes below. */
+.menu-more {
+  display: none;
 }
 
-.header-actions {
+/* Nothing to fold: it is icons only here. */
+@media (width < 76em) {
+  .menu-fold {
+    display: none;
+  }
+}
+
+/* Icons alone: their names are still read out, and show beside them (`.menu-tip`). */
+@container menu (width < 12rem) {
+  .menu-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* With their words under them, for a finger. */
+@media (height >= 34em) and (any-pointer: coarse) {
+  @container menu (width < 12rem) {
+    .menu-row {
+      flex-direction: column;
+      gap: 3px;
+      min-height: 3.375rem;
+    }
+
+    .menu-label {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      font-size: 0.6875rem;
+      line-height: 0.875rem;
+      text-align: center;
+      white-space: normal;
+    }
+
+    .menu-second,
+    .menu-me {
+      display: none;
+    }
+
+    .menu-more {
+      display: flex;
+    }
+
+    .menu-count {
+      top: 2px;
+      right: 3px;
+    }
+  }
+}
+
+/* With their words beside them. */
+@container menu (width >= 12rem) {
+  .menu-brand {
+    justify-content: flex-start;
+    margin-left: 9px;
+  }
+
+  .menu .brand-mark {
+    display: none;
+  }
+
+  .menu .brand-logo,
+  .menu kbd,
+  .menu-tag {
+    display: block;
+  }
+
+  .menu-row {
+    justify-content: flex-start;
+    padding: 0 12px;
+  }
+
+  .menu-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu .avatar {
+    margin-left: -3px;
+  }
+
+  .menu-count {
+    position: static;
+    min-width: 20px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    box-shadow: none;
+    font-size: 0.75rem;
+    line-height: 20px;
+  }
+}
+
+/* A phone on its side, or a window zoomed until it is short: nothing falls off. */
+@media (height < 34em) {
+  .menu {
+    gap: 2px;
+    padding-block: 8px;
+  }
+
+  .menu-brand,
+  .menu-second,
+  .menu-me,
+  .menu-fold {
+    display: none;
+  }
+
+  .menu-more {
+    display: flex;
+  }
+
+  .menu-find {
+    margin-bottom: 4px;
+  }
+
+  .menu-foot {
+    padding-top: 4px;
+  }
+}
+
+/* The name of an icon, beside it: drawn over the page, so the menu cannot cut it. */
+@media (width >= 40em) {
+  .menu-tip {
+    position: fixed;
+    left: calc(var(--menu) + 8px);
+    z-index: 40;
+    display: block;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--text);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    pointer-events: none;
+    translate: 0 -50%;
+    white-space: nowrap;
+  }
+}
+
+/* A round button with only an icon in it. Its name is in `aria-label`. */
+.round {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--h);
+  height: var(--h);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--text);
+  transition: border-color 120ms var(--ease);
+}
+
+.round:active {
+  background: var(--bg-muted);
+}
+
+@media (hover: hover) {
+  .round:hover {
+    border-color: var(--line-hover);
+  }
+}
+
+/* The first letters of a name. */
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-muted);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+/* The top of a page. On a phone it stays in view, with the search and Ask AI. */
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  gap: 8px;
+  min-height: 3.75rem;
+  margin: 0 calc(-1 * var(--right)) -12px calc(-1 * var(--left));
+  padding: max(8px, env(safe-area-inset-top)) var(--right) 8px var(--left);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(10px);
 }
 
-.header-drawer {
+.head h1 {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.head .btn {
+  flex: none;
+}
+
+.head-tools {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+/* The name of a person or a task can be long. */
+@container main (width < 45rem) {
+  .head.is-record h1 {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 1.25rem;
+    line-height: 1.5rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+}
+
+@media (width >= 40em) {
+  .head {
+    position: static;
+    min-height: 0;
+    margin-bottom: 0;
+    padding-block: 28px 2px;
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .head-tools {
+    display: none;
+  }
+}
+
+@media (height < 34em) {
+  .head {
+    min-height: 0;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+}
+
+@media (height < 30em) {
+  .head {
+    position: static;
+  }
+}
+
+/* What a page is for, under its name. */
+.lead {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-height: calc(100dvh - 64px);
-  padding: 8px 12px 16px;
-  overflow-y: auto;
-  border-top: 1px solid var(--header-line);
+  gap: 8px;
+  max-width: 68ch;
+  color: var(--muted);
 }
 
-.main,
-.auth-main {
-  width: min(1100px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 24px 0 64px;
+.lead > .tabs {
+  margin-bottom: 4px;
 }
 
-.app-body .main {
-  min-width: 0;
-  width: auto;
-  max-width: none;
-  margin: 0;
-  padding: 24px 16px 64px;
+@media (width >= 40em) {
+  .head + .lead {
+    margin-top: -6px;
+  }
+
+  .head + .lead:has(> .tabs) {
+    margin-top: 0;
+  }
 }
 
-/* A page: its title and what it is for, then its parts. */
+/* Before it is known who is there. */
+.page-wait {
+  padding-block: 28px 16px;
+  color: var(--muted);
+}
+
+/* A page: its head, then its parts. */
 .stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.page-intro,
-.page-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-/* A quiet way back, level with the edge of the page. */
-.back-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--touch);
-  margin: -12px 0 -8px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.back-link:hover {
-  color: var(--text);
-}
-
 .useful-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  width: 100%;
-  margin-top: 8px;
 }
 
 .section-head {
@@ -423,7 +849,7 @@ code,
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 24px;
+  gap: 8px 24px;
 }
 
 .muted {
@@ -432,8 +858,7 @@ code,
 
 .meta {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
 }
 
 /* A number that is read, not pressed: ink, and every digit as wide as the next. */
@@ -443,19 +868,488 @@ code,
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Layers: a question, a menu and the search (`Layer`). Each is the browser's own
+ * dialog, as large as the window: the dialog is what dims the page, and in it is
+ * the part people see. On a phone that part is a sheet from the bottom.
+ */
+html:has(.layer[open]),
+html:has(.shell[data-agent='over']) {
+  overflow: hidden;
+}
+
+/*
+ * The place of the scrollbar belongs to no layer, so it is dimmed here. Only the
+ * strip shows this colour: the page itself is painted by `body`.
+ */
+html:has(.layer[open]:not(.is-menu)),
+html:has(.shell[data-agent='over']) {
+  background: color-mix(in srgb, var(--bg), rgb(10, 21, 18) 36%);
+}
+
+.layer {
+  position: fixed;
+  /* Only what is seen of the page while an iPhone's keyboard is open. */
+  inset: var(--seen-top, 0px) 0 var(--kb, 0px);
+  z-index: 60;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background-color: transparent;
+  color: var(--text);
+  touch-action: pinch-zoom;
+  /* It takes a moment to go away: `LEAVE_MS` in Layer.tsx. */
+  transition:
+    background-color 240ms var(--ease),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
+}
+
+.layer[open] {
+  display: grid;
+  background-color: var(--scrim);
+}
+
+.layer:not([open]) {
+  pointer-events: none;
+}
+
+.layer::backdrop {
+  background: none;
+}
+
+.layer-panel {
+  place-self: end stretch;
+  max-height: 90%;
+  padding: 8px max(8px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 18px 18px 0 0;
+  background: var(--bg-elev);
+  touch-action: pan-y pinch-zoom;
+  translate: 0 100%;
+  transition: translate 240ms var(--ease);
+}
+
+.layer[open] .layer-panel {
+  translate: 0 0;
+}
+
+.layer-panel[data-held] {
+  transition: none;
+}
+
+.layer-grip {
+  position: relative;
+  height: 28px;
+  margin-top: -8px;
+  touch-action: none;
+}
+
+.layer-grip::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line-strong);
+}
+
+.is-question .layer-panel {
+  padding-inline: max(20px, env(safe-area-inset-left))
+    max(20px, env(safe-area-inset-right));
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+.is-question .layer-grip {
+  height: 40px;
+}
+
+.layer h2 {
+  font-size: 1.125rem;
+}
+
+.is-question p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.4375rem;
+  overflow-wrap: anywhere;
+}
+
+.layer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.layer-actions .btn {
+  flex: 1 1 auto;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: max(44px, 2.75rem);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 500;
+  outline-offset: -2px;
+  text-align: left;
+}
+
+.layer-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.layer-row[aria-current] {
+  background: var(--bg-muted);
+}
+
+@media (hover: hover) {
+  .layer-row:hover {
+    background: var(--bg-muted);
+  }
+}
+
+.layer-row + .layer-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+
+.layer-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@media (width >= 40em) {
+  .layer-panel {
+    border-radius: 16px;
+    box-shadow: var(--floating);
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity 160ms var(--ease),
+      translate 160ms var(--ease);
+  }
+
+  .layer[open] .layer-panel {
+    opacity: 1;
+  }
+
+  .layer-grip {
+    display: none;
+  }
+
+  .is-question .layer-panel {
+    place-self: center;
+    width: min(27.5rem, 100% - 32px);
+    max-height: calc(100% - 32px);
+    padding: 24px;
+  }
+
+  .layer-actions .btn {
+    flex: none;
+  }
+
+  /* It belongs to its button, so the page is not dimmed for it. */
+  .layer.is-menu {
+    background-color: transparent;
+  }
+
+  .is-menu .layer-panel {
+    position: absolute;
+    top: var(--top, 12px);
+    left: var(--left, 12px);
+    width: 15rem;
+    max-height: calc(100% - 24px);
+    padding: 6px;
+    border-radius: 14px;
+  }
+
+  .is-menu .layer-row {
+    min-height: var(--h);
+    font-size: 0.8125rem;
+  }
+}
+
+/* The search: all of a phone, or a box near the top of the window. */
+.is-search .layer-panel {
+  display: flex;
+  flex-direction: column;
+  place-self: stretch;
+  max-height: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
+  overflow: hidden;
+  border-radius: 0;
+}
+
+.find-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 3.5rem;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--subtle);
+}
+
+.find-field svg {
+  flex: none;
+}
+
+.find-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 400 max(16px, 1rem) / 1.5rem var(--font);
+}
+
+.find-input::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+
+.find-cancel {
+  min-height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.find-results {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.find-group {
+  transition: opacity 160ms var(--ease);
+}
+
+/* What was found for the text before this one. */
+.find-group.is-loading {
+  opacity: 0.45;
+}
+
+.find-name {
+  padding: 10px 12px 4px;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: max(44px, 2.75rem);
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+.find-row[aria-selected='true'] {
+  background: var(--bg-muted);
+}
+
+.find-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  color: var(--muted);
+}
+
+.find-row[aria-selected='true'] .avatar {
+  background: var(--line);
+}
+
+.find-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.find-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-words > :first-child {
+  font-weight: 500;
+}
+
+.find-mark {
+  flex: none;
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.find-none {
+  padding: 24px 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.find-results .banner {
+  margin: 8px;
+}
+
+@media (width >= 40em) {
+  .is-search .layer-panel {
+    place-self: start center;
+    width: min(38rem, 100% - 48px);
+    max-height: min(34rem, 80%);
+    margin-top: clamp(16px, 10vh, 88px);
+    padding: 0;
+    border-radius: 16px;
+  }
+
+  .find-cancel {
+    display: none;
+  }
+}
+
+/* From where each of them comes. After the rules above, or it would not count. */
+@starting-style {
+  .layer[open] {
+    background-color: transparent;
+  }
+
+  .layer[open] .layer-panel {
+    translate: 0 100%;
+  }
+
+  @media (width >= 40em) {
+    .layer[open] .layer-panel {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+}
+
+/* What was just saved, with Undo, over the foot of the page (`UndoNotice`). */
+.notice-region {
+  position: fixed;
+  inset: auto var(--agent) calc(var(--bar) + var(--kb, 0px) + 12px) var(--menu);
+  z-index: 30;
+  display: grid;
+  justify-items: center;
+  padding-inline: 12px;
+  pointer-events: none;
+}
+
+@media (width >= 40em) {
+  .notice-region {
+    bottom: calc(var(--kb, 0px) + 24px);
+  }
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  max-width: 36rem;
+  padding: 0 4px 0 18px;
+  border-radius: 14px;
+  background: var(--text);
+  box-shadow: var(--floating);
+  color: #ffffff;
+  pointer-events: auto;
+  animation: notice-in 200ms var(--ease);
+}
+
+.notice.is-error {
+  background: var(--danger);
+}
+
+.notice p {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 5.5rem;
+  padding: 12px 6px 12px 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.notice button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  outline-color: var(--brand);
+  outline-offset: -4px;
+}
+
+.notice.is-error button {
+  outline-color: #ffffff;
+}
+
+.notice .notice-undo {
+  padding: 0 12px;
+  color: #7bf0bf;
+  font-weight: 500;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* Buttons are pills. One green button to a screen: the main thing to do on it. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--touch);
-  padding: 8px 16px;
+  min-height: var(--h);
+  padding: 5px 16px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--bg-elev);
   color: var(--text);
-  font: 500 16px/1.2 var(--font);
+  font: 500 0.875rem/1.25rem var(--font);
+  text-align: center;
   transition:
     background-color 150ms var(--ease),
     border-color 150ms var(--ease),
@@ -463,8 +1357,14 @@ code,
     transform 100ms var(--ease);
 }
 
-.btn:hover {
-  border-color: var(--line-hover);
+.btn svg {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    border-color: var(--line-hover);
+  }
 }
 
 .btn:active {
@@ -472,19 +1372,17 @@ code,
   transform: scale(0.97);
 }
 
-.btn svg {
-  flex: 0 0 auto;
-}
-
-.btn-primary {
+.btn-primary,
+.btn-primary:hover {
   border-color: transparent;
   background: var(--brand);
   color: var(--brand-ink);
 }
 
-.btn-primary:hover {
-  border-color: transparent;
-  background: var(--brand-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--brand-hover);
+  }
 }
 
 .btn-primary:active {
@@ -492,14 +1390,16 @@ code,
 }
 
 /* Words only, for the way out beside a button that does something. */
-.btn-ghost {
+.btn-ghost,
+.btn-ghost:hover {
   border-color: transparent;
   background: transparent;
 }
 
-.btn-ghost:hover {
-  border-color: transparent;
-  background: var(--bg-muted);
+@media (hover: hover) {
+  .btn-ghost:hover {
+    background: var(--bg-muted);
+  }
 }
 
 .btn-danger {
@@ -507,47 +1407,50 @@ code,
   color: var(--danger);
 }
 
-.btn-danger:hover {
-  border-color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .btn-danger:hover {
+    border-color: var(--danger);
+  }
 }
 
 .btn-danger:active {
   background: var(--danger-soft);
 }
 
+/* The yes to something that is hard to undo. */
+.btn-danger-yes,
+.btn-danger-yes:hover {
+  border-color: transparent;
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger-yes:active {
+  background: var(--danger);
+}
+
 /* Small: in a list, or beside a fact. A finger still gets its 44. */
 .btn-small,
 .data-table .btn,
 .kv .btn {
-  min-height: 36px;
-  padding: 4px 12px;
-  font-size: 13px;
+  min-height: 2rem;
+  padding: 3px 12px;
+  font-size: 0.8125rem;
 }
 
-/* Taller than the line it stands on, without pushing the line apart. */
+@media (any-pointer: coarse) {
+  .btn-small,
+  .data-table .btn,
+  .kv .btn {
+    min-height: var(--h);
+  }
+}
+
 .kv dd:has(.btn) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.kv .btn {
-  position: relative;
-  margin-block: -6px;
-}
-
-@media (pointer: coarse) {
-  .btn-small,
-  .data-table .btn,
-  .kv .btn {
-    min-height: var(--touch);
-  }
-
-  .kv .btn {
-    margin-block: -10px;
-  }
 }
 
 /* Not offered: flat and grey. */
@@ -574,18 +1477,20 @@ code,
   font-weight: 500;
 }
 
-.table-link:hover,
-.inline-link:hover,
-.link-button:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .table-link:hover,
+  .inline-link:hover,
+  .link-button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .link-button {
   padding: 0;
   border: 0;
   background: none;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
@@ -596,7 +1501,7 @@ code,
 }
 
 /* A finger gets 44 on a link too, and the words around it stay where they are. */
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .table-link,
   .inline-link,
   .waiting-title a,
@@ -614,35 +1519,31 @@ code,
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 20px;
 }
 
 .input,
 .textarea {
   width: 100%;
   min-width: 0;
-  min-height: var(--touch);
-  padding: 10px 0;
+  min-height: var(--h);
+  padding: 7px 0;
   border: 0;
   border-bottom: 1px solid var(--line-strong);
   border-radius: 0;
   background-color: transparent;
   color: var(--text);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 23px;
+  font: 400 var(--field-text) / 1.25rem var(--font);
   transition:
     border-color 200ms var(--ease),
     box-shadow 200ms var(--ease);
 }
 
 .input {
-  height: var(--touch);
+  height: var(--h);
 }
 
 .input::placeholder,
@@ -651,9 +1552,11 @@ code,
   opacity: 1;
 }
 
-.input:hover,
-.textarea:hover {
-  border-bottom-color: var(--line-hover);
+@media (hover: hover) {
+  .input:hover,
+  .textarea:hover {
+    border-bottom-color: var(--line-hover);
+  }
 }
 
 .input:focus-visible,
@@ -683,10 +1586,10 @@ code,
 }
 
 select.input {
-  padding-right: 28px;
+  padding-right: 22px;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2352525B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 2px center;
+  background-position: right 0 center;
   background-repeat: no-repeat;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -699,8 +1602,8 @@ select.input option {
 
 .textarea {
   display: block;
-  min-height: 96px;
-  max-height: 360px;
+  min-height: 5.5rem;
+  max-height: 22.5rem;
   resize: vertical;
   /* Grows with what is typed, where the browser can. */
   field-sizing: content;
@@ -708,7 +1611,6 @@ select.input option {
 
 .textarea.mono {
   font-family: var(--font-mono);
-  font-size: 14px;
 }
 
 .search-input {
@@ -720,37 +1622,32 @@ select.input option {
   display: none;
 }
 
-.field-hint {
+.field-hint,
+.field-error {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
-  line-height: 19px;
+  overflow-wrap: anywhere;
 }
 
 .field-error {
   color: var(--danger);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 19px;
 }
 
 .check {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: var(--touch);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  min-height: var(--h);
   cursor: pointer;
 }
 
 .check input {
-  flex: 0 0 auto;
+  flex: none;
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-hover);
   border-radius: 6px;
   appearance: none;
   background: var(--bg-elev) center / 14px no-repeat;
@@ -758,10 +1655,6 @@ select.input option {
   transition:
     background-color 150ms var(--ease),
     border-color 150ms var(--ease);
-}
-
-.check:hover input {
-  border-color: var(--line-hover);
 }
 
 .check input:checked {
@@ -775,52 +1668,48 @@ select.input option {
   cursor: not-allowed;
 }
 
-@media (forced-colors: active) {
-  .check input {
-    appearance: auto;
-  }
-}
-
+/* Two fields on a line where both have room. */
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 16px 24px;
 }
 
 .fieldset {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   min-width: 0;
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   border: 0;
 }
 
 .fieldset legend {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   padding: 0;
   font-weight: 500;
 }
 
 /* Ticks sit closer together than fields do. */
 .check + .check {
-  margin-top: -20px;
+  margin-top: -14px;
 }
 
+/* A field with its button at the end of the line. */
 .search-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 16px 24px;
+  gap: 12px 24px;
 }
 
 .search-row .field {
-  flex: 1 1 200px;
+  flex: 1 1 12rem;
 }
 
 .search-row .btn {
-  flex: 0 0 auto;
+  flex: none;
 }
 
 /* The filters people reach for first, on one line where there is room. */
@@ -838,18 +1727,27 @@ select.input option {
 }
 
 .filter-row .field {
-  flex: 1 1 130px;
-  max-width: 240px;
+  flex: 1 1 8rem;
 }
 
 .filter-row .field-wide {
-  flex: 3 1 260px;
-  max-width: none;
+  flex-basis: 100%;
+}
+
+@container main (width >= 40rem) {
+  .filter-row .field {
+    max-width: 15rem;
+  }
+
+  .filter-row .field-wide {
+    flex: 3 1 16rem;
+    max-width: none;
+  }
 }
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
   gap: 16px 24px;
 }
 
@@ -882,10 +1780,13 @@ select.input option {
   padding: 16px;
 }
 
-/* A form: its fields 20 apart, its parts 32 apart, no line or box between them. */
+/* A form's lines stay as long as what is typed in them. */
 .form {
-  gap: 20px;
-  max-width: 760px;
+  max-width: 47.5rem;
+}
+
+.form > .btn {
+  align-self: flex-start;
 }
 
 /* The name of something, and its status at the end of the line. */
@@ -926,7 +1827,7 @@ select.input option {
 }
 
 .rows > li + li {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
 }
 
 .rows > li:first-child {
@@ -943,29 +1844,40 @@ select.input option {
   gap: 4px;
 }
 
-.row-link:hover strong {
-  text-decoration: underline;
+@media (hover: hover) {
+  .row-link:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* A second subject in the same card. */
 .sub-section {
-  margin-top: 8px;
-  padding-top: 20px;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
-/* Facts: what it is, and under it what it says. As many to a line as fit. */
+/* Facts: what it is on the left, and what it says on the right. */
 .kv {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-  gap: 16px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   margin: 0;
+}
+
+.kv > div {
+  display: grid;
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+  gap: 16px;
+}
+
+.kv > div:has(.btn) {
+  align-items: baseline;
 }
 
 .kv dt {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
 }
 
 .kv dd {
@@ -973,50 +1885,62 @@ select.input option {
   overflow-wrap: anywhere;
 }
 
-/* Long facts, or little room: what it is on the left, what it says on the right. */
-.kv.is-rows {
-  grid-template-columns: 1fr;
-  gap: 8px;
+/*
+ * Side by side where there is room, except for long ones (`is-rows`). A set
+ * number to a line, and never one less in a wider window: the page gets narrower
+ * where the menu gets its words, at 76em. 72.5rem is more than a page has before that.
+ */
+@container main (width >= 40rem) {
+  .kv:not(.is-rows) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 24px;
+  }
+
+  .kv:not(.is-rows) > div {
+    display: block;
+  }
+
+  /* A button is taller than the line it stands on, and does not push it apart. */
+  .kv:not(.is-rows) .btn {
+    margin-block: calc((1.25rem - var(--h)) / 2);
+  }
+}
+
+@container main (width >= 52rem) {
+  .kv:not(.is-rows) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container main (width >= 72.5rem) {
+  .kv:not(.is-rows) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 .rows .kv {
   margin-top: 4px;
 }
 
-.kv.is-rows > div {
-  display: grid;
-  grid-template-columns: 124px 1fr;
-  gap: 16px;
-}
-
-.kv.is-rows :is(dt, dd) {
-  font-size: 14px;
-  line-height: 20px;
-}
-
-/* Status, in words, on a soft colour with a line round it. */
+/* Status, in words, on a soft colour. */
 .pill {
-  display: inline-block;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.375rem;
+  padding: 1px 9px;
   border-radius: 999px;
   background: var(--bg-muted);
   color: var(--muted);
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
+  font: 500 0.75rem/1.25rem var(--font);
   white-space: nowrap;
 }
 
 .pill-warn {
-  border-color: var(--warn-line);
   background: var(--warn-soft);
   color: var(--warn);
 }
 
 .pill-ok {
-  border-color: var(--ok-line);
   background: var(--ok-soft);
   color: var(--ok);
 }
@@ -1033,8 +1957,6 @@ select.input option {
   padding: 12px 16px;
   border: 1px solid;
   border-radius: var(--radius);
-  font-size: 14px;
-  line-height: 21px;
   overflow-wrap: anywhere;
 }
 
@@ -1065,22 +1987,13 @@ select.input option {
   gap: 8px 16px;
 }
 
-/* The question before something is changed, in the place of its button. */
-.confirm-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  color: var(--text);
-}
-
+/* Buttons side by side, and what came of them on a line of its own. */
 .confirm-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-/* What came of a button, on a line of its own under it. */
 .confirm-actions > .action-result,
 .useful-links > .action-result {
   flex-basis: 100%;
@@ -1093,8 +2006,7 @@ select.input option {
 
 /* A fold for something that is not needed every time. */
 .disclosure > summary {
-  padding: 10px 0;
-  font-size: 14px;
+  padding: 12px 0;
   font-weight: 500;
   cursor: pointer;
 }
@@ -1103,79 +2015,9 @@ select.input option {
   margin-bottom: 8px;
 }
 
-/* What was just saved, with Undo, over the bottom of the page. */
-.notice-region {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 35;
-  display: flex;
-  justify-content: center;
-  padding: 0 12px calc(16px + env(safe-area-inset-bottom));
-  pointer-events: none;
-}
-
-.notice {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 560px;
-  padding: 6px 6px 6px 16px;
-  border-radius: var(--radius);
-  background: var(--bg-elev);
-  box-shadow: var(--floating);
-  font-size: 14px;
-  line-height: 21px;
-  pointer-events: auto;
-  animation: notice-in 200ms var(--ease);
-}
-
-.notice.is-error {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.notice p {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-height: 63px;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.notice button {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--touch);
-  min-height: var(--touch);
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-}
-
-.notice button:hover {
-  background: var(--bg-muted);
-  color: var(--text);
-}
-
-.notice .notice-undo {
-  padding: 0 12px;
-  color: var(--link);
-  font-weight: 500;
-}
-
-@keyframes notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-/* A list: a table, or cards on a phone. */
+/* A list: a table where its columns fit, else a card for each row. */
 .table-block {
+  container: list / inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1191,30 +2033,39 @@ select.input option {
 
 .data-table-wrap {
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
   width: 100%;
-  min-width: 720px;
+  min-width: 48.25rem;
   border-collapse: collapse;
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
 .data-table th,
 .data-table td {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  height: var(--row);
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--hair);
   text-align: left;
   vertical-align: middle;
 }
 
+.data-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+
+.data-table :is(th, td):last-child {
+  padding-right: 16px;
+}
+
 .data-table th {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
+  height: var(--h);
+  padding-block: 0;
+  border-color: var(--line);
+  color: var(--subtle);
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -1222,17 +2073,14 @@ select.input option {
   border-bottom: 0;
 }
 
-/* A pill is taller than a line of words. Alone in its cell it does not make the row taller. */
-.data-table .pill:only-child {
-  margin-block: -3px;
-}
-
-.data-table tbody tr:hover {
-  background: var(--bg);
-}
-
 .data-table.is-selectable tbody tr {
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .data-table tbody tr:hover {
+    background: var(--bg);
+  }
 }
 
 /* The chosen row or card: a green mark on a quiet fill. */
@@ -1241,49 +2089,57 @@ select.input option {
   box-shadow: inset 3px 0 0 var(--focus);
 }
 
-/* Lies over the row's height, so a small line of words is easy to hit. */
+/* As high as the row it is in. */
 .th-sort {
-  margin: -8px 0;
-  padding: 8px 0;
+  min-height: var(--h);
+  margin-inline: -12px;
+  padding: 0 12px;
   border: 0;
   background: transparent;
   color: inherit;
+  outline-offset: -4px;
 }
 
-.th-sort:hover,
 .th-sort.is-active {
   color: var(--text);
 }
 
-/* A table under a finger, on a tablet: every row and every heading is 44 or more. */
-@media (pointer: coarse) {
-  .data-table :is(th, td) {
-    height: 46px;
-  }
-
-  .th-sort {
-    margin: -14px -12px;
-    padding: 14px 12px;
+@media (hover: hover) {
+  .th-sort:hover {
+    color: var(--text);
   }
 }
 
 /* In a row the menu has no line of its own. The arrow says it opens. */
 .table-select {
-  min-width: 104px;
+  min-width: 6.5rem;
   border-bottom-color: transparent;
-  font-size: 13px;
 }
 
-@media (pointer: fine) {
+@media not (any-pointer: coarse) {
   .table-select {
-    height: 36px;
+    height: 1.75rem;
     min-height: 0;
-    padding-block: 4px;
+    padding-block: 3px;
+    font-size: 0.8125rem;
   }
 }
 
 .data-cards {
   display: none;
+}
+
+/* The width that the columns need (`.data-table`). */
+@container list (width < 48.5rem) {
+  .data-table-wrap {
+    display: none;
+  }
+
+  .data-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 }
 
 .data-card {
@@ -1300,104 +2156,143 @@ select.input option {
 .table-pager {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-}
-
-.table-pager-count {
-  padding-bottom: 12px;
+  gap: 8px 16px;
 }
 
 .table-pager-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
 }
 
 .pager-size {
-  min-width: 96px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   margin-right: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.pager-size .input {
+  width: auto;
 }
 
 .empty-state {
   padding: 24px 0;
 }
 
-/* Words with a green bar under the one that is open. */
+/* One of a few: the open one is white on a soft track. */
 .tabs {
   display: flex;
-  gap: 24px;
+  align-self: flex-start;
+  gap: 2px;
   max-width: 100%;
+  padding: 3px;
   overflow-x: auto;
-  box-shadow: inset 0 -1px 0 var(--line);
+  border-radius: 999px;
+  background: #ececef;
   scrollbar-width: none;
 }
 
 .tab {
   position: relative;
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
   justify-content: center;
-  min-height: var(--touch);
-  padding: 0 2px;
+  gap: 6px;
+  min-height: calc(var(--h) - 6px);
+  padding: 0 13px;
   border: 0;
+  border-radius: 999px;
   background: none;
-  color: var(--subtle);
-  font-size: 14px;
+  color: var(--muted);
+  font-size: 0.8125rem;
   font-weight: 500;
+  outline-offset: -2px;
   white-space: nowrap;
   transition: color 150ms var(--ease);
 }
 
-/* A short word still gets 44 across. The green bar stays as wide as the word. */
+/* All of the track's height counts as the tab. */
 .tab::before {
   content: '';
   position: absolute;
-  inset: 0 -8px;
+  inset: -3px -1px;
 }
 
-.tab:hover,
 .tab.is-active {
+  background: var(--bg-elev);
+  box-shadow:
+    0 0 0 1px rgba(10, 21, 18, 0.06),
+    0 1px 2px rgba(10, 21, 18, 0.08);
   color: var(--text);
 }
 
-.tab.is-active::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--focus);
+@media (hover: hover) {
+  .tab:hover {
+    color: var(--text);
+  }
 }
 
-.tab:focus-visible {
-  outline-offset: -2px;
-  border-radius: 6px;
+.tab-count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
-/* A list with the chosen one open beside it. */
+/* A list, or facts, with something open beside it. */
 .layout-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 
-/* Beside an open message the list has fewer columns, so it fits. */
+@container main (width >= 56rem) {
+  .layout-split {
+    grid-template-columns: minmax(0, 1.2fr) minmax(17.5rem, 0.8fr);
+  }
+
+  .layout-split .kv:not(.is-rows) {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  .sticky-detail {
+    position: sticky;
+    top: 16px;
+  }
+}
+
+/* Beside an open message the list has fewer columns, so it fits in less. */
 .layout-split.has-selection .data-table {
   min-width: 0;
 }
 
-.sticky-detail {
-  position: sticky;
-  top: 24px;
+@container list (28rem <= width < 48.5rem) {
+  .has-selection .data-table-wrap {
+    display: block;
+  }
+
+  .has-selection .data-cards {
+    display: none;
+  }
+}
+
+/* One under the other, what is open comes first. */
+@container main (width < 56rem) {
+  .layout-split.has-selection .sticky-detail {
+    order: -1;
+  }
 }
 
 /* Reports: the status, and under it what to do about the report. */
 .data-table .report-status {
-  min-width: 186px;
+  min-width: 11.75rem;
 }
 
 .report-actions {
@@ -1415,14 +2310,14 @@ select.input option {
 }
 
 .data-card .report-actions .btn {
-  min-width: 112px;
-  min-height: var(--touch);
+  min-width: 7rem;
+  min-height: var(--h);
 }
 
 /* What a reporter wrote, under the reason: their line breaks kept, long words wrapped. */
 .report-reason {
-  min-width: 220px;
-  max-width: 420px;
+  min-width: 13.75rem;
+  max-width: 26rem;
 }
 
 .report-words {
@@ -1438,7 +2333,7 @@ select.input option {
 }
 
 .report-words button {
-  min-height: 32px;
+  min-height: 2rem;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1446,10 +2341,10 @@ select.input option {
   font-weight: 500;
 }
 
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .report-words button {
-    min-width: var(--touch);
-    min-height: var(--touch);
+    min-width: var(--h);
+    min-height: var(--h);
     margin-block: -6px;
     text-align: left;
   }
@@ -1458,9 +2353,15 @@ select.input option {
 /* Announcements: the form, and what people will see. */
 .announcement-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+@container main (width >= 48rem) {
+  .announcement-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 0.8fr);
+  }
 }
 
 .announcement-preview-title {
@@ -1482,11 +2383,17 @@ select.input option {
 
 .tasks-map {
   position: relative;
-  height: 320px;
+  height: 20rem;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-muted);
+}
+
+@container main (width < 40rem) {
+  .tasks-map {
+    height: 15rem;
+  }
 }
 
 .tasks-map-placeholder {
@@ -1545,14 +2452,14 @@ select.input option {
 
 .map-pin-label {
   display: none;
-  max-width: 160px;
+  max-width: 10rem;
   margin-top: 4px;
   padding: 3px 8px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--bg-elev);
-  box-shadow: var(--floating);
-  font: 500 12px/18px var(--font);
+  box-shadow: 0 1px 6px rgba(10, 21, 18, 0.14);
+  font: 500 0.75rem/1.125rem var(--font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1576,17 +2483,23 @@ select.input option {
   box-shadow: inset 0 0 0 2px var(--focus);
 }
 
-/* The dashboard */
+/* Home */
 .dashboard {
-  gap: 32px;
+  gap: 24px;
 }
 
-.dashboard .page-intro {
-  margin-bottom: 0;
+.dashboard > .head {
+  margin-bottom: -20px;
+}
+
+@media (width >= 40em) {
+  .dashboard > .head {
+    margin-bottom: -8px;
+  }
 }
 
 .dashboard .section-head {
-  margin-bottom: -8px;
+  margin-bottom: -4px;
 }
 
 .dashboard-numbers > h3 {
@@ -1596,7 +2509,7 @@ select.input option {
 /* What needs a person: one card for each kind, with the first few in it. */
 .waiting-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1605,20 +2518,23 @@ select.input option {
 }
 
 .waiting-title {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
-.waiting-title a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .waiting-title a:hover,
+  .waiting-item:hover .waiting-item-title {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .waiting-number {
   margin-right: 4px;
-  font-size: 28px;
-  font-weight: 600;
+  font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  line-height: 34px;
+  line-height: 2.25rem;
 }
 
 .waiting-list {
@@ -1628,25 +2544,18 @@ select.input option {
 }
 
 .waiting-list li + li {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
 }
 
 .waiting-item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   padding: 10px 0;
 }
 
 .waiting-item-title {
-  font-size: 14px;
   font-weight: 500;
-  line-height: 20px;
   overflow-wrap: anywhere;
-}
-
-.waiting-item:hover .waiting-item-title {
-  text-decoration: underline;
 }
 
 .waiting-item .meta {
@@ -1657,10 +2566,9 @@ select.input option {
   display: flex;
   align-items: center;
   align-self: flex-start;
-  min-height: var(--touch);
+  min-height: max(44px, 2.75rem);
   margin: 0 0 -8px;
   padding: 0;
-  font-size: 14px;
 }
 
 .dashboard-numbers {
@@ -1684,6 +2592,17 @@ select.input option {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+@container main (width >= 44rem) {
+  .kpi-grid,
+  .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .feedback-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .metric {
   min-width: 0;
   padding: 12px 16px;
@@ -1691,17 +2610,15 @@ select.input option {
 
 .metric-label {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
 }
 
 .metric-value {
-  margin: 4px 0;
-  font-size: 28px;
-  font-weight: 600;
+  font-size: 1.75rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  line-height: 34px;
+  line-height: 2.25rem;
 }
 
 /* A tile that opens a list. The number is a fact, so it stays ink. */
@@ -1717,8 +2634,10 @@ select.input option {
   gap: 8px;
 }
 
-.metric.is-link:hover {
-  border-color: var(--line-hover);
+@media (hover: hover) {
+  .metric.is-link:hover {
+    border-color: var(--line-hover);
+  }
 }
 
 .metric.is-active,
@@ -1732,8 +2651,7 @@ select.input option {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
 }
 
 .delta.is-up svg {
@@ -1768,25 +2686,22 @@ select.input option {
 }
 
 .chart-details summary {
-  padding: 10px 0;
+  padding: 12px 0;
   color: var(--muted);
-  font-size: 14px;
   font-weight: 500;
-  line-height: 24px;
   cursor: pointer;
 }
 
 .chart-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.8125rem;
 }
 
 .chart-table th,
 .chart-table td {
   padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   text-align: left;
 }
 
@@ -1795,13 +2710,11 @@ select.input option {
 }
 
 .chart-table th {
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--subtle);
 }
 
 .chart-table th[scope='row'] {
   color: var(--text);
-  font-size: inherit;
   font-weight: 400;
 }
 
@@ -1811,7 +2724,7 @@ select.input option {
 }
 
 .skeleton-card {
-  min-height: 120px;
+  min-height: 7.5rem;
   border-radius: var(--radius);
   background: linear-gradient(
     90deg,
@@ -1833,18 +2746,24 @@ select.input option {
 }
 
 /* Log in, and the page for someone who is not an admin */
+.auth-main {
+  padding: 24px max(16px, env(safe-area-inset-right)) 64px
+    max(16px, env(safe-area-inset-left));
+}
+
 .auth-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 420px;
+  max-width: 26.25rem;
   margin: 12vh auto 0;
-  padding: 32px;
+  padding: clamp(24px, 6vw, 32px);
   border-radius: 16px;
 }
 
 .auth-card .brand-logo {
   width: 148px;
+  height: auto;
   margin-bottom: 8px;
 }
 
@@ -1861,202 +2780,18 @@ select.input option {
   pointer-events: none;
 }
 
-@media (min-width: 768px) {
-  /* The menu: full height down the side (logo, pages, account at the foot), the page to its right. */
-  .sidenav {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 30;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    width: 220px;
-    padding: 0 12px 16px;
-    overflow-y: auto;
-    background: var(--header-bg);
-    color: var(--header-text);
-  }
-
-  .sidenav .brand {
-    min-height: 64px;
-    padding: 0 12px;
-  }
-
-  .sidenav .brand-logo {
-    width: 108px;
-  }
-
-  .sidenav .nav-link {
-    font-size: 14px;
-    line-height: 20px;
-  }
-
-  .sidenav-footer {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: auto;
-    padding-top: 16px;
-    border-top: 1px solid var(--header-line);
-  }
-
-  .app-body {
-    margin-left: 220px;
-  }
-
-  .app-body .header {
-    display: none;
-  }
-
-  .app-body .main {
-    padding: 24px 24px 64px;
-  }
-
-  .notice-region {
-    left: 220px;
-  }
-
-  .section,
-  .metric {
-    padding: 16px 20px;
-  }
-
-  .kpi-grid,
-  .metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .feedback-kpis {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .search-row {
-    flex-wrap: nowrap;
-  }
-
-  /* On a wide form the button is as wide as its words. */
-  .form > .btn {
-    align-self: flex-start;
-  }
-}
-
-@media (min-width: 1024px) {
-  .main,
-  .auth-main {
-    width: min(1100px, calc(100% - 48px));
-  }
-
-  .app-body .main {
-    padding: 24px 32px 64px;
-  }
-}
-
-@media (max-width: 900px) {
-  .layout-split {
-    grid-template-columns: 1fr;
-  }
-
-  .layout-split.has-selection .sticky-detail {
-    order: -1;
-  }
-
-  .sticky-detail {
-    position: static;
-  }
-}
-
-@media (max-width: 767px) {
-  .grid-2,
-  .announcement-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .kv {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .kv > div {
-    display: grid;
-    grid-template-columns: 124px 1fr;
-    gap: 16px;
-  }
-
-  .kv :is(dt, dd) {
-    font-size: 14px;
-    line-height: 20px;
-  }
-
-  /* The rows stand close here, so a button takes its own height. */
-  .kv > div:has(.btn) {
-    align-items: baseline;
-  }
-
-  .kv .btn {
-    margin-block: 0;
-  }
-
-  .main,
-  .auth-main {
-    width: min(1100px, calc(100% - 24px));
-  }
-
-  .auth-card {
-    padding: 24px;
-  }
-
-  .filter-row .field {
-    max-width: none;
-  }
-
-  .filter-row .field-wide {
-    flex-basis: 100%;
-  }
-
-  .tabs {
-    gap: 20px;
-  }
-
-  .tasks-map {
-    height: 240px;
-  }
-}
-
-@media (max-width: 640px) {
-  .data-table-wrap {
-    display: none;
-  }
-
-  .data-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .btn:active {
-    transform: none;
-  }
-}
-
 /* AI keys (FE-658) */
 .ai-key-about {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px 32px;
   align-items: start;
-  font-size: 14px;
-  line-height: 21px;
+}
+
+@container main (width >= 50rem) {
+  .ai-key-about {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ai-key-about h2 {
@@ -2081,7 +2816,7 @@ select.input option {
 }
 
 .ai-key-new .field {
-  flex: 0 1 420px;
+  flex: 0 1 26.25rem;
 }
 
 .ai-key-value {
@@ -2108,26 +2843,14 @@ select.input option {
   text-align: right;
 }
 
-@media (max-width: 860px) {
-  .ai-key-about {
-    grid-template-columns: 1fr;
-  }
+.provider-key-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-/* AI agent (BE-174) */
-.agent-open {
-  border-color: rgba(255, 255, 255, 0.28);
-  background: transparent;
-  color: var(--header-text);
-  font-size: 14px;
-}
-
-.agent-open:hover {
-  border-color: rgba(255, 255, 255, 0.5);
-}
-
-.agent-open:active {
-  background: var(--header-raised);
+.provider-key-panel .search-row {
+  align-items: flex-start;
 }
 
 .worker-line {
@@ -2138,27 +2861,73 @@ select.input option {
   gap: 8px 16px;
 }
 
-/* Over all of a phone, or the right side of a wider screen. Under the notices. */
+/*
+ * Ask AI (BE-174): all of a phone, over the right side of a wider screen, and
+ * from 72em a third column beside the page.
+ */
 .agent-drawer {
   position: fixed;
-  inset: 0;
-  z-index: 32;
+  /* Only what is seen of the page while an iPhone's keyboard is open. */
+  inset: var(--seen-top, 0px) 0 var(--kb, 0px);
+  z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: var(--bg-elev);
-  animation: agent-in 200ms var(--ease);
-}
-
-.agent-drawer:focus {
-  outline: none;
+  animation: agent-in 240ms var(--ease);
 }
 
 @keyframes agent-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(24px);
+  }
+}
+
+/* A press on what is dimmed closes it: it lands on `.shell` (Shell.tsx). */
+.shell[data-agent='over']::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--scrim);
+}
+
+@media (width >= 40em) {
+  .agent-drawer {
+    left: auto;
+    width: 25rem;
+    box-shadow: var(--floating);
+  }
+}
+
+@media (width >= 72em) {
+  .shell[data-agent] {
+    --agent: 25rem;
+  }
+
+  .agent-drawer {
+    position: sticky;
+    inset: 0 auto auto;
+    z-index: 2;
+    width: auto;
+    height: 100vh;
+    height: 100dvh;
+    border-left: 1px solid var(--line);
+    box-shadow: none;
+  }
+}
+
+/* With Ask AI beside it the page needs the room more than the menu's words do. */
+@media (76em <= width < 94em) {
+  .shell[data-agent]:not([data-folded]) {
+    --menu: var(--icons);
+  }
+
+  .shell[data-agent] .menu-fold {
+    display: none;
   }
 }
 
@@ -2172,44 +2941,15 @@ select.input option {
   margin-right: auto;
 }
 
-.agent-drawer-head .table-link {
-  font-size: 14px;
-}
-
-.agent-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--touch);
-  height: var(--touch);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-elev);
-  color: var(--text);
-}
-
-.agent-close:hover {
-  border-color: var(--line-strong);
-  background: var(--bg-muted);
-}
-
-/* The page fits the screen, so the message box is always in reach. It uses most
-   of the room every page leaves at its end. */
+/* As high as the window, so the message box is always in reach. */
 .agent-page {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: calc(100dvh - 104px);
-  min-height: 440px;
-  margin-bottom: -48px;
-}
-
-.agent-page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  height: calc(100vh - var(--bar) - 16px);
+  height: calc(100dvh - var(--bar) - var(--kb, 0px) - 16px);
+  min-height: 20rem;
+  margin-bottom: calc(16px - var(--foot));
 }
 
 .agent {
@@ -2220,9 +2960,14 @@ select.input option {
   min-height: 0;
 }
 
+.agent-page .agent {
+  width: min(100%, 47.5rem);
+  margin-inline: auto;
+}
+
 .agent-picker {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
 
@@ -2240,7 +2985,7 @@ select.input option {
 
 /* A flex column would squash what is in it before it scrolls. */
 .agent-log > * {
-  flex: 0 0 auto;
+  flex: none;
   scroll-margin: 16px;
 }
 
@@ -2262,12 +3007,15 @@ select.input option {
 .agent-question {
   align-self: flex-end;
   max-width: 85%;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
+  padding: 9px 14px;
   border-radius: 16px 16px 4px;
   background: var(--bg-muted);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.agent-page .agent-question {
+  background: var(--line);
 }
 
 .agent-answer {
@@ -2295,10 +3043,10 @@ select.input option {
 
 .agent-answer :is(h1, h2, h3, h4) {
   margin: 20px 0 4px;
-  font-size: 16px;
+  font-size: 0.9375rem;
   font-weight: 500;
   letter-spacing: 0;
-  line-height: 24px;
+  line-height: 1.375rem;
 }
 
 .agent-answer a {
@@ -2306,8 +3054,11 @@ select.input option {
   font-weight: 500;
 }
 
-.agent-answer a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .agent-answer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .agent-answer pre {
@@ -2322,13 +3073,12 @@ select.input option {
 .agent-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.8125rem;
 }
 
 .agent-table th,
 .agent-table td {
-  min-width: 72px;
+  min-width: 4.5rem;
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--line);
   text-align: left;
@@ -2336,8 +3086,7 @@ select.input option {
 }
 
 .agent-table th {
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--subtle);
 }
 
 .agent-thinking {
@@ -2372,14 +3121,14 @@ select.input option {
 /* One line for each thing the agent did. What exactly is folded away. */
 .agent-tool {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .agent-tool summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 2rem;
   cursor: pointer;
   list-style: none;
 }
@@ -2389,11 +3138,14 @@ select.input option {
 }
 
 .agent-tool summary svg {
-  flex: 0 0 auto;
+  flex: none;
 }
 
-.agent-tool summary:hover span:not(.pill) {
-  text-decoration: underline;
+@media (hover: hover) {
+  .agent-tool summary:hover span:not(.pill) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .agent-tool-details {
@@ -2404,7 +3156,7 @@ select.input option {
 }
 
 .agent-tool-details pre {
-  max-height: 220px;
+  max-height: 13.75rem;
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
@@ -2412,7 +3164,7 @@ select.input option {
   background: var(--bg-muted);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -2421,12 +3173,11 @@ select.input option {
   display: grid;
   gap: 4px;
   margin: 0;
-  font-size: 14px;
 }
 
 .agent-args div {
   display: grid;
-  grid-template-columns: 124px 1fr;
+  grid-template-columns: 7.25rem minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -2440,17 +3191,13 @@ select.input option {
   white-space: pre-wrap;
 }
 
-.agent-tool-details .agent-args {
-  font-size: 13px;
-}
-
 /* A question to the admin. Nothing happens until it is answered. */
 .agent-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--text);
   border-radius: var(--radius);
   background: var(--bg-elev);
 }
@@ -2465,38 +3212,41 @@ select.input option {
   overflow-wrap: anywhere;
 }
 
-.agent-card-because {
-  font-size: 14px;
-  line-height: 21px;
-}
-
 .agent-composer {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: end;
 }
 
 /* The one field with a box: a message is written in a rounded one, as in the product. */
 .agent-composer .textarea {
-  min-height: var(--touch);
-  max-height: 160px;
-  padding: 10px 16px;
+  min-height: var(--h);
+  max-height: 10rem;
+  padding: 7px 16px;
   border: 1px solid var(--line-strong);
   border-radius: 22px;
   background: var(--bg-elev);
   resize: none;
 }
 
-/* A browser that cannot grow the box with the words gets two lines from the start. */
-@supports not (field-sizing: content) {
+@media (any-pointer: coarse) {
   .agent-composer .textarea {
-    min-height: 68px;
+    padding-block: 11px;
   }
 }
 
-.agent-composer .textarea:hover {
-  border-color: var(--line-hover);
+/* A browser that cannot grow the box with the words gets two lines from the start. */
+@supports not (field-sizing: content) {
+  .agent-composer .textarea {
+    min-height: 4rem;
+  }
+}
+
+@media (hover: hover) {
+  .agent-composer .textarea:hover {
+    border-color: var(--line-hover);
+  }
 }
 
 .agent-composer .textarea:focus-visible {
@@ -2505,43 +3255,77 @@ select.input option {
 }
 
 .agent-send {
-  width: var(--touch);
+  width: var(--h);
   padding: 0;
 }
 
 .agent-new {
   justify-self: start;
-  min-height: 24px;
+  min-height: 1.5rem;
 }
 
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .agent-tool summary,
   .agent-new {
-    min-height: var(--touch);
+    min-height: var(--h);
   }
 }
 
-.provider-key-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.provider-key-panel .search-row {
-  align-items: flex-start;
-}
-
-@media (min-width: 768px) {
-  .agent-drawer {
-    left: auto;
-    width: 480px;
-    padding: 12px 20px 16px;
-    border-left: 1px solid var(--line);
-    box-shadow: 0 16px 40px rgba(10, 21, 18, 0.12);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
-  .agent-page {
-    height: calc(100dvh - 40px);
-    max-width: 900px;
+  .btn:active {
+    transform: none;
+  }
+}
+
+/* Colours that the system picks: what is only a fill here has to be a line there. */
+@media (forced-colors: active) {
+  .check input {
+    appearance: auto;
+  }
+
+  .menu-row[aria-current],
+  .bar-item[aria-current],
+  .tab.is-active,
+  .layer-row[aria-current],
+  .find-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .layer-panel,
+  .agent-drawer,
+  .notice {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* On paper there is only the page. */
+@media print {
+  .shell {
+    display: block;
+  }
+
+  .main {
+    padding: 0;
+  }
+
+  .menu,
+  .bar,
+  .head .round,
+  .head-tools,
+  .agent-drawer,
+  .notice-region,
+  .filter-toolbar,
+  .table-pager-controls {
+    display: none;
   }
 }

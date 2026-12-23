@@ -2,8 +2,15 @@
 
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { Notice } from '@/lib/useStatusChange'
+
+/**
+ * Where the frame keeps room for it, over the foot of the page (`Shell`). That
+ * is always there, so a screen reader reads what appears in it.
+ */
+export const NOTICES_ID = 'notices'
 
 /** Long enough to read the line and reach the button. */
 const NOTICE_MS = 8000
@@ -16,13 +23,11 @@ export function UndoNotice({
   notice: Notice | null
   onClose: () => void
 }) {
-  // The region is always on the page, so a screen reader reads what appears in it.
-  return (
-    <div className="notice-region" role="status">
-      {notice ? (
-        <NoticeBar key={notice.id} notice={notice} onClose={onClose} />
-      ) : null}
-    </div>
+  const region = notice ? document.getElementById(NOTICES_ID) : null
+  if (!notice || !region) return null
+  return createPortal(
+    <NoticeBar key={notice.id} notice={notice} onClose={onClose} />,
+    region,
   )
 }
 

@@ -11,6 +11,7 @@ import { ChangeCard } from '@/components/ai/ChangeCard'
 import { ChangeLine, LookupLine } from '@/components/ai/ToolLines'
 import { isReady } from '@/lib/ai/agentSession'
 import { CHAT_NOTICES, chatItems, type ChatItem } from '@/lib/ai/chatView'
+import { PROVIDER_KEYS_PATH } from '@/lib/ai/context'
 import { PROVIDER_SEES } from '@/lib/ai/llmKeys'
 import { STARTERS } from '@/lib/ai/questions'
 import { useKeptFocus } from '@/lib/useKeptFocus'
@@ -54,7 +55,7 @@ function NoKeys() {
         Google, xAI or OpenRouter. There is none yet.
       </p>
       <p>
-        <Link href="/ai/keys" className="btn btn-primary">
+        <Link href={PROVIDER_KEYS_PATH} className="btn btn-primary">
           Add a provider key
         </Link>
       </p>
@@ -206,7 +207,7 @@ function Queued({ label, onStart }: { label: string; onStart: () => void }) {
   return (
     <div className="agent-card" role="group" aria-label={label}>
       <h3>{label}</h3>
-      <p className="agent-card-because">
+      <p>
         {ready
           ? 'Ready to start.'
           : 'Pick a model above to start. Give the key a default model under Provider keys and this step goes away.'}
