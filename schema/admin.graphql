@@ -707,8 +707,10 @@ extend type Query {
   `about` (BE-174) is a user id: only reports about that person, which means
   their account, their worker profile, and the tasks they posted and reviews
   and messages they wrote. Not an id: `USER_NOT_FOUND`.
+  `id` (BE-184) returns only that report. Not an id: `REPORT_INVALID_TARGET`.
   """
   adminReports(
+    id: ID
     status: ReportStatus
     targetType: ReportTargetType
     reason: ReportReason
@@ -728,8 +730,10 @@ extend type Query {
   include every value. `first` defaults to 50 (clamped 1–100). `after` is
   the previous page's last feedback id. `search` matches message, name, or
   email. `email` is a case-insensitive contains match on the stored address.
+  `id` (BE-184) returns only that message. Not an id: `FEEDBACK_INVALID_ID`.
   """
   adminFeedbacks(
+    id: ID
     status: FeedbackStatus
     category: FeedbackCategory
     email: String
@@ -2920,6 +2924,26 @@ type AdminReviewSignalPage {
   nextCursor: String
 }
 
+"""
+Who hid a review: its author, or an admin at Slashie.
+"""
+enum ReviewHiddenBy {
+  AUTHOR
+  SLASHIE
+}
+
+"""
+One review as ops see it, hidden or not (BE-184).
+"""
+type AdminReview {
+  review: Review!
+  """
+  Null while the review is not hidden.
+  """
+  hiddenBy: ReviewHiddenBy
+  abuseFlags: [ReviewAbuseFlag!]!
+}
+
 input CreateReviewInput {
   orderId: ID!
   """
@@ -2964,6 +2988,11 @@ extend type Query {
   """
   adminReviewSignals(first: Int = 50, after: String): AdminReviewSignalPage!
     @admin
+  """
+  One review by its id, hidden or not (BE-184). Ops only. Throws
+  REVIEW_NOT_FOUND.
+  """
+  adminReview(id: ID!): AdminReview! @admin
 }
 
 extend type Mutation {
@@ -2989,6 +3018,13 @@ extend type Mutation {
   Ops soft-hide. Keeps the row. Does not add the author review-then-delete flag.
   """
   adminHideReview(id: ID!): Review! @admin
+  """
+  Shows a review again that an admin hid (BE-184). The stars and words are as
+  they were, and it counts in the rating again. A review its author took away
+  stays away: `REVIEW_HIDDEN_BY_AUTHOR`. One that is not hidden comes back as
+  it is.
+  """
+  adminShowReview(id: ID!): Review! @admin
 }
 
 """

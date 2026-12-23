@@ -27,6 +27,7 @@ import {
 } from '@/lib/announcement'
 import { apolloClient } from '@/lib/apollo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 import type { AdminSendSystemFlashMutation } from '@codegen/schema'
 
 type Payload = AdminSendSystemFlashMutation['adminSendSystemFlash']
@@ -61,6 +62,8 @@ export function AnnouncementComposer() {
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   const hintId = useId()
+  // Send goes away once it is sent, and the form starts again.
+  const form = useKeptFocus<HTMLFormElement>()
 
   const parsed = parseAnnouncement(values)
   const draft = parsed.ok ? parsed.draft : null
@@ -152,7 +155,9 @@ export function AnnouncementComposer() {
 
       <div className="announcement-layout">
         <form
+          ref={form}
           className="section form"
+          tabIndex={-1}
           noValidate
           onSubmit={(event) => {
             event.preventDefault()

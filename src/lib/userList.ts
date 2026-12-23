@@ -48,6 +48,7 @@ export type UserListRow = {
   email: string
   createdAt?: unknown
   disabled?: boolean | null
+  deletionScheduledFor?: unknown
   profile?: { name?: string | null } | null
   worker?: {
     id?: string | null
@@ -140,7 +141,8 @@ export function userSortValue(row: UserListRow, key: string): unknown {
     case 'role':
       return isWorkerUser(row) ? 'worker' : 'customer'
     case 'status':
-      return row.disabled ? 'disabled' : 'active'
+      if (row.disabled) return 'disabled'
+      return row.deletionScheduledFor ? 'leaving' : 'active'
     case 'created':
       return String(row.createdAt ?? '')
     default:

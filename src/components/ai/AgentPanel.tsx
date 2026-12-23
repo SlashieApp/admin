@@ -13,6 +13,7 @@ import { isReady } from '@/lib/ai/agentSession'
 import { CHAT_NOTICES, chatItems, type ChatItem } from '@/lib/ai/chatView'
 import { PROVIDER_SEES } from '@/lib/ai/llmKeys'
 import { STARTERS } from '@/lib/ai/questions'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 
 /** The chat itself, the same in the drawer and on the agent's own page. */
 export function AgentPanel() {
@@ -66,7 +67,8 @@ function AgentLog() {
   const { queued } = useAgentState()
   const chat = useAgentChat()
   const items = chatItems(chat)
-  const log = useRef<HTMLDivElement>(null)
+  // A card goes away once it is answered.
+  const log = useKeptFocus<HTMLDivElement>()
   const atEnd = useRef(true)
   const isEmpty = items.length === 0 && !queued
   const kind = items.at(-1)?.kind
@@ -81,7 +83,7 @@ function AgentLog() {
     if (!box || !last || isEmpty || !(atEnd.current || mustShow)) return
     const isTall = last.clientHeight > box.clientHeight
     last.scrollIntoView({ block: isTall ? 'start' : 'end' })
-  }, [items.length, isEmpty, mustShow, chat.busy, chat.error, chat.notice, queued])
+  }, [log, items.length, isEmpty, mustShow, chat.busy, chat.error, chat.notice, queued])
 
   return (
     <div

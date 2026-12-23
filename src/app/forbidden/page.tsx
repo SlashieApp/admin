@@ -1,30 +1,9 @@
-'use client'
+import type { Metadata } from 'next'
 
-import Link from 'next/link'
+import { NotAnAdmin } from '@/components/NotAnAdmin'
 
-import { BrandLogo } from '@/components/BrandLogo'
-import { useAuth } from '@/lib/auth'
+export const metadata: Metadata = { title: 'Not an admin' }
 
 export default function ForbiddenPage() {
-  const { logout } = useAuth()
-
-  return (
-    <main className="auth-main">
-      <div className="auth-card">
-        <BrandLogo surface="light" />
-        <h1>Not an admin</h1>
-        <p>
-          Admin is for Slashie staff. The Google account you used is not an{' '}
-          <code>@slashie.app</code> one.
-        </p>
-        <p className="muted">
-          An <code>@slashie.app</code> account also has to be added as an admin
-          first. Ask whoever runs admin to add yours.
-        </p>
-        <Link href="/login" className="btn btn-primary" onClick={logout}>
-          Use another account
-        </Link>
-      </div>
-    </main>
-  )
+  return <NotAnAdmin />
 }

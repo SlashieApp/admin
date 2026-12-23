@@ -1,7 +1,8 @@
 import { AdminReports, AdminUpdateReportStatus } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
+import { openFirstPage } from '@/lib/openFirst'
 import {
-  sortReportsOpenFirst,
+  REPORT_PAGE_SIZE,
   toAdminReportsVariables,
   type ReportPage,
   type ReportRow,
@@ -14,23 +15,28 @@ import type {
   AdminUpdateReportStatusMutation,
 } from '@codegen/schema'
 
-export async function listAdminReports(input: {
+export async function listAdminReports({
+  status,
+  targetType,
+  after,
+  first = REPORT_PAGE_SIZE,
+}: {
   status: ReportStatusFilter
   targetType: ReportTargetTypeFilter
   after?: string | null
   first?: number
 }): Promise<ReportPage> {
-  const result = await apolloClient.query<AdminReportsQuery>({
-    query: AdminReports,
-    variables: toAdminReportsVariables(input),
-    fetchPolicy: 'network-only',
-  })
-  const page = result.data?.adminReports
-  const items = page?.items ?? []
-  return {
-    items: input.status === 'ALL' ? sortReportsOpenFirst(items) : items,
-    nextCursor: page?.nextCursor ?? null,
-  }
+  return openFirstPage<ReportRow, ReportStatusFilter>(
+    async (page) => {
+      const result = await apolloClient.query<AdminReportsQuery>({
+        query: AdminReports,
+        variables: toAdminReportsVariables({ ...page, targetType }),
+        fetchPolicy: 'network-only',
+      })
+      return result.data?.adminReports ?? { items: [] }
+    },
+    { status, after, first },
+  )
 }
 
 export async function updateAdminReportStatus(

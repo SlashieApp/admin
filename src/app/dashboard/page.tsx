@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { LoadError, RangeTabs } from '@/components/DashboardControls'
@@ -15,6 +16,7 @@ import { serverGraphql } from '@/server/graphql'
 import { fetchDashboardProductMetrics } from '@/server/posthog'
 import type { AdminOpsSummaryQuery, AdminWaitingQuery } from '@codegen/schema'
 
+export const metadata: Metadata = { title: 'Dashboard' }
 export const dynamic = 'force-dynamic'
 
 /**

@@ -310,8 +310,10 @@ describe('admin MCP tools', () => {
   // FE-674: the same default as the Reports page, so nothing is left out unasked.
   it('lists reports of every type unless one is asked for', async () => {
     const { client, calls } = fakeClient()
-    const every = JSON.parse(text(await callTool(client, 'list_reports', {})))
-    await callTool(client, 'list_reports', { targetType: 'WORKER' })
+    const every = JSON.parse(
+      text(await callTool(client, 'list_reports', { status: 'OPEN' })),
+    )
+    await callTool(client, 'list_reports', { status: 'OPEN', targetType: 'WORKER' })
 
     expect(every.targetType).toBe('ALL')
     expect(calls.map((call) => call.name)).toEqual(['AdminReports', 'AdminReports'])
@@ -319,12 +321,27 @@ describe('admin MCP tools', () => {
     expect(calls[1]?.variables).toMatchObject({ targetType: 'WORKER' })
   })
 
+  // FE-721: open first on every page, so an old open one is never far down.
+  it('asks for the open reports and feedback first when no status is given', async () => {
+    const { client, calls } = fakeClient()
+    await callTool(client, 'list_reports', {})
+    await callTool(client, 'list_feedback', { after: 'rest:f1' })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { first: 25, status: 'OPEN' },
+      { first: 26 },
+      { first: 26, after: 'f1' },
+    ])
+  })
+
   it('lists the reports about one person', async () => {
     const { client, calls } = fakeClient({
       AdminReports: { adminReports: { items: [], nextCursor: null } },
     })
     await callTool(client, 'list_reports', { about: 'user-1' })
-    expect(calls[0]?.variables).toEqual({ first: 25, about: 'user-1' })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { first: 25, status: 'OPEN', about: 'user-1' },
+      { first: 26, about: 'user-1' },
+    ])
   })
 
   it('lists the feedback one email address left', async () => {
@@ -332,7 +349,10 @@ describe('admin MCP tools', () => {
       AdminFeedbacks: { adminFeedbacks: { items: [], nextCursor: null } },
     })
     await callTool(client, 'list_feedback', { email: 'pat@x.test' })
-    expect(calls[0]?.variables).toEqual({ first: 25, email: 'pat@x.test' })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { first: 25, status: 'OPEN', email: 'pat@x.test' },
+      { first: 26, email: 'pat@x.test' },
+    ])
   })
 
   it('lists the workers whose right to work waits for a check', async () => {

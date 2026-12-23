@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 
+import { AccountPills } from '@/components/AccountPills'
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { TablePager } from '@/components/TablePager'
@@ -11,6 +12,7 @@ import { AdminUsers } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import { displayName, formatWhen } from '@/lib/dossier'
 import { showFilters } from '@/lib/filterForm'
+import { listPages } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import { useListPage } from '@/lib/useListPage'
 import { isWorkerUser } from '@/lib/userInput'
@@ -38,7 +40,6 @@ export function UsersTable() {
   const router = useRouter()
   const filters = useMemo(() => parseUserListFilters(params), [params])
   const { counts } = useWaiting()
-  const [cursorStack, setCursorStack] = useState<string[]>([])
 
   const load = useCallback(async () => {
     const result = await apolloClient.query<AdminUsersQuery>({
@@ -53,11 +54,17 @@ export function UsersTable() {
   }, [filters])
   const { rows, nextCursor, busy, error, retry } = useListPage<UserHit>(load)
 
-  function go(next: Partial<UserListFilters>, keepAfter = false) {
-    const merged = { ...filters, ...next }
-    if (!keepAfter && next.after === undefined) merged.after = ''
-    router.push(userListPath(merged))
+  /** A change starts at the first page again, unless it says which page. */
+  function go(next: Partial<UserListFilters>) {
+    router.push(userListPath({ ...filters, after: '', ...next }))
   }
+
+  const pages = listPages({
+    list: userListPath({ ...filters, after: '', sort: '' }),
+    after: filters.after,
+    nextCursor,
+    show: (after) => go({ after }),
+  })
 
   const visible = rows && sortUsers(rows, filters)
   const filterKey = userFilterKey(filters)
@@ -102,12 +109,7 @@ export function UsersTable() {
       key: 'status',
       header: 'Status',
       sortKey: 'status',
-      render: (user) =>
-        user.disabled ? (
-          <span className="pill pill-warn">Disabled</span>
-        ) : (
-          <span className="pill pill-ok">Active</span>
-        ),
+      render: (user) => <AccountPills user={user} />,
     },
     {
       key: 'created',
@@ -208,7 +210,7 @@ export function UsersTable() {
         rowKey={(user) => user.id}
         sort={filters.sort}
         dir={filters.dir}
-        onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
+        onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
         loading={busy}
         error={error}
         onRetry={retry}
@@ -221,26 +223,8 @@ export function UsersTable() {
             shown={visible?.length ?? 0}
             fetched={rows?.length ?? 0}
             pageSize={filters.first}
-            hasNext={Boolean(nextCursor)}
-            hasPrev={Boolean(filters.after)}
-            onPageSize={(first) => {
-              setCursorStack([])
-              go({ first })
-            }}
-            onNext={() => {
-              if (!nextCursor) return
-              setCursorStack((stack) => [...stack, filters.after])
-              go({ after: nextCursor }, true)
-            }}
-            onPrev={() => {
-              const prev = cursorStack.at(-1) ?? ''
-              setCursorStack((stack) => stack.slice(0, -1))
-              go({ after: prev }, true)
-            }}
-            onFirst={() => {
-              setCursorStack([])
-              go({})
-            }}
+            onPageSize={(first) => go({ first })}
+            {...pages}
           />
         }
       />
@@ -255,11 +239,7 @@ function UserCard({ user, waiting }: { user: UserListRow; waiting: boolean }) {
         <Link href={`/users/${user.id}`} className="table-link">
           {displayName(user)}
         </Link>
-        {user.disabled ? (
-          <span className="pill pill-warn">Disabled</span>
-        ) : (
-          <span className="pill pill-ok">Active</span>
-        )}
+        <AccountPills user={user} />
       </div>
       <p className="meta">
         {user.email}

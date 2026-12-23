@@ -35,6 +35,7 @@ const USER_ADMIN_FIELDS = gql`
     phoneVerified
     createdAt
     disabled
+    deletionScheduledFor
     profile {
       name
       contactNumber
@@ -639,6 +640,7 @@ export const AdminFeedbackSummary = gql`
 export const AdminFeedbacks = gql`
   ${FEEDBACK_FIELDS}
   query AdminFeedbacks(
+    $id: ID
     $status: FeedbackStatus
     $category: FeedbackCategory
     $email: String
@@ -646,6 +648,7 @@ export const AdminFeedbacks = gql`
     $after: String
   ) {
     adminFeedbacks(
+      id: $id
       status: $status
       category: $category
       email: $email

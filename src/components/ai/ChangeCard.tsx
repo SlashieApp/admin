@@ -51,15 +51,23 @@ export function ChangeCard({
         <button
           type="button"
           className={danger ? 'btn btn-danger' : 'btn btn-primary'}
-          disabled={busy}
+          aria-disabled={busy}
           onClick={() => {
+            if (busy) return
             setClicked(true)
             onConfirm()
           }}
         >
           {busy && clicked ? 'Working…' : 'Confirm'}
         </button>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onDecline}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) onDecline()
+          }}
+        >
           Don’t do it
         </button>
       </div>

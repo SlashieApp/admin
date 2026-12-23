@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
+import { AccountPills } from '@/components/AccountPills'
+import { ActionResult, type Result } from '@/components/ActionResult'
 import { AnalyseWithAi } from '@/components/ai/AnalyseWithAi'
 import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
@@ -14,6 +16,7 @@ import {
   AdminUpdateUser,
   AdminUserDetail,
 } from '@/graphql/operations'
+import { deletionNotice } from '@/lib/accountDeletion'
 import { useAgentChanges } from '@/lib/ai/agent'
 import { analyseWorkerApplication } from '@/lib/ai/questions'
 import { apolloClient } from '@/lib/apollo'
@@ -22,6 +25,7 @@ import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { userDisabledConfirm, userDisabledResult } from '@/lib/suspension'
 import { taskStatusLabel } from '@/lib/taskList'
 import { useFormValues } from '@/lib/useFormValues'
+import { usePageTitle } from '@/lib/usePageTitle'
 import {
   buildAdminUpdateUserInput,
   isWorkerUser,
@@ -44,8 +48,8 @@ export function UserDetail({ userId }: { userId: string }) {
   const [saving, setSaving] = useState(false)
   const [toggling, setToggling] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [saveOk, setSaveOk] = useState<string | null>(null)
+  const [saved, setSaved] = useState<Result | null>(null)
+  const [toggled, setToggled] = useState<Result | null>(null)
   // Bumped after a change the page can't patch in place (the worker's plan).
   const [reloadKey, setReloadKey] = useState(0)
   // The AI agent can change this person too, from the drawer beside the page.
@@ -82,15 +86,14 @@ export function UserDetail({ userId }: { userId: string }) {
     value: UserEditFormValues[K],
   ) {
     setValues((current) => (current ? { ...current, [key]: value } : current))
-    setSaveOk(null)
+    setSaved(null)
   }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (!values) return
+    if (!values || saving) return
     setSaving(true)
-    setSaveError(null)
-    setSaveOk(null)
+    setSaved(null)
     try {
       const result = await apolloClient.mutate<AdminUpdateUserMutation>({
         mutation: AdminUpdateUser,
@@ -104,9 +107,9 @@ export function UserDetail({ userId }: { userId: string }) {
       // These mutations don't read the worker's plan; keep the loaded one.
       setUser((current) => current && { ...current, ...updated, worker: current.worker })
       onSaved(userToFormValues(updated))
-      setSaveOk('Saved.')
+      setSaved({ tone: 'ok', text: 'Saved.' })
     } catch (err) {
-      setSaveError(graphqlErrorMessage(err))
+      setSaved({ tone: 'error', text: graphqlErrorMessage(err) })
     } finally {
       setSaving(false)
     }
@@ -116,8 +119,7 @@ export function UserDetail({ userId }: { userId: string }) {
     if (!user) return
     const nextDisabled = !user.disabled
     setToggling(true)
-    setSaveError(null)
-    setSaveOk(null)
+    setToggled(null)
     try {
       const result = await apolloClient.mutate<AdminSetUserDisabledMutation>({
         mutation: AdminSetUserDisabled,
@@ -127,13 +129,15 @@ export function UserDetail({ userId }: { userId: string }) {
       if (!updated) throw new Error('The API did not send the person back.')
       // These mutations don't read the worker's plan; keep the loaded one.
       setUser((current) => current && { ...current, ...updated, worker: current.worker })
-      setSaveOk(userDisabledResult(nextDisabled))
+      setToggled({ tone: 'ok', text: userDisabledResult(nextDisabled) })
     } catch (err) {
-      setSaveError(graphqlErrorMessage(err))
+      setToggled({ tone: 'error', text: graphqlErrorMessage(err) })
     } finally {
       setToggling(false)
     }
   }
+
+  usePageTitle(user && displayName(user))
 
   if (loading) return <p className="muted">Loading user…</p>
   if (error) return <p className="banner banner-error">{error}</p>
@@ -141,6 +145,7 @@ export function UserDetail({ userId }: { userId: string }) {
 
   const worker = user.worker
   const posted = user.tasksPosted
+  const leaving = deletionNotice(user.deletionScheduledFor)
 
   return (
     <section className="stack">
@@ -172,8 +177,7 @@ export function UserDetail({ userId }: { userId: string }) {
         </p>
       )}
 
-      {saveError ? <p className="banner banner-error">{saveError}</p> : null}
-      {saveOk ? <p className="banner banner-ok">{saveOk}</p> : null}
+      {leaving ? <p className="banner banner-warn">{leaving}</p> : null}
       {user.disabled ? (
         <p className="banner banner-error">This account is disabled.</p>
       ) : null}
@@ -210,9 +214,9 @@ export function UserDetail({ userId }: { userId: string }) {
                 <dd>{user.profile?.contactNumber || '—'}</dd>
               </div>
               <div>
-                <dt>Disabled</dt>
+                <dt>Account</dt>
                 <dd>
-                  {user.disabled == null ? 'unknown' : user.disabled ? 'yes' : 'no'}
+                  <AccountPills user={user} />
                 </dd>
               </div>
             </dl>
@@ -345,10 +349,17 @@ export function UserDetail({ userId }: { userId: string }) {
             />
             Phone verified
           </label>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
-            {saving ? 'Saving…' : 'Save user'}
-          </button>
-          <div className="sub-section">
+          <div className="confirm-actions">
+            <button
+              className="btn btn-primary"
+              type="submit"
+              aria-disabled={saving}
+            >
+              {saving ? 'Saving…' : 'Save user'}
+            </button>
+            <ActionResult result={saved} />
+          </div>
+          <div className="confirm-actions sub-section">
             <ConfirmAction
               danger
               label={user.disabled ? 'Re-enable user' : 'Disable user'}
@@ -356,6 +367,7 @@ export function UserDetail({ userId }: { userId: string }) {
               busy={toggling}
               onConfirm={() => void onToggleDisabled()}
             />
+            <ActionResult result={toggled} />
           </div>
         </form>
       </div>

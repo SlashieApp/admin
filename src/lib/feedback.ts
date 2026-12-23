@@ -118,18 +118,12 @@ export type FeedbackDraftReply = {
 }
 
 export type AdminFeedbacksVariables = {
+  id?: string
   status?: FeedbackStatus
   category?: FeedbackCategory
   email?: string
   first: number
   after?: string
-}
-
-const OPEN_FIRST_RANK: Record<FeedbackStatus, number> = {
-  OPEN: 0,
-  REVIEWED: 1,
-  REPLIED: 2,
-  DISMISSED: 3,
 }
 
 export function parseFeedbackStatusFilter(
@@ -183,24 +177,6 @@ export function toAdminFeedbacksVariables(input: {
   if (input.email) vars.email = input.email
   if (input.after) vars.after = input.after
   return vars
-}
-
-export function createdAtMs(value: unknown): number {
-  if (value == null || value === '') return 0
-  const ms = Date.parse(String(value))
-  return Number.isNaN(ms) ? 0 : ms
-}
-
-/**
- * API returns newest first across all statuses. Default inbox view (status=ALL)
- * reorders OPEN first so ops see the queue without hiding reviewed history.
- */
-export function sortFeedbacksOpenFirst(items: FeedbackRow[]): FeedbackRow[] {
-  return [...items].sort((a, b) => {
-    const rank = OPEN_FIRST_RANK[a.status] - OPEN_FIRST_RANK[b.status]
-    if (rank !== 0) return rank
-    return createdAtMs(b.createdAt) - createdAtMs(a.createdAt)
-  })
 }
 
 export function categoryLabel(category: FeedbackCategory): string {

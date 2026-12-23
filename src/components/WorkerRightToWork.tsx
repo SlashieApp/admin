@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { ActionResult } from '@/components/ActionResult'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { AdminRecordRightToWorkCheck } from '@/graphql/operations'
@@ -21,6 +22,7 @@ import {
   rightToWorkErrorMessage,
   rightToWorkPanel,
 } from '@/lib/rightToWork'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 import { useWaiting } from '@/lib/waitingCounts'
 import type {
   AdminRecordRightToWorkCheckMutation,
@@ -56,6 +58,8 @@ export function WorkerRightToWork({
 }) {
   const { refresh: refreshWaiting } = useWaiting()
   const [done, setDone] = useState<string | null>(null)
+  // Passed and Failed go away once a result is saved.
+  const part = useKeptFocus<HTMLDivElement>()
 
   const verification = worker.verification
   const check = verification?.rightToWork
@@ -85,7 +89,7 @@ export function WorkerRightToWork({
   ) : null
 
   return (
-    <div className="stack sub-section">
+    <div ref={part} className="stack sub-section" tabIndex={-1}>
       <h3>Right to work</h3>
       <p className="pills">
         <span className={PILL[panel.tone]}>{panel.label}</span>
@@ -140,11 +144,7 @@ export function WorkerRightToWork({
           <dd>{inWords(verification?.identity.status) || '—'}</dd>
         </div>
       </dl>
-      {done ? (
-        <p className="banner banner-ok" role="status">
-          {done}
-        </p>
-      ) : null}
+      <ActionResult result={done ? { tone: 'ok', text: done } : null} />
 
       {panel.record?.direct ? (
         // Closed again once a result is on file.

@@ -20,13 +20,14 @@ import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
   feedbackFromApi,
-  sortFeedbacksOpenFirst,
   toAdminFeedbacksVariables,
   type FeedbackApiPayload,
   type FeedbackCategory,
-  type FeedbackStatus,
+  type FeedbackRow,
+  type FeedbackStatusFilter,
 } from '@/lib/feedback'
 import { parseBBoxParam } from '@/lib/geo'
+import { openFirstPage } from '@/lib/openFirst'
 import { ADMIN_OPS_RANGES, type AdminOpsRange } from '@/lib/opsRange'
 import { publicTaskUrl } from '@/lib/publicLinks'
 import {
@@ -37,9 +38,10 @@ import {
 import {
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
-  sortReportsOpenFirst,
   toAdminReportsVariables,
-  type ReportStatus,
+  type ReportPage,
+  type ReportRow,
+  type ReportStatusFilter,
   type ReportTargetType,
 } from '@/lib/reports'
 import {
@@ -908,33 +910,25 @@ async function getWorkerHistory(client: AdminMcpClient, args: unknown) {
 async function listReports(client: AdminMcpClient, args: unknown) {
   const record = argsOf(args, ['status', 'targetType', 'about', 'first', 'after'])
   const status =
-    optEnum<ReportStatus | 'ALL'>(record, 'status', [...REPORT_STATUSES, 'ALL']) ??
+    optEnum<ReportStatusFilter>(record, 'status', [...REPORT_STATUSES, 'ALL']) ??
     'ALL'
   const targetType =
     optEnum<ReportTargetType | 'ALL'>(record, 'targetType', [
       ...REPORT_TARGET_TYPES,
       'ALL',
     ]) ?? 'ALL'
-  const variables = toAdminReportsVariables({
-    status,
-    targetType,
-    about: optString(record, 'about') || null,
-    first: pageSize(record),
-    after: optString(record, 'after') || null,
-  })
-  const data = await client.graphql<{
-    adminReports: {
-      items: Parameters<typeof sortReportsOpenFirst>[0]
-      nextCursor?: string | null
-    }
-  }>(AdminReports, variables)
-  const items = data.adminReports?.items ?? []
-  return {
-    status,
-    targetType,
-    items: status === 'ALL' ? sortReportsOpenFirst(items) : items,
-    nextCursor: data.adminReports?.nextCursor ?? null,
-  }
+  const about = optString(record, 'about') || null
+  const page = await openFirstPage<ReportRow, ReportStatusFilter>(
+    async (input) => {
+      const data = await client.graphql<{ adminReports?: ReportPage }>(
+        AdminReports,
+        toAdminReportsVariables({ ...input, targetType, about }),
+      )
+      return data.adminReports ?? { items: [] }
+    },
+    { status, after: optString(record, 'after'), first: pageSize(record) },
+  )
+  return { status, targetType, ...page }
 }
 
 async function feedbackSummary(client: AdminMcpClient, args: unknown) {
@@ -951,7 +945,7 @@ async function feedbackSummary(client: AdminMcpClient, args: unknown) {
 async function listFeedback(client: AdminMcpClient, args: unknown) {
   const record = argsOf(args, ['status', 'category', 'email', 'first', 'after'])
   const status =
-    optEnum<FeedbackStatus | 'ALL'>(record, 'status', [
+    optEnum<FeedbackStatusFilter>(record, 'status', [
       ...FEEDBACK_STATUSES,
       'ALL',
     ]) ?? 'ALL'
@@ -960,23 +954,26 @@ async function listFeedback(client: AdminMcpClient, args: unknown) {
       ...FEEDBACK_CATEGORIES,
       'ALL',
     ]) ?? 'ALL'
-  const variables = toAdminFeedbacksVariables({
-    status,
-    category,
-    email: optString(record, 'email') || null,
-    first: pageSize(record),
-    after: optString(record, 'after') || null,
-  })
-  const data = await client.graphql<{
-    adminFeedbacks: { items: FeedbackApiPayload[]; nextCursor?: string | null }
-  }>(AdminFeedbacks, variables)
-  const items = (data.adminFeedbacks?.items ?? []).map(feedbackFromApi)
-  return {
-    status,
-    category,
-    items: status === 'ALL' ? sortFeedbacksOpenFirst(items) : items,
-    nextCursor: data.adminFeedbacks?.nextCursor ?? null,
-  }
+  const email = optString(record, 'email') || null
+  const page = await openFirstPage<FeedbackRow, FeedbackStatusFilter>(
+    async (input) => {
+      const data = await client.graphql<{
+        adminFeedbacks?: {
+          items: FeedbackApiPayload[]
+          nextCursor?: string | null
+        }
+      }>(
+        AdminFeedbacks,
+        toAdminFeedbacksVariables({ ...input, category, email }),
+      )
+      return {
+        items: (data.adminFeedbacks?.items ?? []).map(feedbackFromApi),
+        nextCursor: data.adminFeedbacks?.nextCursor,
+      }
+    },
+    { status, after: optString(record, 'after'), first: pageSize(record) },
+  )
+  return { status, category, ...page }
 }
 
 async function feedbackDraft(client: AdminMcpClient, args: unknown) {

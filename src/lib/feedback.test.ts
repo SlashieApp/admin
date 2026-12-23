@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   adjustFeedbackSummary,
   categoryLabel,
-  createdAtMs,
   FEEDBACK_STATUSES,
   feedbackFilterKey,
   feedbackFromApi,
@@ -18,7 +17,6 @@ import {
   parseFeedbackStatusFilter,
   ratingLabel,
   sortFeedbacks,
-  sortFeedbacksOpenFirst,
   submitterHref,
   submitterLabel,
   toAdminFeedbacksVariables,
@@ -97,39 +95,6 @@ describe('toAdminFeedbacksVariables', () => {
       category: 'BUG',
       after: 'cursor-1',
     })
-  })
-})
-
-describe('sortFeedbacksOpenFirst', () => {
-  it('keeps OPEN items first then newest within a status', () => {
-    const rows = sortFeedbacksOpenFirst([
-      feedback({
-        id: 'old-open',
-        status: 'OPEN',
-        createdAt: '2026-09-01T00:00:00.000Z',
-      }),
-      feedback({
-        id: 'new-reviewed',
-        status: 'REVIEWED',
-        createdAt: '2026-09-14T00:00:00.000Z',
-      }),
-      feedback({
-        id: 'new-open',
-        status: 'OPEN',
-        createdAt: '2026-09-13T00:00:00.000Z',
-      }),
-      feedback({
-        id: 'replied',
-        status: 'REPLIED',
-        createdAt: '2026-09-12T00:00:00.000Z',
-      }),
-    ])
-    expect(rows.map((row) => row.id)).toEqual([
-      'new-open',
-      'old-open',
-      'new-reviewed',
-      'replied',
-    ])
   })
 })
 
@@ -259,16 +224,6 @@ describe('feedbackMailto', () => {
     expect(href).toContain('subject=Re%3A%20your%20Slashie%20feedback')
     expect(href).toContain('The%20quote%20form%20is%20confusing.')
     expect(href).not.toContain('+')
-  })
-})
-
-describe('createdAtMs', () => {
-  it('parses ISO timestamps and treats junk as 0', () => {
-    expect(createdAtMs('2026-09-18T12:00:00.000Z')).toBe(
-      Date.parse('2026-09-18T12:00:00.000Z'),
-    )
-    expect(createdAtMs('nope')).toBe(0)
-    expect(createdAtMs(null)).toBe(0)
   })
 })
 

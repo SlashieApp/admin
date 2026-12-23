@@ -11,11 +11,13 @@ import {
   TASK_BUDGET_UNITS,
   normalizePaymentMethods,
 } from './taskBudget'
+import { taskDescriptionText, taskDescriptionToStore } from './taskDescription'
 
 export const TASK_STATUSES = Object.values(TaskStatus)
 
 export type TaskEditFormValues = {
   title: string
+  /** The words only. What it is stored as is in `taskDescription.ts`. */
   description: string
   /** Comma-separated, as typed (`AdminUpdateTaskInput.categories`). */
   categories: string
@@ -67,7 +69,7 @@ function asEnum<T extends string>(
 export function taskToFormValues(task: TaskEditSource): TaskEditFormValues {
   return {
     title: task.title?.trim() ?? '',
-    description: task.description?.trim() ?? '',
+    description: taskDescriptionText(task.description),
     categories: (task.categories ?? []).join(', '),
     status: asEnum(task.status ?? undefined, TASK_STATUSES, TaskStatus.Open),
     locationName: task.location?.name?.trim() ?? '',
@@ -94,13 +96,13 @@ export function taskToFormValues(task: TaskEditSource): TaskEditFormValues {
 }
 
 /**
- * What stops the form saving, or null. `hadPaymentMethods` is whether the task
- * accepted any method when it was loaded: a task cannot be left with none, but
- * an older task saved without one can still have its other fields edited.
+ * What stops the form saving, or null. A task cannot be left with no payment
+ * method, but an older one saved without any can still have its other fields
+ * edited.
  */
 export function taskEditFormError(
   values: TaskEditFormValues,
-  hadPaymentMethods: boolean,
+  task: TaskEditSource,
 ): string | null {
   const amount = Number.parseFloat(values.budgetAmount)
   if (
@@ -114,6 +116,8 @@ export function taskEditFormError(
       return `Keep the custom unit to ${CUSTOM_UNIT_MAX} characters or fewer.`
     }
   }
+  const hadPaymentMethods =
+    normalizePaymentMethods(task.paymentMethods).length > 0
   if (hadPaymentMethods && values.paymentMethods.length === 0) {
     return 'Tick at least one payment method.'
   }
@@ -128,8 +132,10 @@ export function splitCategories(text: string): string[] {
     .filter(Boolean)
 }
 
+/** `task` is the one being edited, as the API gave it. */
 export function buildAdminUpdateTaskInput(
   values: TaskEditFormValues,
+  task: TaskEditSource,
 ): AdminUpdateTaskInput {
   const lat = Number.parseFloat(values.locationLat)
   const lng = Number.parseFloat(values.locationLng)
@@ -137,9 +143,14 @@ export function buildAdminUpdateTaskInput(
 
   const input: AdminUpdateTaskInput = {
     title: values.title.trim(),
-    description: values.description.trim(),
     categories: splitCategories(values.categories),
     status: values.status,
+  }
+
+  // The form holds the words without their formatting. Sent back unchanged,
+  // they would take the bold and the lists out of the description.
+  if (values.description.trim() !== taskDescriptionText(task.description)) {
+    input.description = taskDescriptionToStore(values.description)
   }
 
   if (Number.isFinite(lat) && Number.isFinite(lng) && values.locationName.trim()) {

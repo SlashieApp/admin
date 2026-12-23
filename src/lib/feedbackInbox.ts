@@ -6,9 +6,10 @@ import {
 } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import {
+  FEEDBACK_PAGE_SIZE,
   feedbackFromApi,
-  sortFeedbacksOpenFirst,
   toAdminFeedbacksVariables,
+  type AdminFeedbacksVariables,
   type FeedbackCategoryFilter,
   type FeedbackDraftReply,
   type FeedbackPage,
@@ -17,6 +18,7 @@ import {
   type FeedbackStatusFilter,
   type FeedbackSummary,
 } from '@/lib/feedback'
+import { openFirstPage } from '@/lib/openFirst'
 import type {
   AdminFeedbackDraftReplyQuery,
   AdminFeedbackSummaryQuery,
@@ -24,23 +26,44 @@ import type {
   AdminUpdateFeedbackStatusMutation,
 } from '@codegen/schema'
 
-export async function listAdminFeedbacks(input: {
+async function readFeedbacks(
+  variables: AdminFeedbacksVariables,
+): Promise<FeedbackPage> {
+  const result = await apolloClient.query<AdminFeedbacksQuery>({
+    query: AdminFeedbacks,
+    variables,
+    fetchPolicy: 'network-only',
+  })
+  const page = result.data?.adminFeedbacks
+  return {
+    items: (page?.items ?? []).map(feedbackFromApi),
+    nextCursor: page?.nextCursor,
+  }
+}
+
+export async function listAdminFeedbacks({
+  status,
+  category,
+  after,
+  first = FEEDBACK_PAGE_SIZE,
+}: {
   status: FeedbackStatusFilter
   category: FeedbackCategoryFilter
   after?: string | null
   first?: number
 }): Promise<FeedbackPage> {
-  const result = await apolloClient.query<AdminFeedbacksQuery>({
-    query: AdminFeedbacks,
-    variables: toAdminFeedbacksVariables(input),
-    fetchPolicy: 'network-only',
-  })
-  const page = result.data?.adminFeedbacks
-  const items = (page?.items ?? []).map(feedbackFromApi)
-  return {
-    items: input.status === 'ALL' ? sortFeedbacksOpenFirst(items) : items,
-    nextCursor: page?.nextCursor ?? null,
-  }
+  return openFirstPage<FeedbackRow, FeedbackStatusFilter>(
+    (page) => readFeedbacks(toAdminFeedbacksVariables({ ...page, category })),
+    { status, after, first },
+  )
+}
+
+/** One message by its id, wherever it is in the list. Null when there is none. */
+export async function loadAdminFeedback(
+  id: string,
+): Promise<FeedbackRow | null> {
+  const page = await readFeedbacks({ id, first: 1 })
+  return page.items[0] ?? null
 }
 
 export async function loadFeedbackSummary(): Promise<FeedbackSummary | null> {

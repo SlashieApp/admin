@@ -1,6 +1,9 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { UsersTable } from '@/components/UsersTable'
+
+export const metadata: Metadata = { title: 'Users' }
 
 export default function UsersPage() {
   return (

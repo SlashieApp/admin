@@ -16,7 +16,6 @@ import {
   reportTargetHref,
   reportTypeLabel,
   sortReports,
-  sortReportsOpenFirst,
   taskTitle,
   toAdminReportsVariables,
   type ReportRow,
@@ -140,39 +139,6 @@ describe('toAdminReportsVariables', () => {
         first: 50,
       }),
     ).toEqual({ first: 50, status: 'OPEN', after: 'cursor-1' })
-  })
-})
-
-describe('sortReportsOpenFirst', () => {
-  it('keeps OPEN reports first then newest within a status', () => {
-    const rows = sortReportsOpenFirst([
-      report({
-        id: 'old-open',
-        status: 'OPEN',
-        createdAt: '2026-09-01T00:00:00.000Z',
-      }),
-      report({
-        id: 'new-reviewed',
-        status: 'REVIEWED',
-        createdAt: '2026-09-14T00:00:00.000Z',
-      }),
-      report({
-        id: 'new-open',
-        status: 'OPEN',
-        createdAt: '2026-09-13T00:00:00.000Z',
-      }),
-      report({
-        id: 'dismissed',
-        status: 'DISMISSED',
-        createdAt: '2026-09-12T00:00:00.000Z',
-      }),
-    ])
-    expect(rows.map((row) => row.id)).toEqual([
-      'new-open',
-      'old-open',
-      'new-reviewed',
-      'dismissed',
-    ])
   })
 })
 

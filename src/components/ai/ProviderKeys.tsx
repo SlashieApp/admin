@@ -22,6 +22,7 @@ import {
   updateLlmKey,
 } from '@/lib/ai/llmKeysApi'
 import { PROVIDER_LABELS, PROVIDERS } from '@/lib/ai/providers'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 
 /** What is open under a key. */
 type Panel = 'edit' | 'replace'
@@ -35,6 +36,8 @@ export function ProviderKeys() {
   const session = useAgent()
   const { keys, keysError } = useAgentState()
   const [open, setOpen] = useState<{ id: string; panel: Panel } | null>(null)
+  // A deleted key takes its buttons with it.
+  const list = useKeptFocus<HTMLUListElement>()
 
   useEffect(() => {
     void session.loadKeys()
@@ -79,7 +82,7 @@ export function ProviderKeys() {
         </p>
       ) : null}
       {!keys && !keysError ? <p className="muted">Loading keys…</p> : null}
-      <ul className="list">
+      <ul ref={list} className="list" tabIndex={-1}>
         {keys?.map((key) => (
           <KeyCard
             key={key.id}

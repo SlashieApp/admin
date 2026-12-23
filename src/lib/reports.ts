@@ -122,13 +122,6 @@ export type AdminReportsVariables = {
   after?: string
 }
 
-const OPEN_FIRST_RANK: Record<ReportStatus, number> = {
-  OPEN: 0,
-  REVIEWED: 1,
-  ACTIONED: 2,
-  DISMISSED: 3,
-}
-
 export function parseReportStatusFilter(
   value: string | null | undefined,
 ): ReportStatusFilter {
@@ -169,24 +162,6 @@ export function toAdminReportsVariables(input: {
   if (input.about) vars.about = input.about
   if (input.after) vars.after = input.after
   return vars
-}
-
-export function createdAtMs(value: unknown): number {
-  if (value == null || value === '') return 0
-  const ms = Date.parse(String(value))
-  return Number.isNaN(ms) ? 0 : ms
-}
-
-/**
- * API returns newest first across all statuses. Default inbox view (status=ALL)
- * reorders OPEN first so ops see the queue without hiding reviewed history.
- */
-export function sortReportsOpenFirst(items: ReportRow[]): ReportRow[] {
-  return [...items].sort((a, b) => {
-    const rank = OPEN_FIRST_RANK[a.status] - OPEN_FIRST_RANK[b.status]
-    if (rank !== 0) return rank
-    return createdAtMs(b.createdAt) - createdAtMs(a.createdAt)
-  })
 }
 
 export function reportTargetHref(report: ReportRow): string | null {

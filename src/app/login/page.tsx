@@ -1,5 +1,9 @@
+import type { Metadata } from 'next'
+
 import { BrandLogo } from '@/components/BrandLogo'
 import { GoogleSignIn } from '@/components/GoogleSignIn'
+
+export const metadata: Metadata = { title: 'Sign in' }
 
 export default function LoginPage() {
   return (

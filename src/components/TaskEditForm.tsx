@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
-import { AdminTasks, AdminUpdateTask } from '@/graphql/operations'
-import { useAgentChanges } from '@/lib/ai/agent'
+import { ActionResult, type Result } from '@/components/ActionResult'
+import { AdminUpdateTask } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
@@ -14,6 +14,7 @@ import {
   normalizePaymentMethods,
   paymentMethodLabel,
 } from '@/lib/taskBudget'
+import { hasFormatting } from '@/lib/taskDescription'
 import {
   TASK_STATUSES,
   buildAdminUpdateTaskInput,
@@ -24,95 +25,72 @@ import {
 import { taskStatusLabel } from '@/lib/taskList'
 import { useFormValues } from '@/lib/useFormValues'
 import { Currency, TaskBudgetUnit } from '@codegen/schema'
-import type { TaskPaymentMethod } from '@codegen/schema'
 import type {
-  AdminTasksQuery,
   AdminUpdateTaskMutation,
+  TaskPaymentMethod,
 } from '@codegen/schema'
 
-export function TaskEditForm({ taskId }: { taskId: string }) {
-  const { values, setValues, onLoaded, onSaved } =
-    useFormValues<TaskEditFormValues>()
-  const [hadPaymentMethods, setHadPaymentMethods] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [saveOk, setSaveOk] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+type Task = NonNullable<AdminUpdateTaskMutation['adminUpdateTask']>
+
+/** `task` is as the page has it. When that loads again, what was typed stays. */
+export function TaskEditForm({
+  task,
+  onSaved,
+}: {
+  task: Task
+  onSaved: (task: Task) => void
+}) {
+  const { values, setValues, onLoaded } = useFormValues<TaskEditFormValues>()
   const [saving, setSaving] = useState(false)
-  const agentChanges = useAgentChanges()
+  const [result, setResult] = useState<Result | null>(null)
 
   useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setLoadError(null)
-      try {
-        const task = await loadTask(taskId)
-        if (cancelled) return
-        const loaded = taskToFormValues(task)
-        onLoaded(loaded)
-        setHadPaymentMethods(loaded.paymentMethods.length > 0)
-      } catch (error) {
-        if (!cancelled) setLoadError(graphqlErrorMessage(error))
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [taskId, agentChanges, onLoaded])
+    onLoaded(taskToFormValues(task))
+  }, [task, onLoaded])
 
   function patch<K extends keyof TaskEditFormValues>(
     key: K,
     value: TaskEditFormValues[K],
   ) {
     setValues((current) => (current ? { ...current, [key]: value } : current))
-    setSaveOk(null)
+    setResult(null)
   }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (!values) return
-    setSaveOk(null)
-    const formError = taskEditFormError(values, hadPaymentMethods)
+    if (!values || saving) return
+    const formError = taskEditFormError(values, task)
     if (formError) {
-      setSaveError(formError)
+      setResult({ tone: 'error', text: formError })
       return
     }
     setSaving(true)
-    setSaveError(null)
+    setResult(null)
     try {
-      const result = await apolloClient.mutate<AdminUpdateTaskMutation>({
+      const answer = await apolloClient.mutate<AdminUpdateTaskMutation>({
         mutation: AdminUpdateTask,
         variables: {
-          id: taskId,
-          input: buildAdminUpdateTaskInput(values),
+          id: task.id,
+          input: buildAdminUpdateTaskInput(values, task),
         },
       })
-      const updated = result.data?.adminUpdateTask
+      const updated = answer.data?.adminUpdateTask
       if (!updated) throw new Error('The API did not send the task back.')
-      const saved = taskToFormValues(updated)
-      onSaved(saved)
-      setHadPaymentMethods(saved.paymentMethods.length > 0)
-      setSaveOk('Saved.')
+      setValues(taskToFormValues(updated))
+      onSaved(updated)
+      setResult({ tone: 'ok', text: 'Saved.' })
     } catch (error) {
-      setSaveError(graphqlErrorMessage(error))
+      setResult({ tone: 'error', text: graphqlErrorMessage(error) })
     } finally {
       setSaving(false)
     }
   }
 
-  if (loading) return <p className="muted">Loading task…</p>
-  if (loadError) return <p className="banner banner-error">{loadError}</p>
-  if (!values) return <p className="muted">Task not found.</p>
+  if (!values) return null
 
   return (
     <form className="section form" onSubmit={(e) => void onSubmit(e)}>
       <h2>Edit task</h2>
-
-      {saveError ? <p className="banner banner-error">{saveError}</p> : null}
-      {saveOk ? <p className="banner banner-ok">{saveOk}</p> : null}
 
       <label className="field">
         Title
@@ -131,8 +109,13 @@ export function TaskEditForm({ taskId }: { taskId: string }) {
           value={values.description}
           onChange={(e) => patch('description', e.target.value)}
           rows={6}
-          required
         />
+        <span className="field-hint">
+          It can be empty.
+          {hasFormatting(task.description)
+            ? ' This one has bold words or a list. They stay as they are unless you change the text here, which makes all of it plain.'
+            : ''}
+        </span>
       </label>
 
       <div className="grid-2">
@@ -293,9 +276,16 @@ export function TaskEditForm({ taskId }: { taskId: string }) {
         </p>
       </fieldset>
 
-      <button className="btn btn-primary" type="submit" disabled={saving}>
-        {saving ? 'Saving…' : 'Save changes'}
-      </button>
+      <div className="confirm-actions">
+        <button
+          className="btn btn-primary"
+          type="submit"
+          aria-disabled={saving}
+        >
+          {saving ? 'Saving…' : 'Save changes'}
+        </button>
+        <ActionResult result={result} />
+      </div>
     </form>
   )
 }
@@ -308,17 +298,4 @@ function togglePaymentMethod(
   return normalizePaymentMethods(
     on ? [...current, method] : current.filter((value) => value !== method),
   )
-}
-
-async function loadTask(
-  id: string,
-): Promise<AdminTasksQuery['adminTasks']['items'][number]> {
-  const result = await apolloClient.query<AdminTasksQuery>({
-    query: AdminTasks,
-    variables: { filter: { id }, first: 1 },
-    fetchPolicy: 'network-only',
-  })
-  const task = result.data?.adminTasks.items[0]
-  if (!task) throw new Error('Task not found')
-  return task
 }

@@ -31,6 +31,7 @@ import {
   workingKeysLine,
 } from '@/lib/aiKeys'
 import { apolloClient } from '@/lib/apollo'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 import type {
   AdminAiKeysQuery,
   AdminCreateAiKeyMutation,
@@ -69,6 +70,9 @@ export function AiKeys() {
   const [revokeError, setRevokeError] = useState<string | null>(null)
   const nameId = useId()
   const nameHintId = `${nameId}-hint`
+  // "Make a key" and "Revoke" go away once they are pressed.
+  const form = useKeptFocus<HTMLFormElement>()
+  const list = useKeptFocus<HTMLDivElement>()
 
   // Bumped after a key is made or revoked, to read the list again.
   const [reload, setReload] = useState(0)
@@ -238,7 +242,9 @@ export function AiKeys() {
       </div>
 
       <form
+        ref={form}
         className="section"
+        tabIndex={-1}
         noValidate
         onSubmit={(event) => event.preventDefault()}
       >
@@ -310,7 +316,7 @@ export function AiKeys() {
         </div>
       ) : null}
 
-      <div className="stack">
+      <div ref={list} className="stack" tabIndex={-1}>
         {listError ? (
           <p className="banner banner-error" role="alert">
             {listError}

@@ -8,8 +8,8 @@ import { mapboxAccessToken, mapboxStyleUrl } from '@/lib/env'
 import {
   UK_MAP_CENTER,
   UK_MAP_ZOOM,
+  bboxesEqual,
   type GeoBBox,
-  type GeoPoint,
 } from '@/lib/geo'
 
 export type TaskMapPin = {
@@ -26,8 +26,10 @@ type Props = {
   selectedId: string | null
   onSelect: (id: string | null) => void
   onOpen: (id: string) => void
-  initialBbox: GeoBBox | null
-  onBboxChange: (bbox: GeoBBox) => void
+  /** The area the list is filtered by. Null: every area. */
+  bbox: GeoBBox | null
+  /** Someone moved the map to this area, or asked for every area again. */
+  onBboxChange: (bbox: GeoBBox | null) => void
 }
 
 function boundsToBBox(bounds: mapboxgl.LngLatBounds): GeoBBox {
@@ -41,11 +43,33 @@ function boundsToBBox(bounds: mapboxgl.LngLatBounds): GeoBBox {
   }
 }
 
-function bboxToBounds(bbox: GeoBBox): [GeoPoint, GeoPoint] {
-  return [
-    { lat: bbox.swLat, lng: bbox.swLng },
-    { lat: bbox.neLat, lng: bbox.neLng },
-  ]
+function showArea(map: mapboxgl.Map, bbox: GeoBBox) {
+  map.fitBounds(
+    [
+      [bbox.swLng, bbox.swLat],
+      [bbox.neLng, bbox.neLat],
+    ],
+    { duration: 0 },
+  )
+}
+
+function showPins(map: mapboxgl.Map, pins: TaskMapPin[]) {
+  if (pins.length === 1) {
+    map.jumpTo({ center: [pins[0]!.lng, pins[0]!.lat], zoom: 11 })
+    return
+  }
+  const bounds = new mapboxgl.LngLatBounds()
+  for (const pin of pins) bounds.extend([pin.lng, pin.lat])
+  map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 })
+}
+
+/**
+ * True when a person moved the map: dragged it, scrolled, pressed a zoom
+ * button or a key. The map says the same when the code moves it or when the
+ * window changes size, and neither may filter the list.
+ */
+function movedByHand(event: { originalEvent?: Event }): boolean {
+  return Boolean(event.originalEvent && event.originalEvent.type !== 'resize')
 }
 
 export function TasksMap({
@@ -53,20 +77,19 @@ export function TasksMap({
   selectedId,
   onSelect,
   onOpen,
-  initialBbox,
+  bbox,
   onBboxChange,
 }: Props) {
   const token = mapboxAccessToken()
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map())
-  const ignoreMoveRef = useRef(2)
   const onBboxChangeRef = useRef(onBboxChange)
   const onSelectRef = useRef(onSelect)
   const onOpenRef = useRef(onOpen)
-  const didFitRef = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const initialBboxRef = useRef(initialBbox)
+  /** The area on the screen, once there is one. */
+  const areaRef = useRef<GeoBBox | null>(null)
 
   useLayoutEffect(() => {
     onBboxChangeRef.current = onBboxChange
@@ -92,34 +115,16 @@ export function TasksMap({
     )
     mapRef.current = map
 
-    const startBbox = initialBboxRef.current
-    if (startBbox) {
-      ignoreMoveRef.current += 2
-      didFitRef.current = true
-      const [sw, ne] = bboxToBounds(startBbox)
-      map.fitBounds(
-        [
-          [sw.lng, sw.lat],
-          [ne.lng, ne.lat],
-        ],
-        { padding: 24, duration: 0 },
-      )
-    }
-
-    const emitBBox = () => {
-      if (ignoreMoveRef.current > 0) {
-        ignoreMoveRef.current -= 1
-        return
-      }
+    map.on('moveend', (event) => {
+      if (!movedByHand(event)) return
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {
         const bounds = map.getBounds()
         if (!bounds) return
-        onBboxChangeRef.current(boundsToBBox(bounds))
+        areaRef.current = boundsToBBox(bounds)
+        onBboxChangeRef.current(areaRef.current)
       }, 400)
-    }
-
-    map.on('moveend', emitBBox)
+    })
     const markers = markersRef.current
 
     return () => {
@@ -175,20 +180,17 @@ export function TasksMap({
     for (const [id, marker] of markersRef.current) {
       marker.getElement().classList.toggle('is-selected', id === selectedId)
     }
-
-    if (!didFitRef.current && pins.length > 0) {
-      didFitRef.current = true
-      ignoreMoveRef.current += 2
-      if (pins.length === 1) {
-        const pin = pins[0]!
-        map.jumpTo({ center: [pin.lng, pin.lat], zoom: 11 })
-      } else {
-        const bounds = new mapboxgl.LngLatBounds()
-        for (const pin of pins) bounds.extend([pin.lng, pin.lat])
-        map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 })
-      }
-    }
   }, [pins, selectedId])
+
+  // The map shows what the list shows: one area, or every pin. An area that
+  // someone has just moved to is on the screen already.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    if (bbox && !bboxesEqual(bbox, areaRef.current)) showArea(map, bbox)
+    if (!bbox && pins.length > 0) showPins(map, pins)
+    areaRef.current = bbox
+  }, [bbox, pins])
 
   useEffect(() => {
     const map = mapRef.current
@@ -197,7 +199,6 @@ export function TasksMap({
     if (!pin) return
     const bounds = map.getBounds()
     if (bounds?.contains([pin.lng, pin.lat])) return
-    ignoreMoveRef.current += 2
     map.easeTo({
       center: [pin.lng, pin.lat],
       zoom: Math.max(map.getZoom(), 11),
@@ -216,10 +217,6 @@ export function TasksMap({
   }
 
   const selected = pins.find((pin) => pin.id === selectedId) ?? null
-  const unlocatedNote =
-    pins.length === 0
-      ? 'None of these tasks has a place on the map.'
-      : `${pins.length} pin${pins.length === 1 ? '' : 's'} on the map.`
 
   return (
     <div className="tasks-map-shell">
@@ -230,7 +227,20 @@ export function TasksMap({
         aria-label="Tasks map"
       />
       <div className="tasks-map-meta">
-        <p className="meta">{unlocatedNote}</p>
+        <div className="tasks-map-area">
+          <p className="meta" role="status">
+            {bbox ? 'The list shows only this area of the map.' : pinsLine(pins)}
+          </p>
+          {bbox ? (
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => onBboxChange(null)}
+            >
+              Show all areas
+            </button>
+          ) : null}
+        </div>
         {selected ? (
           <div className="tasks-map-selected">
             <strong>{selected.title}</strong>
@@ -252,4 +262,9 @@ export function TasksMap({
       </div>
     </div>
   )
+}
+
+function pinsLine(pins: TaskMapPin[]): string {
+  if (pins.length === 0) return 'None of these tasks has a place on the map.'
+  return `${pins.length} pin${pins.length === 1 ? '' : 's'} on the map.`
 }

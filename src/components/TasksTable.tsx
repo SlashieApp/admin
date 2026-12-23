@@ -13,6 +13,7 @@ import { apolloClient } from '@/lib/apollo'
 import { displayName, formatMoney } from '@/lib/dossier'
 import { showFilters } from '@/lib/filterForm'
 import { bboxesEqual, taskCoordinates } from '@/lib/geo'
+import { listPages } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import { OPEN_BUDGET_LABEL, budgetUnitLabel } from '@/lib/taskBudget'
 import {
@@ -38,6 +39,7 @@ import {
   type TaskListRow,
 } from '@/lib/taskList'
 import { useListPage } from '@/lib/useListPage'
+import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 import type {
   AdminTasksQuery,
   PopularTaskCategoriesQuery,
@@ -59,8 +61,8 @@ export function TasksTable() {
   const params = useSearchParams()
   const router = useRouter()
   const filters = useMemo(() => parseTaskListFilters(params), [params])
-  const [cursorStack, setCursorStack] = useState<string[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const reduceMotion = usePrefersReducedMotion()
   const [categoryOptions, setCategoryOptions] = useState<string[]>([])
 
   // Categories are open text (BE-79), so suggest the ones tasks use most.
@@ -94,11 +96,17 @@ export function TasksTable() {
   }, [filters])
   const { rows, nextCursor, busy, error, retry } = useListPage<TaskHit>(load)
 
-  function go(next: Partial<TaskListFilters>, keepAfter = false) {
-    const merged = { ...filters, ...next }
-    if (!keepAfter && next.after === undefined) merged.after = ''
-    router.push(taskListPath(merged))
+  /** A change starts at the first page again, unless it says which page. */
+  function go(next: Partial<TaskListFilters>) {
+    router.push(taskListPath({ ...filters, after: '', ...next }))
   }
+
+  const pages = listPages({
+    list: taskListPath({ ...filters, after: '', sort: '' }),
+    after: filters.after,
+    nextCursor,
+    show: (after) => go({ after }),
+  })
 
   const visible = useMemo(
     () => rows && sortTasks(rows, filters),
@@ -107,7 +115,7 @@ export function TasksTable() {
   const filterKey = taskFilterKey(filters)
   const pins = useMemo(
     () =>
-      (visible ?? []).flatMap((task) => {
+      (rows ?? []).flatMap((task) => {
         const point = taskCoordinates(task.location)
         if (!point) return []
         return [
@@ -120,15 +128,22 @@ export function TasksTable() {
           },
         ]
       }),
-    [visible],
+    [rows],
   )
 
+  // The list is on the page as cards and as a table, and one of them is hidden.
   useEffect(() => {
     if (!selectedId) return
-    document
-      .querySelector('tr.is-selected, .data-card.is-selected')
-      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [selectedId, visible])
+    const chosen = document.querySelectorAll(
+      'tr.is-selected, .data-card.is-selected',
+    )
+    Array.from(chosen)
+      .find((row) => row.getClientRects().length > 0)
+      ?.scrollIntoView({
+        block: 'nearest',
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      })
+  }, [selectedId, rows, reduceMotion])
 
   const columns: DataColumn<TaskHit>[] = [
     {
@@ -354,11 +369,12 @@ export function TasksTable() {
         selectedId={selectedId}
         onSelect={setSelectedId}
         onOpen={(id) => router.push(`/tasks/${id}`)}
-        initialBbox={filters.bbox}
+        bbox={filters.bbox}
         onBboxChange={(bbox) => {
           if (bboxesEqual(bbox, filters.bbox)) return
-          setCursorStack([])
-          router.replace(taskListPath({ ...filters, bbox, after: '' }))
+          router.replace(taskListPath({ ...filters, bbox, after: '' }), {
+            scroll: false,
+          })
         }}
       />
 
@@ -368,7 +384,7 @@ export function TasksTable() {
         rowKey={(task) => task.id}
         sort={filters.sort}
         dir={filters.dir}
-        onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
+        onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
         loading={busy}
         error={error}
         onRetry={retry}
@@ -381,26 +397,8 @@ export function TasksTable() {
             shown={visible?.length ?? 0}
             fetched={rows?.length ?? 0}
             pageSize={filters.first}
-            hasNext={Boolean(nextCursor)}
-            hasPrev={Boolean(filters.after)}
-            onPageSize={(first) => {
-              setCursorStack([])
-              go({ first })
-            }}
-            onNext={() => {
-              if (!nextCursor) return
-              setCursorStack((stack) => [...stack, filters.after])
-              go({ after: nextCursor }, true)
-            }}
-            onPrev={() => {
-              const prev = cursorStack.at(-1) ?? ''
-              setCursorStack((stack) => stack.slice(0, -1))
-              go({ after: prev }, true)
-            }}
-            onFirst={() => {
-              setCursorStack([])
-              go({})
-            }}
+            onPageSize={(first) => go({ first })}
+            {...pages}
           />
         }
       />

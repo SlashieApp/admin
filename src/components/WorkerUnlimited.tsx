@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { ActionResult, type Result } from '@/components/ActionResult'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import {
   AdminEndWorkerPro,
@@ -19,6 +20,7 @@ import {
   unlimitedIsActive,
   unlimitedUntil,
 } from '@/lib/unlimited'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 import type {
   AdminEndWorkerProMutation,
   AdminSetWorkerProMutation,
@@ -46,8 +48,9 @@ export function WorkerUnlimited({
   const [length, setLength] = useState<UnlimitedLength>('1m')
   const [date, setDate] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<string | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
+  // "End Slashie Pro now" goes away once it is pressed.
+  const part = useKeptFocus<HTMLDivElement>()
 
   const given = worker.adminPro as AdminUnlimitedView
   const active = unlimitedIsActive(given)
@@ -57,21 +60,20 @@ export function WorkerUnlimited({
 
   async function give() {
     if ('error' in chosen) {
-      setError(chosen.error)
+      setResult({ tone: 'error', text: chosen.error })
       return
     }
     setBusy(true)
-    setError(null)
-    setDone(null)
+    setResult(null)
     try {
       await apolloClient.mutate<AdminSetWorkerProMutation>({
         mutation: AdminSetWorkerPro,
         variables: { userId, until: chosen.until?.toISOString() ?? null },
       })
-      setDone('Slashie Pro given.')
+      setResult({ tone: 'ok', text: 'Slashie Pro given.' })
       onChanged()
     } catch (err) {
-      setError(graphqlErrorMessage(err))
+      setResult({ tone: 'error', text: graphqlErrorMessage(err) })
     } finally {
       setBusy(false)
     }
@@ -79,17 +81,16 @@ export function WorkerUnlimited({
 
   async function end() {
     setBusy(true)
-    setError(null)
-    setDone(null)
+    setResult(null)
     try {
       await apolloClient.mutate<AdminEndWorkerProMutation>({
         mutation: AdminEndWorkerPro,
         variables: { userId },
       })
-      setDone('Slashie Pro ended.')
+      setResult({ tone: 'ok', text: 'Slashie Pro ended.' })
       onChanged()
     } catch (err) {
-      setError(graphqlErrorMessage(err))
+      setResult({ tone: 'error', text: graphqlErrorMessage(err) })
     } finally {
       setBusy(false)
     }
@@ -103,7 +104,7 @@ export function WorkerUnlimited({
         : 'with no end'
 
   return (
-    <div className="stack sub-section">
+    <div ref={part} className="stack sub-section" tabIndex={-1}>
       <h3>Slashie Pro</h3>
       <dl className="kv">
         <div>
@@ -127,8 +128,6 @@ export function WorkerUnlimited({
           {"This worker has a paid plan. Giving Slashie Pro doesn't stop their billing."}
         </p>
       ) : null}
-      {error ? <p className="banner banner-error">{error}</p> : null}
-      {done ? <p className="banner banner-ok">{done}</p> : null}
 
       <div className="grid-2">
         <label className="field">
@@ -138,7 +137,7 @@ export function WorkerUnlimited({
             value={length}
             onChange={(e) => {
               setLength(e.target.value as UnlimitedLength)
-              setError(null)
+              setResult(null)
             }}
           >
             {UNLIMITED_LENGTHS.map((option) => (
@@ -157,7 +156,7 @@ export function WorkerUnlimited({
               value={date}
               onChange={(e) => {
                 setDate(e.target.value)
-                setError(null)
+                setResult(null)
               }}
             />
           </label>
@@ -185,6 +184,7 @@ export function WorkerUnlimited({
             onConfirm={() => void end()}
           />
         ) : null}
+        <ActionResult result={result} />
       </div>
     </div>
   )

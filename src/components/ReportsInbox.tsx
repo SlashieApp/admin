@@ -18,6 +18,7 @@ import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
 import { feedbackPreview } from '@/lib/feedback'
 import { showFilters } from '@/lib/filterForm'
+import { listPages } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import {
   listAdminReports,
@@ -54,7 +55,6 @@ export function ReportsInbox() {
 
 function ReportsPanel({ filters }: { filters: ReportListFilters }) {
   const router = useRouter()
-  const [cursorStack, setCursorStack] = useState<string[]>([])
 
   const load = useCallback(
     () =>
@@ -84,11 +84,17 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       ),
   })
 
-  function go(next: Partial<ReportListFilters>, keepAfter = false) {
-    const merged = { ...filters, ...next }
-    if (!keepAfter && next.after === undefined) merged.after = ''
-    router.push(reportsPath(merged))
+  /** A change starts at the first page again, unless it says which page. */
+  function go(next: Partial<ReportListFilters>) {
+    router.push(reportsPath({ ...filters, after: '', ...next }))
   }
+
+  const pages = listPages({
+    list: reportsPath({ ...filters, after: '', sort: '' }),
+    after: filters.after,
+    nextCursor,
+    show: (after) => go({ after }),
+  })
 
   const visible = rows && sortReports(rows, filters)
   const filterKey = reportFilterKey(filters)
@@ -208,7 +214,7 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
         rowKey={(row) => row.id}
         sort={filters.sort}
         dir={filters.dir}
-        onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
+        onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
         loading={busy}
         error={error}
         onRetry={retry}
@@ -223,26 +229,8 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
             shown={visible?.length ?? 0}
             fetched={rows?.length ?? 0}
             pageSize={filters.first}
-            hasNext={Boolean(nextCursor)}
-            hasPrev={Boolean(filters.after)}
-            onPageSize={(first) => {
-              setCursorStack([])
-              go({ first, after: '' })
-            }}
-            onNext={() => {
-              if (!nextCursor) return
-              setCursorStack((stack) => [...stack, filters.after])
-              go({ after: nextCursor }, true)
-            }}
-            onPrev={() => {
-              const prev = cursorStack.at(-1) ?? ''
-              setCursorStack((stack) => stack.slice(0, -1))
-              go({ after: prev }, true)
-            }}
-            onFirst={() => {
-              setCursorStack([])
-              go({ after: '' })
-            }}
+            onPageSize={(first) => go({ first })}
+            {...pages}
           />
         }
       />

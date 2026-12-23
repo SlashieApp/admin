@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ActionResult, type Result } from '@/components/ActionResult'
 import { BackLink } from '@/components/BackLink'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
@@ -38,12 +39,14 @@ import {
   unsuspendTaskConfirm,
 } from '@/lib/suspension'
 import { TASKS_PATH, taskStatusLabel, taskWhen } from '@/lib/taskList'
+import { taskDescriptionText } from '@/lib/taskDescription'
 import {
   parseTaskDossierTab,
   TASK_DOSSIER_TABS,
   taskDossierPath,
   type TaskDossierTab,
 } from '@/lib/taskDossier'
+import { usePageTitle } from '@/lib/usePageTitle'
 import type {
   AdminSetTaskSuspendedMutation,
   AdminTaskQuery,
@@ -68,10 +71,7 @@ export function TaskDossier({ taskId }: { taskId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [suspending, setSuspending] = useState(false)
-  const [notice, setNotice] = useState<{
-    tone: 'ok' | 'error'
-    text: string
-  } | null>(null)
+  const [notice, setNotice] = useState<Result | null>(null)
 
   // The AI agent can change this task too, from the drawer beside the page.
   const agentChanges = useAgentChanges()
@@ -150,12 +150,15 @@ export function TaskDossier({ taskId }: { taskId: string }) {
     }
   }
 
+  usePageTitle(dossier?.task.title)
+
   if (loading) return <p className="muted">Loading task…</p>
   if (error) return <p className="banner banner-error">{error}</p>
   if (!dossier) return <p className="muted">Task not found.</p>
 
   const { task, poster, quotes, orders } = dossier
   const liveUrl = publicTaskUrl(taskId)
+  const suspended = isSuspendedBySlashie(task.suspension)
 
   function goTab(next: TaskDossierTab) {
     router.replace(taskDossierPath(taskId, next), { scroll: false })
@@ -183,26 +186,19 @@ export function TaskDossier({ taskId }: { taskId: string }) {
             </Link>
           ) : null}
           <CopyButton value={taskId} label="Copy id" />
-          {isSuspendedBySlashie(task.suspension) ? (
-            <ConfirmAction
-              key="unsuspend"
-              label="Unsuspend task"
-              busyLabel="Unsuspending…"
-              confirmText={unsuspendTaskConfirm(task.suspension)}
-              busy={suspending}
-              onConfirm={() => void onSetSuspended(false)}
-            />
-          ) : (
-            <ConfirmAction
-              key="suspend"
-              danger
-              label="Suspend task"
-              busyLabel="Suspending…"
-              confirmText={suspendTaskConfirm(task.suspension)}
-              busy={suspending}
-              onConfirm={() => void onSetSuspended(true)}
-            />
-          )}
+          <ConfirmAction
+            danger={!suspended}
+            label={suspended ? 'Unsuspend task' : 'Suspend task'}
+            busyLabel={suspended ? 'Unsuspending…' : 'Suspending…'}
+            confirmText={
+              suspended
+                ? unsuspendTaskConfirm(task.suspension)
+                : suspendTaskConfirm(task.suspension)
+            }
+            busy={suspending}
+            onConfirm={() => void onSetSuspended(!suspended)}
+          />
+          <ActionResult result={notice} />
         </div>
       </div>
 
@@ -211,17 +207,6 @@ export function TaskDossier({ taskId }: { taskId: string }) {
           {suspensionSentence(task.suspension)}
         </p>
       ) : null}
-      {notice ? (
-        <p
-          className={
-            notice.tone === 'ok' ? 'banner banner-ok' : 'banner banner-error'
-          }
-          role={notice.tone === 'error' ? 'alert' : 'status'}
-        >
-          {notice.text}
-        </p>
-      ) : null}
-
       <div className="tabs" role="tablist" aria-label="About this task">
         {TASK_DOSSIER_TABS.map((id) => (
           <button
@@ -274,16 +259,21 @@ export function TaskDossier({ taskId }: { taskId: string }) {
         </div>
       ) : null}
 
-      {tab === 'admin' ? (
-        <div
-          role="tabpanel"
-          id="task-panel-admin"
-          aria-labelledby="task-tab-admin"
-          className="stack"
-        >
-          <TaskEditForm taskId={taskId} />
-        </div>
-      ) : null}
+      {/* Always here, so what someone typed is still there after another tab. */}
+      <div
+        role="tabpanel"
+        id="task-panel-admin"
+        aria-labelledby="task-tab-admin"
+        className="stack"
+        hidden={tab !== 'admin'}
+      >
+        <TaskEditForm
+          task={task}
+          onSaved={(saved) =>
+            setDossier((current) => current && { ...current, task: saved })
+          }
+        />
+      </div>
     </section>
   )
 }
@@ -366,7 +356,11 @@ function OverviewPanel({
             <dd>{task.location?.name || task.location?.address || '—'}</dd>
           </div>
         </dl>
-        <p>{task.description}</p>
+        <p className="task-description">
+          {taskDescriptionText(task.description) || (
+            <span className="muted">No description.</span>
+          )}
+        </p>
       </article>
 
       <article className="section">

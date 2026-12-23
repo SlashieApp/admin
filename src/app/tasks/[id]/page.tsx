@@ -1,6 +1,9 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
 import { TaskDossier } from '@/components/TaskDossier'
+
+export const metadata: Metadata = { title: 'Task' }
 
 export default async function TaskPage({
   params,

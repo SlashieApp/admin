@@ -52,8 +52,9 @@ export function ConfirmAction({
           <button
             type="button"
             className={danger ? 'btn btn-danger' : 'btn btn-primary'}
-            disabled={busy}
+            aria-disabled={busy}
             onClick={() => {
+              if (busy) return
               setOpen(false)
               onConfirm()
             }}
@@ -73,13 +74,16 @@ export function ConfirmAction({
     )
   }
 
+  // Not `disabled` while busy: a disabled button loses the focus it just got back.
   return (
     <button
       ref={triggerRef}
       type="button"
       className={danger ? 'btn btn-danger' : 'btn'}
-      disabled={busy}
-      onClick={() => setOpen(true)}
+      aria-disabled={busy}
+      onClick={() => {
+        if (!busy) setOpen(true)
+      }}
     >
       {busy ? busyLabel : label}
     </button>

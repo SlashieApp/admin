@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
@@ -33,15 +33,18 @@ import {
 } from '@/lib/feedback'
 import {
   listAdminFeedbacks,
+  loadAdminFeedback,
   loadFeedbackDraftReply,
   loadFeedbackSummary,
   updateAdminFeedbackStatus,
 } from '@/lib/feedbackInbox'
 import { showFilters } from '@/lib/filterForm'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { listPages } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import { publicPageUrl } from '@/lib/publicLinks'
 import { useListPage } from '@/lib/useListPage'
+import { useOpenRow } from '@/lib/useOpenRow'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 import { useStatusChange } from '@/lib/useStatusChange'
 
@@ -54,7 +57,6 @@ export function FeedbackInbox() {
 function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
   const router = useRouter()
   const [summary, setSummary] = useState<FeedbackSummary | null>(null)
-  const [cursorStack, setCursorStack] = useState<string[]>([])
   const reduceMotion = usePrefersReducedMotion()
 
   const load = useCallback(async () => {
@@ -72,6 +74,11 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
   }, [filters.status, filters.category, filters.after, filters.first])
   const { rows, setRows, nextCursor, busy, error, retry } =
     useListPage<FeedbackRow>(load)
+  const open = useOpenRow<FeedbackRow>({
+    id: filters.id,
+    rows,
+    load: loadAdminFeedback,
+  })
 
   const { change, notice, closeNotice } = useStatusChange<
     FeedbackStatus,
@@ -85,23 +92,27 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
         (current) =>
           current && current.map((row) => (row.id === saved.id ? saved : row)),
       )
+      open.replace(saved)
       setSummary((current) =>
         adjustFeedbackSummary(current, previous, saved.status),
       )
     },
   })
 
-  function go(next: Partial<FeedbackListFilters>, keepAfter = false) {
-    const merged = { ...filters, ...next }
-    if (!keepAfter && next.after === undefined) merged.after = ''
-    router.push(feedbackPath(merged))
+  /** A change starts at the first page again, unless it says which page. */
+  function go(next: Partial<FeedbackListFilters>) {
+    router.push(feedbackPath({ ...filters, after: '', ...next }))
   }
+
+  const pages = listPages({
+    list: feedbackPath({ ...filters, id: null, after: '', sort: '' }),
+    after: filters.after,
+    nextCursor,
+    show: (after) => go({ after }),
+  })
 
   const visible = rows && sortFeedbacks(rows, filters)
   const filterKey = feedbackFilterKey(filters)
-  const selected = filters.id
-    ? (rows?.find((row) => row.id === filters.id) ?? null)
-    : null
 
   useEffect(() => {
     if (!filters.id) return
@@ -177,7 +188,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
     },
   ]
   // The open message says the rest, and leaves the list less room.
-  const columns = selected
+  const columns = filters.id
     ? allColumns.filter((column) => BESIDE_A_MESSAGE.has(column.key))
     : allColumns
 
@@ -262,7 +273,9 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
         </label>
       </FilterToolbar>
 
-      <div className={selected ? 'layout-split has-selection' : 'layout-split'}>
+      <div
+        className={filters.id ? 'layout-split has-selection' : 'layout-split'}
+      >
         <DataTable
           rows={visible}
           columns={columns}
@@ -270,7 +283,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           selectedKey={filters.id}
           sort={filters.sort}
           dir={filters.dir}
-          onSort={(key) => go(nextSort(filters.sort, filters.dir, key), true)}
+          onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
           loading={busy}
           error={error}
           onRetry={retry}
@@ -291,30 +304,22 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
               shown={visible?.length ?? 0}
               fetched={rows?.length ?? 0}
               pageSize={filters.first}
-              hasNext={Boolean(nextCursor)}
-              hasPrev={Boolean(filters.after)}
-              onPageSize={(first) => {
-                setCursorStack([])
-                go({ first, after: '' })
-              }}
-              onNext={() => {
-                if (!nextCursor) return
-                setCursorStack((stack) => [...stack, filters.after])
-                go({ after: nextCursor }, true)
-              }}
-              onPrev={() => {
-                const prev = cursorStack.at(-1) ?? ''
-                setCursorStack((stack) => stack.slice(0, -1))
-                go({ after: prev }, true)
-              }}
-              onFirst={() => {
-                setCursorStack([])
-                go({ after: '' })
-              }}
+              onPageSize={(first) => go({ first })}
+              {...pages}
             />
           }
         />
-        <FeedbackDetail row={selected} filters={filters} onChange={change} />
+        <aside id="feedback-detail" className="section sticky-detail">
+          {open.row ? (
+            <FeedbackDetail
+              row={open.row}
+              filters={filters}
+              onChange={change}
+            />
+          ) : (
+            <NoMessage open={open} />
+          )}
+        </aside>
       </div>
 
       <UndoNotice notice={notice} onClose={closeNotice} />
@@ -337,7 +342,11 @@ function FeedbackStatusPill({ status }: { status: FeedbackStatus }) {
   )
 }
 
-/** Saves the moment one is chosen, and shows the choice while it saves. */
+/**
+ * Saves the moment one is chosen, and shows the choice while it saves. The
+ * arrow keys pass each status on the way to the right one, so from the keyboard
+ * it saves on Enter or on leaving the field.
+ */
 function FeedbackStatusMenu({
   row,
   className,
@@ -348,28 +357,55 @@ function FeedbackStatusMenu({
   onChange: ChangeFeedback
 }) {
   const [saving, setSaving] = useState<FeedbackStatus | null>(null)
+  /** Chosen with the arrow keys and not saved yet. */
+  const [held, setHeld] = useState<FeedbackStatus | null>(null)
+  const byKeyboard = useRef(false)
 
-  async function set(next: FeedbackStatus) {
-    if (saving) return
+  async function save(next: FeedbackStatus) {
+    setHeld(null)
+    if (saving || next === row.status) return
     setSaving(next)
     await onChange(row, next)
     setSaving(null)
   }
 
   return (
-    <select
-      className={className}
-      value={saving ?? row.status}
-      aria-disabled={saving !== null}
-      aria-label={`Status of the message from ${submitterLabel(row)}`}
-      onChange={(event) => void set(event.target.value as FeedbackStatus)}
-    >
-      {FEEDBACK_STATUSES.map((status) => (
-        <option key={status} value={status}>
-          {feedbackStatusLabel(status)}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        className={className}
+        value={saving ?? held ?? row.status}
+        aria-disabled={saving !== null}
+        aria-label={`Status of the message from ${submitterLabel(row)}`}
+        onPointerDown={() => {
+          byKeyboard.current = false
+        }}
+        onKeyDown={(event) => {
+          byKeyboard.current = true
+          if (held === null) return
+          if (event.key === 'Escape') setHeld(null)
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          void save(held)
+        }}
+        onBlur={() => {
+          if (held !== null) void save(held)
+        }}
+        onChange={(event) => {
+          const next = event.target.value as FeedbackStatus
+          if (byKeyboard.current) setHeld(next)
+          else void save(next)
+        }}
+      >
+        {FEEDBACK_STATUSES.map((status) => (
+          <option key={status} value={status}>
+            {feedbackStatusLabel(status)}
+          </option>
+        ))}
+      </select>
+      <span className="field-hint" role="status">
+        {held !== null && held !== row.status ? 'Press Enter to save' : ''}
+      </span>
+    </>
   )
 }
 
@@ -402,30 +438,57 @@ function FeedbackCard({
   )
 }
 
+/** Nothing is chosen, or what the link names is not here (yet). */
+function NoMessage({
+  open,
+}: {
+  open: ReturnType<typeof useOpenRow<FeedbackRow>>
+}) {
+  if (open.loading) return <p className="muted">Loading the message…</p>
+  if (open.error) {
+    return (
+      <div className="banner banner-error load-error" role="alert">
+        <p>This message could not be loaded. {open.error}</p>
+        <button type="button" className="btn" onClick={open.retry}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+  if (open.missing) {
+    return (
+      <>
+        <h2>Message not found</h2>
+        <p className="muted">
+          It has been deleted, or the link is not complete. Choose another one
+          from the list.
+        </p>
+      </>
+    )
+  }
+  return (
+    <>
+      <h2>Nothing chosen</h2>
+      <p className="muted">
+        Choose a message to read all of it, with a reply ready to send.
+      </p>
+    </>
+  )
+}
+
 function FeedbackDetail({
   row,
   filters,
   onChange,
 }: {
-  row: FeedbackRow | null
+  row: FeedbackRow
   filters: FeedbackListFilters
   onChange: ChangeFeedback
 }) {
-  if (!row) {
-    return (
-      <aside id="feedback-detail" className="section sticky-detail">
-        <h2>Nothing chosen</h2>
-        <p className="muted">
-          Choose a message to read all of it, with a reply ready to send.
-        </p>
-      </aside>
-    )
-  }
-
   const href = submitterHref(row)
 
   return (
-    <aside id="feedback-detail" className="section sticky-detail">
+    <>
       <div className="card-top">
         <h2>{submitterLabel(row)}</h2>
         <FeedbackStatusPill status={row.status} />
@@ -483,7 +546,7 @@ function FeedbackDetail({
           Close this message
         </Link>
       </p>
-    </aside>
+    </>
   )
 }
 
