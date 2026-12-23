@@ -1,14 +1,3 @@
-import { fieldReader, type FieldData } from '@/lib/filterFields'
-import {
-  DEFAULT_TABLE_PAGE_SIZE,
-  parseOptionalString,
-  parsePageSize,
-  parseSortDir,
-  setParam,
-  sortRows,
-  type SortDir,
-} from '@/lib/listParams'
-
 export type FeedbackCategory =
   | 'BUG'
   | 'RATING'
@@ -18,7 +7,6 @@ export type FeedbackCategory =
 export type FeedbackStatus = 'OPEN' | 'REVIEWED' | 'REPLIED' | 'DISMISSED'
 
 export const FEEDBACK_PAGE_SIZE = 100
-export const MAX_FEEDBACK_PAGES = 10
 export const FEEDBACK_PREVIEW_CHARS = 120
 
 export const FEEDBACK_STATUSES: FeedbackStatus[] = [
@@ -55,16 +43,6 @@ export function feedbackStatusLabel(status: FeedbackStatus): string {
 
 export type FeedbackStatusFilter = FeedbackStatus | 'ALL'
 export type FeedbackCategoryFilter = FeedbackCategory | 'ALL'
-
-export type FeedbackListFilters = {
-  status: FeedbackStatusFilter
-  category: FeedbackCategoryFilter
-  id: string | null
-  after: string
-  first: number
-  sort: string
-  dir: SortDir
-}
 
 export type FeedbackRow = {
   id: string
@@ -104,14 +82,6 @@ export type FeedbackPage = {
   nextCursor?: string | null
 }
 
-export type FeedbackSummary = {
-  total: number
-  open: number
-  reviewed: number
-  replied: number
-  dismissed?: number | null
-}
-
 export type FeedbackDraftReply = {
   subject: string
   bodyText: string
@@ -127,39 +97,11 @@ export type AdminFeedbacksVariables = {
   after?: string
 }
 
-export function parseFeedbackStatusFilter(
+/** Null, for every category, unless one is asked for. */
+export function parseFeedbackCategory(
   value: string | null | undefined,
-): FeedbackStatusFilter {
-  if (
-    value === 'OPEN' ||
-    value === 'REVIEWED' ||
-    value === 'REPLIED' ||
-    value === 'DISMISSED'
-  ) {
-    return value
-  }
-  return 'ALL'
-}
-
-export function parseFeedbackCategoryFilter(
-  value: string | null | undefined,
-): FeedbackCategoryFilter {
-  if (
-    value === 'BUG' ||
-    value === 'RATING' ||
-    value === 'FEATURE_REQUEST' ||
-    value === 'GENERAL'
-  ) {
-    return value
-  }
-  return 'ALL'
-}
-
-export function parseFeedbackId(
-  value: string | null | undefined,
-): string | null {
-  const id = value?.trim()
-  return id ? id : null
+): FeedbackCategory | null {
+  return FEEDBACK_CATEGORIES.find((category) => category === value) ?? null
 }
 
 export function toAdminFeedbacksVariables(input: {
@@ -184,9 +126,9 @@ export function categoryLabel(category: FeedbackCategory): string {
   return FEEDBACK_CATEGORY_LABELS[category]
 }
 
-export function ratingLabel(rating: number | null | undefined): string {
-  if (rating == null || rating < 1) return '—'
-  return `${rating}/5`
+/** "4 of 5". Null when they gave no stars. */
+export function ratingLabel(rating: number | null | undefined): string | null {
+  return rating ? `${rating} of 5` : null
 }
 
 export function feedbackPreview(
@@ -228,118 +170,4 @@ export function feedbackFromApi(row: FeedbackApiPayload): FeedbackRow {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
-}
-
-/** Status mutations may return core fields only; keep list enrichment. */
-export function feedbackFiltersFromForm(
-  data: FieldData,
-  current: FeedbackListFilters,
-): FeedbackListFilters {
-  const read = fieldReader(data)
-  return {
-    ...current,
-    status: read('status', current.status, parseFeedbackStatusFilter),
-    category: read('category', current.category, parseFeedbackCategoryFilter),
-    after: '',
-  }
-}
-
-export function parseFeedbackListFilters(
-  params: Pick<URLSearchParams, 'get'>,
-): FeedbackListFilters {
-  return {
-    status: parseFeedbackStatusFilter(params.get('status')),
-    category: parseFeedbackCategoryFilter(params.get('category')),
-    id: parseFeedbackId(params.get('id')),
-    after: parseOptionalString(params.get('after')),
-    first: parsePageSize(params.get('first')),
-    sort: parseOptionalString(params.get('sort')),
-    dir: parseSortDir(params.get('dir')),
-  }
-}
-
-/** Sorts the fetched page only (column sort). Filters are all server-side. */
-export function sortFeedbacks<T extends FeedbackRow>(
-  rows: T[],
-  filters: FeedbackListFilters,
-): T[] {
-  return sortRows(rows, filters.sort, filters.dir, feedbackSortValue)
-}
-
-export function feedbackSortValue(row: FeedbackRow, key: string): unknown {
-  switch (key) {
-    case 'submitter':
-      return submitterLabel(row)
-    case 'email':
-      return row.email
-    case 'category':
-      return row.category
-    case 'rating':
-      return row.rating ?? -1
-    case 'status':
-      return row.status
-    case 'created':
-      return String(row.createdAt ?? '')
-    default:
-      return ''
-  }
-}
-
-export function feedbackPath(
-  input: Partial<FeedbackListFilters> = {},
-): string {
-  const params = new URLSearchParams()
-  if (input.status && input.status !== 'ALL') params.set('status', input.status)
-  if (input.category && input.category !== 'ALL') {
-    params.set('category', input.category)
-  }
-  const id = input.id?.trim()
-  if (id) params.set('id', id)
-  setParam(params, 'after', input.after)
-  if (input.first && input.first !== DEFAULT_TABLE_PAGE_SIZE) {
-    params.set('first', String(input.first))
-  }
-  setParam(params, 'sort', input.sort)
-  if (input.sort && input.dir && input.dir !== 'desc') {
-    params.set('dir', input.dir)
-  }
-  const qs = params.toString()
-  return qs ? `/feedback?${qs}` : '/feedback'
-}
-
-/** The filters the bar owns. The open message, the page and the sort are not in it. */
-export function feedbackFilterKey(filters: FeedbackListFilters): string {
-  return feedbackPath({ status: filters.status, category: filters.category })
-}
-
-export function feedbackMailto(input: {
-  to: string
-  subject: string
-  body: string
-}): string {
-  const params = new URLSearchParams()
-  params.set('subject', input.subject)
-  params.set('body', input.body)
-  return `mailto:${input.to}?${params.toString().replace(/\+/g, '%20')}`
-}
-
-/** Optimistic count tweak after a status change. Total is unchanged. */
-export function adjustFeedbackSummary(
-  current: FeedbackSummary | null,
-  previousStatus: FeedbackStatus | null | undefined,
-  next: FeedbackStatus,
-): FeedbackSummary | null {
-  if (!current || !previousStatus || previousStatus === next) return current
-  const nextSummary = { ...current }
-  if (previousStatus === 'OPEN') nextSummary.open = Math.max(0, nextSummary.open - 1)
-  if (previousStatus === 'REVIEWED') {
-    nextSummary.reviewed = Math.max(0, nextSummary.reviewed - 1)
-  }
-  if (previousStatus === 'REPLIED') {
-    nextSummary.replied = Math.max(0, nextSummary.replied - 1)
-  }
-  if (next === 'OPEN') nextSummary.open += 1
-  if (next === 'REVIEWED') nextSummary.reviewed += 1
-  if (next === 'REPLIED') nextSummary.replied += 1
-  return nextSummary
 }

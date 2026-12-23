@@ -30,9 +30,13 @@ export type BackStep = {
   show: (path: string, sameStep?: boolean) => void
 }
 
+/** Longer than a browser takes for a step back. */
+const STEP_MS = 400
+
 export function createBackStep(
   history: StepHistory,
   later: (run: () => void) => void = queueMicrotask,
+  soon: (run: () => void) => void = (run) => window.setTimeout(run, STEP_MS),
 ): BackStep {
   /** How to close each thing that is open. The one on top is the last. */
   let open: { close: () => void }[] = []
@@ -42,6 +46,14 @@ export function createBackStep(
   let shown: string | null = null
   let ownMove = false
   let waiting = false
+  /** What the page asked for while the browser was taking that step back. */
+  let late: { path: string; sameStep: boolean }[] = []
+
+  function showLate() {
+    const asked = late
+    late = []
+    for (const { path, sameStep } of asked) history.show(path, sameStep)
+  }
 
   // One thing can open as another closes. Only what is left of that counts.
   function settle() {
@@ -77,6 +89,7 @@ export function createBackStep(
     moved() {
       if (ownMove) {
         ownMove = false
+        showLate()
         return
       }
       if (heldAt === null) return
@@ -94,6 +107,12 @@ export function createBackStep(
       return held
     },
     show(path, sameStep = false) {
+      if (ownMove) {
+        // Now it would go into the step that the browser is about to leave.
+        if (late.length === 0) soon(showLate)
+        late.push({ path, sameStep })
+        return
+      }
       if (heldAt !== null) shown = path
       history.show(path, heldAt !== null || sameStep)
     },

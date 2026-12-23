@@ -1096,6 +1096,11 @@ html:has(.shell[data-agent='over']) {
   overflow-wrap: anywhere;
 }
 
+.layer-row-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (hover: hover) {
   .layer-row:hover {
     background: var(--bg-muted);
@@ -2362,8 +2367,20 @@ button.chip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  gap: 8px 12px;
+}
+
+.load-error > svg {
+  flex: none;
+}
+
+.load-error > p {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.load-error > .btn {
+  margin-left: auto;
 }
 
 /* Buttons side by side, and what came of them on a line of its own. */
@@ -2385,9 +2402,34 @@ button.chip {
 
 /* A fold for something that is not needed every time. */
 .disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 12px 0;
+  color: var(--link);
+  font-size: 0.8125rem;
   font-weight: 500;
+  list-style: none;
   cursor: pointer;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid currentcolor;
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+  transition: rotate 200ms var(--ease);
+}
+
+.disclosure[open] > summary::before {
+  rotate: 135deg;
 }
 
 .disclosure[open] > summary {
@@ -2944,21 +2986,6 @@ button.chip {
   }
 }
 
-/* In a row the menu has no line of its own. The arrow says it opens. */
-.table-select {
-  min-width: 6.5rem;
-  border-bottom-color: transparent;
-}
-
-@media not (any-pointer: coarse) {
-  .table-select {
-    height: 1.75rem;
-    min-height: 0;
-    padding-block: 3px;
-    font-size: 0.8125rem;
-  }
-}
-
 .data-cards {
   display: none;
 }
@@ -3011,6 +3038,7 @@ button.chip {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 2.75rem;
   min-height: calc(var(--h) - 6px);
   padding: 0 13px;
   border: 0;
@@ -3051,7 +3079,14 @@ button.chip {
 }
 
 .is-full > .tab {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
+}
+
+/* They share the width that is left, so this is only the least of it. */
+@container main (width < 49.5rem) {
+  .is-full > .tab {
+    padding-inline: 5px;
+  }
 }
 
 /* On a phone the choice has another place, or another shape. */
@@ -3089,93 +3124,855 @@ button.chip {
   .layout-split .kv:not(.is-rows) {
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
+}
 
-  .sticky-detail {
-    position: sticky;
-    top: 16px;
+/*
+ * The Inbox (`Inbox`). The list has what is open beside it from 49.5rem of page,
+ * and both then scroll in themselves. In a narrower page one of the two has all
+ * of it. The code reads from `--panes` which of these it is, and says with
+ * `data-open` that an item has the page.
+ */
+.inbox-page {
+  --edge: clamp(1rem, 3.5cqi, 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inbox-sum {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (width >= 40em) {
+  .head h1:has(+ .inbox-sum) {
+    margin-right: 0;
   }
 }
 
-/* Beside an open message the list has fewer columns, so it fits in less. */
-.layout-split.has-selection .data-table {
+.inbox-choose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbox-choose > .tabs {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-@container list (28rem <= width < 48.5rem) {
-  .has-selection .data-table-wrap {
-    display: block;
+.inbox-rows {
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+/* A part of the list, not a card in it. */
+.inbox-rows > .load-error {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.inbox-partial {
+  padding: 12px 16px;
+  color: var(--warn);
+  font-size: 0.8125rem;
+}
+
+.inbox-group + .inbox-group {
+  border-top: 1px solid var(--hair);
+}
+
+.inbox-group > h2 {
+  display: flex;
+  gap: 8px;
+  padding: 14px 16px 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+.inbox-group > h2 > span {
+  color: var(--subtle);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-group > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-group li {
+  position: relative;
+}
+
+.inbox-group li + li {
+  border-top: 1px solid var(--hair);
+}
+
+/* It is due, or late. The words say it too. */
+.inbox-group li.is-due::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--warn-dot);
+}
+
+.inbox-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+  padding: 11px 16px;
+  outline-offset: -2px;
+}
+
+/* The one that was opened last. */
+.inbox-row[data-opened] {
+  background: var(--bg);
+}
+
+@media (hover: hover) {
+  .inbox-row:hover {
+    background: var(--bg);
+  }
+}
+
+/* The one beside the list. */
+.inbox-row[aria-current] {
+  background: var(--bg-muted);
+  box-shadow: inset 3px 0 var(--focus);
+}
+
+.inbox-group li.is-due:has(> [aria-current])::before {
+  display: none;
+}
+
+.inbox-kind {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--bg-muted);
+  color: var(--muted);
+}
+
+.inbox-text {
+  display: grid;
+}
+
+.inbox-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inbox-title,
+.inbox-reason,
+.inbox-words {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.inbox-title {
+  font-weight: 500;
+}
+
+.inbox-words {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  -webkit-line-clamp: 1;
+}
+
+.inbox-reason {
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.inbox-ago,
+.inbox-due {
+  flex: none;
+  color: var(--subtle);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inbox-due.is-due {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.inbox-seen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: left;
+  outline-offset: -2px;
+}
+
+.inbox-seen > svg {
+  flex: none;
+  color: var(--subtle);
+}
+
+.inbox-seen > svg:last-child {
+  margin-left: auto;
+}
+
+@media (hover: hover) {
+  .inbox-seen:hover {
+    background: var(--bg);
+  }
+}
+
+.inbox-list-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-top: 1px solid var(--hair);
+  background: var(--bg-elev);
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.inbox-list-foot > p {
+  padding-block: 10px;
+}
+
+.inbox-list-foot > .link-button {
+  min-height: 44px;
+  outline-offset: -4px;
+}
+
+/* What can be pressed there stays in view. */
+.inbox-list-foot:has(> .link-button) {
+  position: sticky;
+  bottom: var(--bar);
+}
+
+/* For someone with a keyboard, where the list has room for it. */
+.inbox-keys {
+  display: none;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 61px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  font-size: 0.75rem;
+}
+
+.inbox-page kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--muted);
+  font: 500 0.6875rem/1rem var(--font);
+}
+
+.inbox-keys kbd:not(:first-child) {
+  margin-left: 6px;
+}
+
+.inbox-bones {
+  display: grid;
+  gap: 34px;
+  padding: 24px 16px;
+}
+
+.inbox-bones > span {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(
+      90deg,
+      var(--bg-muted) 0%,
+      var(--bg) 50%,
+      var(--bg-muted) 100%
+    )
+    0 0 / 200% 100%;
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.inbox-bones > span:nth-child(3n) {
+  width: 86%;
+}
+
+.inbox-bones > span:nth-child(3n + 2) {
+  width: 72%;
+}
+
+/* What is open. What people type can be one long word. */
+.inbox-pane {
+  display: none;
+  min-width: 0;
+}
+
+.inbox-item {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.inbox-item > .load-error {
+  margin: 16px var(--edge);
+}
+
+.inbox-item-in {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  max-width: 48rem;
+  padding: 22px var(--edge);
+}
+
+.inbox-item h2 {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  letter-spacing: -0.015em;
+}
+
+.inbox-item h3 {
+  font-size: 0.9375rem;
+}
+
+.inbox-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.inbox-top > .inbox-due:not(.is-due) {
+  color: var(--text);
+}
+
+.inbox-top > .meta {
+  color: var(--subtle);
+}
+
+.inbox-item .meta strong {
+  color: var(--text);
+}
+
+.inbox-said {
+  display: grid;
+  gap: 6px;
+}
+
+.inbox-said > blockquote {
+  max-width: 62ch;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 1rem;
+  line-height: 1.5625rem;
+  white-space: pre-wrap;
+}
+
+.inbox-box {
+  display: grid;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+
+.inbox-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+@container main (width >= 27rem) {
+  .inbox-facts {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+}
+
+.inbox-facts dt {
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.inbox-facts dd {
+  margin: 0;
+}
+
+.inbox-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbox-buttons > .btn {
+  min-width: 0;
+}
+
+.inbox-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.inbox-who > .avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 1rem;
+}
+
+.inbox-who > div {
+  min-width: 0;
+}
+
+.inbox-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+
+.inbox-from .link-button > svg {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .inbox-from {
+    row-gap: 0;
+    margin-top: 0;
   }
 
-  .has-selection .data-cards {
+  .inbox-from > * {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: 0;
+    padding-block: 0;
+  }
+
+  /* One short word. */
+  .inbox-from > .link-button {
+    margin-inline: -7px;
+    padding-inline: 7px;
+  }
+}
+
+/* What has to be typed on gov.uk: large, and apart. */
+.inbox-look-up {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.inbox-look-up > div {
+  display: flex;
+  flex: 2 1 11.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 2px 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+}
+
+.inbox-look-up > div:first-child:not(:last-child) {
+  flex: 3 1 16.5rem;
+}
+
+.inbox-look-up-name {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.inbox-look-up .mono {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 2rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (any-pointer: coarse) {
+  .inbox-look-up .mono {
+    min-height: 44px;
+  }
+}
+
+.inbox-birth {
+  gap: 22px;
+}
+
+.inbox-rule {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.inbox-rule > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* What to do with it, always in reach. */
+.inbox-foot {
+  flex: none;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+
+.inbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--edge);
+}
+
+.inbox-bar:empty,
+.inbox-foot:has(> .inbox-bar:empty:last-child) {
+  display: none;
+}
+
+.inbox-bar > .btn {
+  padding-inline: 20px;
+}
+
+.inbox-more {
+  margin-left: auto;
+}
+
+.inbox-state {
+  flex: 1 1 8rem;
+  color: var(--muted);
+}
+
+/* The letter that does the same as the button. */
+.inbox-foot kbd {
+  display: none;
+  border-color: currentcolor;
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* What was just saved, over the buttons, so they stay where they are. */
+.inbox-note:not(:empty) {
+  padding: 12px var(--edge) 0;
+}
+
+.inbox-note > .notice {
+  max-width: none;
+  padding-left: 14px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.inbox-note > .notice.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.inbox-note > .notice button {
+  outline-color: var(--focus);
+}
+
+.inbox-note .notice-undo {
+  gap: 6px;
+  color: var(--link);
+}
+
+.inbox-steps {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.inbox-steps > [aria-disabled='true'] {
+  border-color: var(--line);
+  color: var(--line-hover);
+  cursor: default;
+}
+
+/* The page has the list, and nothing or something open beside it. */
+@container main (width >= 49.5rem) {
+  .page:has(> .inbox-page) {
+    display: flex;
+    flex-direction: column;
+    height: max(34rem, 100vh);
+    height: max(34rem, 100dvh);
+    padding-bottom: 24px;
+  }
+
+  .inbox-page {
+    --panes: 2;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .inbox-choose > .tabs {
+    flex: 0 1 auto;
+  }
+
+  .inbox {
+    display: grid;
+    flex: 1;
+    grid-template: minmax(0, 1fr) / clamp(19rem, 40%, 23rem) minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+  }
+
+  .inbox-list,
+  .inbox-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .inbox-list {
+    border-right: 1px solid var(--line);
+  }
+
+  .inbox-rows,
+  .inbox-item {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .inbox-rows {
+    border: 0;
+    border-radius: 0;
+    scroll-padding-bottom: 3rem;
+  }
+}
+
+/* An item has the page: its head on top, and its buttons at the foot. */
+.page:has(> .inbox-page[data-open]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0;
+}
+
+.inbox-page[data-open] {
+  flex: 1;
+  gap: 0;
+}
+
+.inbox-page[data-open] > .head {
+  position: sticky;
+  margin: 0;
+  padding-block: max(8px, env(safe-area-inset-top)) 8px;
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
+@media (width >= 40em) {
+  .inbox-page[data-open] > .head {
+    padding-block: 16px 12px;
+  }
+}
+
+.inbox-page[data-open] > .inbox {
+  display: flex;
+  flex: 1;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+
+.inbox-page[data-open] .inbox-list {
+  display: none;
+}
+
+.inbox-page[data-open] .inbox-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.inbox-page[data-open] .inbox-item-in {
+  gap: 14px;
+  padding-top: 16px;
+}
+
+.inbox-page[data-open] .inbox-foot {
+  position: sticky;
+  bottom: var(--kb, 0px);
+  z-index: 4;
+}
+
+.inbox-page[data-open] .inbox-bar > .btn {
+  flex: 1 1 auto;
+  padding-inline: 14px;
+}
+
+@container main (width < 22rem) {
+  .inbox-page[data-open] .inbox-bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .inbox-page[data-open] .inbox-bar > .btn {
+    padding-inline: 10px;
+  }
+
+  .inbox-page[data-open] .inbox-bar > .btn > svg {
     display: none;
   }
 }
 
-/* One under the other, what is open comes first. */
-@container main (width < 56rem) {
-  .layout-split.has-selection .sticky-detail {
-    order: -1;
+/* What gets the focus stays clear of the head and of the buttons. */
+html:has(.inbox-page[data-open]) {
+  scroll-padding-block: 5.5rem;
+}
+
+/* On a phone its own row takes the place of the bar with the pages. */
+@media (width < 40em) {
+  .shell:has(.inbox-page[data-open]) {
+    --bar: 0px;
+  }
+
+  .shell:has(.inbox-page[data-open]) > .bar {
+    display: none;
+  }
+
+  html:has(.inbox-page[data-open]) {
+    scroll-padding-bottom: 8.5rem;
+  }
+
+  .inbox-page[data-open] .inbox-bar {
+    padding-bottom: 8px;
   }
 }
 
-/* Reports: the status, and under it what to do about the report. */
-.data-table .report-status {
-  min-width: 11.75rem;
-}
-
-.report-actions {
+.inbox-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.375rem;
+  padding: 0 max(var(--edge), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--edge), env(safe-area-inset-left));
+  border-top: 1px solid var(--hair);
 }
 
-.data-table .report-actions {
-  margin-top: 8px;
+.inbox-nav > .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-left: -4px;
+  font-size: 0.875rem;
 }
 
-.data-card .report-actions {
-  margin-top: 4px;
+/* The keyboard takes its place. */
+[data-keyboard] .inbox-nav {
+  display: none;
 }
 
-.data-card .report-actions .btn {
-  min-width: 7rem;
-  min-height: var(--h);
+/* A short window has room for one bar that stays: what to do. */
+@media (height < 30em) {
+  html:has(.inbox-page[data-open]) {
+    scroll-padding-top: 8px;
+  }
+
+  .inbox-page[data-open] > .head {
+    position: static;
+    padding-block: 8px;
+  }
+
+  .inbox-page[data-open] .inbox-bar {
+    padding-block: 8px;
+  }
 }
 
-/* What a reporter wrote, under the reason: their line breaks kept, long words wrapped. */
-.report-reason {
-  min-width: 13.75rem;
-  max-width: 26rem;
+/* And here for none. What was just saved is still said in view, with its Undo. */
+@media (height < 20em) {
+  html:has(.inbox-page[data-open]) {
+    scroll-padding-bottom: 8px;
+  }
+
+  .inbox-page[data-open] .inbox-foot {
+    display: contents;
+  }
+
+  .inbox-page[data-open] .inbox-note:not(:empty) {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    background: var(--bg-elev);
+  }
+
+  .inbox-page[data-open] .inbox-bar:not(:empty) {
+    border-top: 1px solid var(--line);
+  }
 }
 
-.report-words {
-  margin-top: 4px;
-  overflow-wrap: anywhere;
+/* Letters are for someone with a mouse and a keyboard, beside the list. */
+@media (hover: hover) and (pointer: fine) {
+  @container main (width >= 54rem) {
+    .inbox-foot kbd {
+      display: inline;
+    }
+  }
 }
 
-.report-words p,
-.feedback-message,
+@media (hover: hover) and (height >= 40em) {
+  @container main (width >= 49.5rem) {
+    .inbox-keys {
+      display: flex;
+    }
+  }
+}
+
 .task-description {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.report-words button {
-  min-height: 2rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-weight: 500;
-}
-
-@media (any-pointer: coarse) {
-  .report-words button {
-    min-width: var(--h);
-    min-height: var(--h);
-    margin-block: -6px;
-    text-align: left;
-  }
 }
 
 /* Announcements: the form, and what people will see. */
@@ -3531,8 +4328,7 @@ button.chip {
   gap: 12px;
 }
 
-.metrics,
-.feedback-kpis {
+.metrics {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -3540,10 +4336,6 @@ button.chip {
   .kpi-grid,
   .metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .feedback-kpis {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -4241,7 +5033,8 @@ button.chip {
   .tab:is(.is-active, [aria-pressed='true']),
   .layer-row:is([aria-current], [aria-selected='true']),
   .find-row[aria-selected='true'],
-  .list-table tr[data-chosen] {
+  .list-table tr[data-chosen],
+  .inbox-row[aria-current] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
@@ -4277,7 +5070,23 @@ button.chip {
   .notice-region,
   .filters,
   .table-pager-controls,
-  .map-area {
+  .map-area,
+  .inbox-choose,
+  .inbox-foot,
+  .inbox-keys {
     display: none;
+  }
+
+  .page:has(> .inbox-page) {
+    height: auto;
+  }
+
+  .inbox {
+    overflow: visible;
+  }
+
+  .inbox-rows,
+  .inbox-item {
+    overflow: visible;
   }
 }

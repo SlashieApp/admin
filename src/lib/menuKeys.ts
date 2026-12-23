@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from 'react'
+
 /**
  * Where a key moves the focus in a menu: the arrows go round, Home and End go to
  * the ends, and a letter goes to the next choice that starts with it. Null for a
@@ -28,6 +30,22 @@ export function menuMove(
     if (choices[next]?.trim().toLowerCase().startsWith(letter)) return next
   }
   return null
+}
+
+/** Moves the focus to another row of the menu that the key was pressed in. */
+export function moveInMenu(event: KeyboardEvent<HTMLElement>, rows: string) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  const all = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>(rows),
+  )
+  const to = menuMove(
+    event.key,
+    all.findIndex((row) => row === document.activeElement),
+    all.map((row) => row.textContent ?? ''),
+  )
+  if (to === null) return
+  event.preventDefault()
+  all[to]?.focus()
 }
 
 /** A row to choose in a menu that also takes any text. */

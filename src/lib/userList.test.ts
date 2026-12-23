@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import nextConfig from '../../next.config'
 import { orderLabel, sortInUse, sortToKeep } from './listParams'
 import {
   accountState,
   parseUserListFilters,
-  RIGHT_TO_WORK_WAITING_PATH,
   sortUsers,
   toUserListQueryVariables,
   userFilterKey,
@@ -14,7 +14,6 @@ import {
   userOrders,
   type UserListRow,
   usersEmptyMessage,
-  usersIntro,
   usersOwnOrder,
 } from './userList'
 
@@ -115,8 +114,8 @@ describe('the order of the people', () => {
       return orderLabel(userOrders(filters), order, [])
     }
     expect(own('')).toBe('Newest first')
-    expect(own('rtw=waiting')).toBe('Longest wait first')
-    expect(own('rtw=waiting&sort=created')).toBe('Newest first')
+    expect(own('check=waiting')).toBe('Longest wait first')
+    expect(own('check=waiting&sort=created')).toBe('Newest first')
     expect(own('sort=name&dir=asc')).toBe('Name, A to Z')
   })
 
@@ -128,11 +127,11 @@ describe('the order of the people', () => {
       )
     }
     expect(paths('')[0]).toBe('/users')
-    expect(paths('rtw=waiting').slice(0, 2)).toEqual([
-      '/users?rtw=waiting',
-      '/users?rtw=waiting&sort=created',
+    expect(paths('check=waiting').slice(0, 2)).toEqual([
+      '/users?check=waiting',
+      '/users?check=waiting&sort=created',
     ])
-    expect(new Set(paths('rtw=waiting')).size).toBe(6)
+    expect(new Set(paths('check=waiting')).size).toBe(6)
   })
 })
 
@@ -153,10 +152,10 @@ describe('the filter bar on Users', () => {
     expect(
       userFilterKey(
         parseUserListFilters(
-          params('q=pat&rtw=waiting&after=u9&first=50&sort=name&dir=asc'),
+          params('q=pat&check=waiting&after=u9&first=50&sort=name&dir=asc'),
         ),
       ),
-    ).toBe('/users?q=pat&rtw=waiting')
+    ).toBe('/users?q=pat&check=waiting')
   })
 
   it('says every filter that is on, and which fields take it off', () => {
@@ -164,8 +163,8 @@ describe('the filter bar on Users', () => {
       Object.values(userFiltersOn(parseUserListFilters(params(query)))).flat()
     // The search and who is shown are there for all to see.
     expect(on('q=pat&worker=1&sort=name')).toEqual([])
-    expect(on('disabled=1&rtw=waiting&from=2001-12-01')).toEqual([
-      { words: '', fields: ['rtw'] },
+    expect(on('disabled=1&check=waiting&from=2001-12-01')).toEqual([
+      { words: '', fields: ['check'] },
       { words: 'Disabled', fields: ['disabled'] },
       { words: 'from 1 Dec 2001', fields: ['from', 'to'] },
     ])
@@ -174,7 +173,7 @@ describe('the filter bar on Users', () => {
 
   it('takes a filter off by emptying its fields', () => {
     const filters = parseUserListFilters(
-      params('q=pat&worker=1&disabled=1&rtw=waiting&from=2001-12-01'),
+      params('q=pat&worker=1&disabled=1&check=waiting&from=2001-12-01'),
     )
     const data = new FormData()
     for (const { fields } of Object.values(userFiltersOn(filters)).flat()) {
@@ -188,7 +187,7 @@ describe('the filter bar on Users', () => {
   // Otherwise the fields would start again while someone is typing in them.
   it.each([
     { q: ' pat   smith ', disabled: 'yes' },
-    { q: 'a&b=c?d#e', worker: 'no', rtw: 'waiting' },
+    { q: 'a&b=c?d#e', worker: 'no', check: 'waiting' },
     { from: '2026-12-01', to: '0002-01-01', worker: 'nope' },
   ])('reads back from the address what the fields asked for: %j', (fields) => {
     const data = new FormData()
@@ -224,12 +223,12 @@ describe('accountState', () => {
 describe('right to work waiting filter', () => {
   it('asks adminUsers for waiting workers when the filter is on', () => {
     expect(
-      toUserListQueryVariables(parseUserListFilters(params('rtw=waiting'))),
+      toUserListQueryVariables(parseUserListFilters(params('check=waiting'))),
     ).toEqual({ first: 25, rightToWorkWaiting: true })
   })
 
   it('sends nothing when the filter is off or the value is unknown', () => {
-    for (const query of ['', 'rtw=all', 'rtw=1', 'rtw=']) {
+    for (const query of ['', 'check=all', 'check=1', 'check=', 'rtw=1']) {
       expect(
         toUserListQueryVariables(parseUserListFilters(params(query))),
       ).toEqual({ first: 25 })
@@ -239,7 +238,7 @@ describe('right to work waiting filter', () => {
   it('works together with another filter and the cursor', () => {
     expect(
       toUserListQueryVariables(
-        parseUserListFilters(params('rtw=waiting&disabled=0&after=u9')),
+        parseUserListFilters(params('check=waiting&disabled=0&after=u9')),
       ),
     ).toEqual({
       first: 25,
@@ -251,21 +250,21 @@ describe('right to work waiting filter', () => {
 
   it('reads the filter from the form and goes back to the first page', () => {
     const data = new FormData()
-    data.set('rtw', 'waiting')
+    data.set('check', 'waiting')
     const next = userFiltersFromForm(
       data,
       parseUserListFilters(params('after=u9')),
     )
-    expect(next.rtw).toBe('waiting')
+    expect(next.check).toBe('waiting')
     expect(next.after).toBe('')
   })
 
   it('keeps the filter in the page address', () => {
-    expect(userListPath({ rtw: 'waiting' })).toBe('/users?rtw=waiting')
-    expect(userListPath({ rtw: 'all' })).toBe('/users')
-    expect(userListPath({ rtw: 'waiting', disabled: 'no', after: 'u9' })).toBe(
-      '/users?disabled=0&rtw=waiting&after=u9',
-    )
+    expect(userListPath({ check: 'waiting' })).toBe('/users?check=waiting')
+    expect(userListPath({ check: 'all' })).toBe('/users')
+    expect(
+      userListPath({ check: 'waiting', disabled: 'no', after: 'u9' }),
+    ).toBe('/users?disabled=0&check=waiting&after=u9')
   })
 
   it('keeps the API order (longest wait first) when no column sort is set', () => {
@@ -274,31 +273,47 @@ describe('right to work waiting filter', () => {
       user({ id: 'new', email: 'a@x.com' }),
     ]
     expect(
-      sortUsers(rows, parseUserListFilters(params('rtw=waiting'))).map(
+      sortUsers(rows, parseUserListFilters(params('check=waiting'))).map(
         (row) => row.id,
       ),
     ).toEqual(['old', 'new'])
   })
 
   it('says so when nobody is waiting', () => {
-    expect(usersEmptyMessage({ rtw: 'waiting' })).toBe(
+    expect(usersEmptyMessage({ check: 'waiting' })).toBe(
       'No one is waiting for a check.',
     )
-    expect(usersEmptyMessage({ rtw: 'all' })).toBe('No people for this filter.')
-    expect(usersIntro({ rtw: 'waiting' })).toContain('Longest wait first')
+    expect(usersEmptyMessage({ check: 'all' })).toBe(
+      'No people for this filter.',
+    )
+  })
+})
+
+describe('a link from before the Inbox', () => {
+  it('still turns the filter on in a search', () => {
+    const filters = parseUserListFilters(params('worker=1&rtw=waiting&q=sam'))
+    expect(filters.check).toBe('waiting')
+    expect(userListPath(filters)).toBe('/users?q=sam&worker=1&check=waiting')
   })
 
-  it('covers both kinds of check a person does by hand', () => {
-    expect(usersIntro({ rtw: 'waiting' })).toContain('share code')
-    expect(usersIntro({ rtw: 'waiting' })).toContain('passport')
-  })
-
-  it('gives the dashboard a link that turns the filter on', () => {
-    expect(RIGHT_TO_WORK_WAITING_PATH).toBe('/users?rtw=waiting')
-    expect(
-      parseUserListFilters(
-        new URL(RIGHT_TO_WORK_WAITING_PATH, 'https://x.test').searchParams,
-      ).rtw,
-    ).toBe('waiting')
+  it('goes to the Checks tab, unless it holds any other filter of People', async () => {
+    const [rule] = (await nextConfig.redirects?.()) ?? []
+    expect(rule).toMatchObject({
+      source: '/users',
+      has: [{ type: 'query', key: 'rtw', value: 'waiting' }],
+      destination: '/checks',
+    })
+    const every = userListPath({
+      q: 'sam',
+      disabled: 'yes',
+      worker: 'yes',
+      check: 'waiting',
+      from: '2026-12-01',
+      to: '2026-12-02',
+    })
+    const known = (rule?.missing ?? []).map((one) => one.key)
+    expect(known.sort()).toEqual(
+      [...new URL(every, 'https://x.test').searchParams.keys()].sort(),
+    )
   })
 })

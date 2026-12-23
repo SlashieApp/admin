@@ -4,29 +4,20 @@ import { displayName, formatAgo } from '@/lib/dossier'
 import {
   categoryLabel,
   feedbackFromApi,
-  feedbackPath,
   feedbackPreview,
   submitterLabel,
 } from '@/lib/feedback'
+import { itemPath } from '@/lib/inboxAddress'
 import {
   reportReasonLabel,
-  reportsPath,
   reportTypeLabel,
   taskTitle,
 } from '@/lib/reports'
-import { RIGHT_TO_WORK_WAITING_PATH } from '@/lib/userList'
 
 /** What waits for a person at Slashie: reports, right to work checks, feedback. */
 export type WaitingKind = 'reports' | 'checks' | 'feedback'
 
 export type WaitingCounts = Record<WaitingKind, number>
-
-/** The list with only what is waiting. */
-export const WAITING_PATHS: Record<WaitingKind, string> = {
-  reports: reportsPath({ status: 'OPEN' }),
-  checks: RIGHT_TO_WORK_WAITING_PATH,
-  feedback: feedbackPath({ status: 'OPEN' }),
-}
 
 const WAITING_WORDS: Record<WaitingKind, [one: string, many: string]> = {
   reports: ['open report', 'open reports'],
@@ -95,8 +86,8 @@ export function toWaitingItems(
   return {
     reports: source.adminReports.items.map((report) => ({
       id: report.id,
-      href: WAITING_PATHS.reports,
-      title: taskTitle(report),
+      href: itemPath('reports', report.id),
+      title: feedbackPreview(taskTitle(report), 80),
       detail: details(
         reportReasonLabel(report.reason),
         reportTypeLabel(report.targetType),
@@ -105,7 +96,7 @@ export function toWaitingItems(
     })),
     checks: source.adminUsers.items.map((user) => ({
       id: user.id,
-      href: `/users/${user.id}`,
+      href: itemPath('checks', user.id),
       title: displayName(user),
       detail: user.email,
     })),
@@ -113,7 +104,7 @@ export function toWaitingItems(
       const row = feedbackFromApi(item)
       return {
         id: row.id,
-        href: feedbackPath({ status: 'OPEN', id: row.id }),
+        href: itemPath('feedback', row.id),
         title: feedbackPreview(row.message, 80),
         detail: details(
           submitterLabel(row),

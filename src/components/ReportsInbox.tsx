@@ -1,382 +1,590 @@
 'use client'
 
+import { ExternalLink, Eye, Mail, Undo2 } from 'lucide-react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 
-import { CardTable, type DataColumn } from '@/components/DataTable'
-import { FilterToolbar } from '@/components/FilterToolbar'
-import { Header } from '@/components/Header'
-import { InboxTabs } from '@/components/InboxTabs'
-import { TablePager } from '@/components/TablePager'
-import { UndoNotice } from '@/components/UndoNotice'
-import { formatWhen } from '@/lib/dossier'
-import { feedbackPreview } from '@/lib/feedback'
-import { filterOn, type Filter } from '@/lib/filterFields'
-import { showFilters } from '@/lib/filterForm'
-import { listPages, toListTop } from '@/lib/listPages'
-import { nextSort } from '@/lib/listParams'
+import { ActionResult, type Result } from '@/components/ActionResult'
+import { ConfirmAction } from '@/components/ConfirmAction'
+import { EmailText } from '@/components/EmailText'
 import {
-  listAdminReports,
-  updateAdminReportStatus,
+  BarButton,
+  Facts,
+  ItemBar,
+  ItemTop,
+  LoadedPart,
+  Said,
+  useItemMenu,
+} from '@/components/InboxItem'
+import { StateWord } from '@/components/StateWord'
+import { AdminSetTaskSuspended, AdminSetUserDisabled } from '@/graphql/operations'
+import { analyseReport } from '@/lib/ai/questions'
+import { apolloClient } from '@/lib/apollo'
+import {
+  countWords,
+  displayName,
+  inWords,
+  shortDay,
+  shortWhen,
+  type Named,
+} from '@/lib/dossier'
+import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { itemShow, itemState, itemTitle, type ReportItem } from '@/lib/inbox'
+import { mailLink } from '@/lib/mailLink'
+import {
+  countOtherReports,
+  loadReportedReview,
+  loadReportedTask,
+  loadReportedUser,
+  loadReportedWorker,
+  setReviewHidden,
+  type ReportedPerson,
+  type ReportedReview,
+  type ReportedTask,
 } from '@/lib/reportInbox'
 import {
-  isReportSettled,
-  parseReportListFilters,
-  reportFilterKey,
-  reportFiltersFromForm,
-  reportReasonLabel,
   reporterHref,
   reporterLabel,
-  reportsPath,
-  reportStatusLabel,
-  reportTargetHref,
-  reportTypeLabel,
-  REPORT_STATUSES,
-  REPORT_TARGET_TYPES,
-  sortReports,
-  taskTitle,
-  type ReportListFilters,
+  reportHeading,
+  reportReasonLabel,
   type ReportRow,
   type ReportStatus,
 } from '@/lib/reports'
-import { useListPage } from '@/lib/useListPage'
-import { useStatusChange } from '@/lib/useStatusChange'
+import {
+  isSuspendedBySlashie,
+  suspendTaskConfirm,
+  taskSuspensionResult,
+  unsuspendTaskConfirm,
+  userDisabledConfirm,
+  userDisabledResult,
+} from '@/lib/suspension'
+import { budgetWords } from '@/lib/taskBudget'
+import { taskState, taskTone } from '@/lib/taskList'
+import { useOpenRow } from '@/lib/useOpenRow'
+import { accountState } from '@/lib/userList'
+import {
+  ReviewHiddenBy,
+  type AdminSetTaskSuspendedMutation,
+  type AdminSetUserDisabledMutation,
+} from '@codegen/schema'
 
-export function ReportsInbox() {
-  const params = useSearchParams()
-  const filters = useMemo(() => parseReportListFilters(params), [params])
-  return <ReportsPanel filters={filters} />
-}
+/** One report in the Inbox: who says what, and what is known about it. */
+export function ReportDetail({
+  item,
+  saving,
+  onStatus,
+}: {
+  item: ReportItem
+  saving: boolean
+  onStatus: (status: ReportStatus) => void
+}) {
+  const { row } = item
+  const reporter = reporterLabel(row)
+  const href = reporterHref(row)
+  const words = row.details?.trim()
+  const isSettled = itemShow(item) === 'settled'
 
-function ReportsPanel({ filters }: { filters: ReportListFilters }) {
-  const { rows, setRows, nextCursor, busy, isOld, error, retry } =
-    useListPage<ReportRow>(reportsPath({ ...filters, sort: '' }), () =>
-      listAdminReports({
-        status: filters.status,
-        targetType: filters.targetType,
-        after: filters.after || null,
-        first: filters.first,
-      }),
-    )
+  const menu = useItemMenu(
+    item,
+    analyseReport({
+      id: row.id,
+      targetType: row.targetType,
+      title: itemTitle(item),
+    }),
+    [
+      row.reporterEmail
+        ? {
+            label: `Write to ${reporter}`,
+            icon: Mail,
+            href: mailLink(row.reporterEmail),
+          }
+        : null,
+      row.status === 'REVIEWED'
+        ? {
+            label: 'Mark as waiting',
+            icon: Undo2,
+            onChoose: () => onStatus('OPEN'),
+          }
+        : {
+            label: 'Mark as reviewed',
+            icon: Eye,
+            onChoose: () => onStatus('REVIEWED'),
+          },
+      row.targetUrl
+        ? {
+            label: 'Open on slashie.app',
+            icon: ExternalLink,
+            href: row.targetUrl,
+            outside: true,
+          }
+        : null,
+    ],
+  )
 
-  // The row stays where it is, so the next one does not move under the pointer.
-  const { change, notice, closeNotice } = useStatusChange<
-    ReportStatus,
-    ReportRow
-  >({
-    save: updateAdminReportStatus,
-    statusLabel: reportStatusLabel,
-    rowLabel: taskTitle,
-    onSaved: (saved) =>
-      setRows((current) =>
-        current.map((row) => (row.id === saved.id ? saved : row)),
-      ),
-  })
-
-  /** A change starts at the first page again, unless it says which page. */
-  function go(next: Partial<ReportListFilters>) {
-    showFilters(reportsPath({ ...filters, after: '', ...next }))
-  }
-
-  const pages = listPages({
-    list: reportsPath({ ...filters, after: '', sort: '' }),
-    after: filters.after,
-    nextCursor,
-    show: (after) => {
-      go({ after })
-      toListTop()
-    },
-  })
-
-  const visible = rows && sortReports(rows, filters)
-
-  const columns: DataColumn<ReportRow>[] = [
-    {
-      key: 'target',
-      header: 'About',
-      sortKey: 'target',
-      render: (row) => <ReportTarget row={row} />,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      sortKey: 'status',
-      className: 'report-status',
-      render: (row) => (
-        <>
-          <ReportStatusPill status={row.status} />
-          <ReportActions row={row} onChange={change} />
-        </>
-      ),
-    },
-    {
-      key: 'type',
-      header: 'Type',
-      sortKey: 'type',
-      render: (row) => reportTypeLabel(row.targetType),
-    },
-    {
-      key: 'reason',
-      header: 'Reason',
-      sortKey: 'reason',
-      className: 'report-reason',
-      render: (row) => (
-        <>
-          {reportReasonLabel(row.reason)}
-          <ReporterWords text={row.details} />
-        </>
-      ),
-    },
-    {
-      key: 'reporter',
-      header: 'Sent by',
-      sortKey: 'reporter',
-      render: (row) => {
-        const href = reporterHref(row)
-        return href ? (
-          <Link href={href} className="inline-link">
-            {reporterLabel(row)}
-          </Link>
-        ) : (
-          reporterLabel(row)
-        )
-      },
-    },
-    {
-      key: 'created',
-      header: 'Sent',
-      sortKey: 'created',
-      render: (row) => formatWhen(row.createdAt),
-    },
-  ]
+  const who = href ? (
+    <Link href={href} className="inline-link">
+      {reporter}
+    </Link>
+  ) : (
+    reporter
+  )
 
   return (
-    <section className="stack">
-      <Header title="Inbox">
-        <InboxTabs open="reports" />
-        <p>
-          What people reported, open ones first. Resolve a report once you have
-          acted on it. Dismiss it when nothing is wrong. Neither one removes
-          anything or suspends anyone.
+    <>
+      <ItemTop item={item}>
+        {reportReasonLabel(row.reason)} · sent {shortWhen(row.createdAt)}
+      </ItemTop>
+      <h2>{reportHeading(row)}</h2>
+      {words ? (
+        <Said who={<>{who} wrote</>} words={words} />
+      ) : (
+        <p className="muted">{who} sent this without a message.</p>
+      )}
+      <Reported row={row} />
+      {isSettled ? null : (
+        <p className="meta">
+          Resolve a report once you have acted on it. Dismiss it when nothing is
+          wrong. Neither one removes anything or suspends anyone.
         </p>
-      </Header>
+      )}
+      {isSettled ? (
+        <ItemBar>
+          <span className="inbox-state">{itemState(item)}</span>
+          <BarButton busy={saving} onPress={() => onStatus('OPEN')}>
+            Put back in the inbox
+          </BarButton>
+        </ItemBar>
+      ) : (
+        <ItemBar menu={menu}>
+          <BarButton
+            letter="R"
+            primary
+            busy={saving}
+            onPress={() => onStatus('ACTIONED')}
+          >
+            Resolve
+          </BarButton>
+          <BarButton
+            letter="D"
+            busy={saving}
+            onPress={() => onStatus('DISMISSED')}
+          >
+            Dismiss
+          </BarButton>
+        </ItemBar>
+      )}
+    </>
+  )
+}
 
-      <FilterToolbar
-        label="Reports"
-        value={reportFilterKey(filters)}
-        read={(data) => {
-          const next = reportFiltersFromForm(data, filters)
-          return { value: reportFilterKey(next), path: reportsPath(next) }
-        }}
-        filters={reportFilters(filters)}
-      />
+function Reported({ row }: { row: ReportRow }) {
+  switch (row.targetType) {
+    case 'USER':
+    case 'WORKER':
+      return <ReportedPersonPart row={row} />
+    case 'TASK':
+      return <ReportedTaskPart row={row} />
+    case 'REVIEW':
+      return <ReportedReviewPart row={row} />
+    case 'MESSAGE':
+      return <ReportedMessagePart row={row} />
+  }
+}
 
-      <CardTable
-        rows={visible}
-        columns={columns}
-        rowKey={(row) => row.id}
-        sort={filters.sort}
-        dir={filters.dir}
-        onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
-        loading={isOld}
-        error={error}
-        onRetry={retry}
-        empty={
-          filters.status === 'OPEN' && filters.targetType === 'ALL'
-            ? 'No open reports.'
-            : 'No reports for this filter.'
-        }
-        renderCard={(row) => <ReportCard row={row} onChange={change} />}
-        footer={
-          <TablePager
-            shown={visible?.length ?? 0}
-            words={busy ? 'loading…' : undefined}
-            waiting={isOld}
-            pageSize={filters.first}
-            onPageSize={(first) => go({ first })}
-            {...pages}
-          />
-        }
-      />
-
-      <UndoNotice notice={notice} onClose={closeNotice} />
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="inbox-box">
+      <h3>{title}</h3>
+      {children}
     </section>
   )
 }
 
-function reportFilters({ status, targetType }: ReportListFilters): Filter[] {
-  const statusLabel = status === 'ALL' ? null : reportStatusLabel(status)
-  const typeLabel = targetType === 'ALL' ? null : reportTypeLabel(targetType)
-  return [
-    {
-      name: 'Status',
-      on: filterOn([statusLabel, 'status']),
-      fields: [
-        {
-          kind: 'choice',
-          name: 'status',
-          label: 'Status',
-          value: status === 'ALL' ? '' : status,
-          options: REPORT_STATUSES.map((value) => ({
-            value,
-            label: reportStatusLabel(value),
-          })),
-        },
-      ],
-    },
-    {
-      name: 'Type',
-      on: filterOn([typeLabel, 'targetType']),
-      fields: [
-        {
-          kind: 'choice',
-          name: 'targetType',
-          label: 'Type',
-          value: targetType === 'ALL' ? '' : targetType,
-          options: REPORT_TARGET_TYPES.map((value) => ({
-            value,
-            label: reportTypeLabel(value),
-          })),
-        },
-      ],
-    },
-  ]
+const LOADING = 'Loading…'
+const FAILED = 'This could not be loaded.'
+
+/** Saves something at once, and keeps what came of it to say beside the button. */
+function useSaving() {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Result | null>(null)
+  /** `save` gives the words for when it worked. */
+  async function run(save: () => Promise<string>) {
+    setBusy(true)
+    setResult(null)
+    try {
+      setResult({ tone: 'ok', text: await save() })
+    } catch (err) {
+      setResult({ tone: 'error', text: graphqlErrorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, result, run }
 }
 
-type ChangeReport = (row: ReportRow, next: ReportStatus) => Promise<boolean>
-
-function ReportStatusPill({ status }: { status: ReportStatus }) {
+function ReportedPersonPart({ row }: { row: ReportRow }) {
+  const isWorker = row.targetType === 'WORKER'
+  const part = useOpenRow<ReportedPerson>({
+    id: row.targetId,
+    load: isWorker ? loadReportedWorker : loadReportedUser,
+  })
   return (
-    <span className={status === 'OPEN' ? 'pill pill-warn' : 'pill'}>
-      {reportStatusLabel(status)}
-    </span>
+    <Part title={isWorker ? 'About this worker' : 'About this person'}>
+      <LoadedPart
+        part={part}
+        loading={LOADING}
+        failed={FAILED}
+        gone="This account is gone."
+      >
+        {(person) => (
+          <AboutPerson
+            row={row}
+            person={person}
+            onDisabled={(disabled) =>
+              part.replace((now) => ({ ...now, disabled }))
+            }
+          />
+        )}
+      </LoadedPart>
+    </Part>
   )
 }
 
-/** Resolve and Dismiss, or Reopen once a person has decided. */
-function ReportActions({
+function AboutPerson({
   row,
-  onChange,
+  person,
+  onDisabled,
 }: {
   row: ReportRow
-  onChange: ChangeReport
+  person: ReportedPerson
+  onDisabled: (disabled: boolean) => void
 }) {
-  const [saving, setSaving] = useState(false)
-  const group = useRef<HTMLDivElement>(null)
-  const refocus = useRef(false)
-  const settled = isReportSettled(row.status)
+  const { busy, result, run } = useSaving()
+  const account = accountState(person)
+  const { worker } = person
 
-  // A saved change swaps the buttons. Someone on the keyboard stays in the row.
-  useEffect(() => {
-    if (!refocus.current) return
-    refocus.current = false
-    group.current?.querySelector('button')?.focus()
-  }, [row.status])
-
-  async function set(event: MouseEvent<HTMLButtonElement>, next: ReportStatus) {
-    // The second click of a double click lands on the button that comes next.
-    if (saving || event.detail > 1) return
-    refocus.current = event.detail === 0
-    setSaving(true)
-    const saved = await onChange(row, next)
-    if (!saved) refocus.current = false
-    setSaving(false)
+  async function setDisabled(disabled: boolean) {
+    const answer = await apolloClient.mutate<AdminSetUserDisabledMutation>({
+      mutation: AdminSetUserDisabled,
+      variables: { id: person.id, disabled },
+    })
+    const after = answer.data?.adminSetUserDisabled
+    if (!after) throw new Error('The API did not send the person back.')
+    onDisabled(after.disabled)
+    return userDisabledResult(after.disabled)
   }
 
-  function button(label: string, next: ReportStatus) {
-    return (
-      <button
-        type="button"
-        className="btn btn-small"
-        aria-disabled={saving}
-        aria-label={`${label}: ${taskTitle(row)}`}
-        onClick={(event) => void set(event, next)}
+  return (
+    <>
+      <Facts
+        facts={[
+          [
+            'Account',
+            <StateWord key="account" tone={account.tone}>
+              {account.words}
+            </StateWord>,
+          ],
+          ['Email', <EmailText key="email" email={person.email} />],
+          ['Joined', shortDay(person.createdAt)],
+          worker
+            ? ['Work', workWords(worker)]
+            : ['Tasks posted', person.tasksPosted.length],
+          ['Other reports', <OtherReports key="other" row={row} personId={person.id} />],
+        ]}
+      />
+      <div className="inbox-buttons">
+        <ConfirmAction
+          danger={!person.disabled}
+          label={person.disabled ? 'Re-enable this person' : 'Disable this person'}
+          confirmLabel={person.disabled ? 'Re-enable account' : 'Disable account'}
+          about={displayName(person)}
+          confirmText={userDisabledConfirm(!person.disabled)}
+          busy={busy}
+          onConfirm={() => void run(() => setDisabled(!person.disabled))}
+        />
+        <Link href={`/users/${person.id}`} className="btn">
+          Open the person page
+        </Link>
+      </div>
+      <ActionResult result={result} />
+    </>
+  )
+}
+
+function workWords({
+  primaryCategory,
+  ratingSummary,
+}: NonNullable<ReportedPerson['worker']>): string {
+  const reviews = ratingSummary?.count ?? 0
+  return [
+    inWords(primaryCategory),
+    reviews > 0
+      ? `${(ratingSummary?.average ?? 0).toFixed(1)} from ${countWords(reviews, 'review')}`
+      : 'no reviews yet',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function ReportedTaskPart({ row }: { row: ReportRow }) {
+  const part = useOpenRow<ReportedTask>({
+    id: row.targetId,
+    load: loadReportedTask,
+  })
+  return (
+    <Part title="About this task">
+      <LoadedPart
+        part={part}
+        loading={LOADING}
+        failed={FAILED}
+        gone="This task is gone."
       >
-        {label}
+        {(task) => (
+          <AboutTask
+            row={row}
+            task={task}
+            onSuspended={(suspension) =>
+              part.replace((now) => ({ ...now, suspension }))
+            }
+          />
+        )}
+      </LoadedPart>
+    </Part>
+  )
+}
+
+function AboutTask({
+  row,
+  task,
+  onSuspended,
+}: {
+  row: ReportRow
+  task: ReportedTask
+  onSuspended: (suspension: ReportedTask['suspension']) => void
+}) {
+  const { busy, result, run } = useSaving()
+  const isSuspended = isSuspendedBySlashie(task.suspension)
+  const { amount, unit } = budgetWords(task.budget)
+
+  async function setSuspended(suspended: boolean) {
+    const answer = await apolloClient.mutate<AdminSetTaskSuspendedMutation>({
+      mutation: AdminSetTaskSuspended,
+      variables: { id: task.id, suspended },
+    })
+    const after = answer.data?.adminSetTaskSuspended
+    if (!after) throw new Error('The API did not send the task back.')
+    onSuspended(after.suspension)
+    return taskSuspensionResult(suspended, after.suspension)
+  }
+
+  return (
+    <>
+      <Facts
+        facts={[
+          [
+            'Status',
+            <StateWord key="status" tone={taskTone(task)}>
+              {taskState(task)}
+            </StateWord>,
+          ],
+          ['Posted by', <PersonLink key="poster" person={task.poster} />],
+          ['Budget', `${amount} ${unit}`.trim()],
+          [
+            'Other reports',
+            task.poster ? (
+              <OtherReports key="other" row={row} personId={task.poster.id} />
+            ) : (
+              'Not known'
+            ),
+          ],
+        ]}
+      />
+      <div className="inbox-buttons">
+        <ConfirmAction
+          danger={!isSuspended}
+          label={isSuspended ? 'Unsuspend this task' : 'Suspend this task'}
+          confirmLabel={isSuspended ? 'Unsuspend task' : 'Suspend task'}
+          about={task.title}
+          confirmText={
+            isSuspended
+              ? unsuspendTaskConfirm(task.suspension)
+              : suspendTaskConfirm(task.suspension)
+          }
+          busy={busy}
+          onConfirm={() => void run(() => setSuspended(!isSuspended))}
+        />
+        <Link href={`/tasks/${task.id}`} className="btn">
+          Open the task page
+        </Link>
+      </div>
+      <ActionResult result={result} />
+    </>
+  )
+}
+
+function ReportedReviewPart({ row }: { row: ReportRow }) {
+  const part = useOpenRow<ReportedReview>({
+    id: row.targetId,
+    load: loadReportedReview,
+  })
+  return (
+    <Part title="About this review">
+      <LoadedPart
+        part={part}
+        loading={LOADING}
+        failed={FAILED}
+        gone="This review is gone."
+      >
+        {(found) => (
+          <AboutReview
+            row={row}
+            found={found}
+            onHidden={(review) =>
+              part.replace((now) => ({
+                ...now,
+                review,
+                hiddenBy: review.hiddenAt ? ReviewHiddenBy.Slashie : null,
+              }))
+            }
+          />
+        )}
+      </LoadedPart>
+    </Part>
+  )
+}
+
+function AboutReview({
+  row,
+  found: { review, hiddenBy, author, subject },
+  onHidden,
+}: {
+  row: ReportRow
+  found: ReportedReview
+  onHidden: (review: ReportedReview['review']) => void
+}) {
+  const { busy, result, run } = useSaving()
+  const isHidden = Boolean(review.hiddenAt)
+  const isTakenBack = hiddenBy === ReviewHiddenBy.Author
+  const words = review.comment?.trim()
+
+  async function setHidden(hidden: boolean) {
+    onHidden(await setReviewHidden(review.id, hidden))
+    return hidden
+      ? 'Review hidden. It no longer counts in the rating.'
+      : 'Review shown again. It counts in the rating again.'
+  }
+
+  return (
+    <>
+      <Facts
+        facts={[
+          ['Stars', `${review.stars} of 5`],
+          ['Review left by', <PersonLink key="author" person={author} />],
+          ['Review about', <PersonLink key="subject" person={subject} />],
+          [
+            'Shown to everyone',
+            isHidden ? (
+              <StateWord key="hidden" tone="bad">
+                Hidden
+              </StateWord>
+            ) : (
+              'Yes'
+            ),
+          ],
+          [
+            'Other reports',
+            <OtherReports key="other" row={row} personId={review.authorUserId} />,
+          ],
+        ]}
+      />
+      {words ? (
+        <Said who="What it says" words={words} />
+      ) : (
+        <p className="muted">It has stars only, and no words.</p>
+      )}
+      {isTakenBack ? (
+        <p className="meta">
+          The person who left it took it back, so it cannot be shown again from
+          here.
+        </p>
+      ) : null}
+      <div className="inbox-buttons">
+        {isTakenBack ? null : (
+          <ConfirmAction
+            danger={!isHidden}
+            label={isHidden ? 'Show this review again' : 'Hide this review'}
+            confirmLabel={isHidden ? 'Show review' : 'Hide review'}
+            about={`Review of ${review.stars} of 5`}
+            confirmText={
+              isHidden
+                ? 'Show this review again? It goes back on the public page and counts in the rating again.'
+                : 'Hide this review? It leaves the public page and no longer counts in the rating. You can show it again later.'
+            }
+            busy={busy}
+            onConfirm={() => void run(() => setHidden(!isHidden))}
+          />
+        )}
+        <Link href={`/tasks/${review.taskId}`} className="btn">
+          Open the task page
+        </Link>
+      </div>
+      <ActionResult result={result} />
+    </>
+  )
+}
+
+/** A chat stays private: the API sends what was reported and nothing else. */
+function ReportedMessagePart({ row }: { row: ReportRow }) {
+  const words = row.targetLabel?.trim()
+  return (
+    <Part title="The message">
+      {words ? (
+        <Said who="What was reported" words={words} />
+      ) : (
+        <p className="muted">This message is gone.</p>
+      )}
+      <p className="meta">
+        Only the reported message is shown. The rest of the chat is not, and who
+        wrote it is not known here.
+      </p>
+    </Part>
+  )
+}
+
+function PersonLink({
+  person,
+}: {
+  person: (Named & { id: string }) | null | undefined
+}) {
+  if (!person) return 'This account is gone'
+  return (
+    <Link href={`/users/${person.id}`} className="inline-link">
+      {displayName(person)}
+    </Link>
+  )
+}
+
+/** How often else they, or it, were reported. */
+function OtherReports({
+  row: { id, targetId, targetType },
+  personId,
+}: {
+  row: ReportRow
+  personId: string
+}) {
+  const load = useCallback(
+    (person: string) => countOtherReports({ id, targetId, targetType }, person),
+    [id, targetId, targetType],
+  )
+  const { row: others, error, retry } = useOpenRow({ id: personId, load })
+  if (error) {
+    return (
+      <button type="button" className="link-button" onClick={retry}>
+        Not loaded. Try again
       </button>
     )
   }
-
-  return (
-    <div ref={group} className="report-actions">
-      {settled ? (
-        button('Reopen', 'OPEN')
-      ) : (
-        <>
-          {button('Resolve', 'ACTIONED')}
-          {button('Dismiss', 'DISMISSED')}
-        </>
-      )}
-    </div>
-  )
-}
-
-/** Admin page for tasks/users; public Slashie page (targetUrl) for workers and reviews; plain text for messages. */
-function ReportTarget({ row }: { row: ReportRow }) {
-  const href = reportTargetHref(row)
-  if (href) {
-    return (
-      <Link href={href} className="table-link">
-        {taskTitle(row)}
-      </Link>
-    )
-  }
-  if (row.targetUrl) {
-    return (
-      <a href={row.targetUrl} className="table-link" target="_blank" rel="noreferrer">
-        {taskTitle(row)}
-      </a>
-    )
-  }
-  return <strong>{taskTitle(row)}</strong>
-}
-
-/** A report up to this long shows in full; a longer one (up to 2,000) opens in place. */
-const REPORTER_WORDS_PREVIEW_CHARS = 240
-
-/** What the reporter wrote, as plain text, on desktop and phone (FE-674). */
-function ReporterWords({ text }: { text?: string | null }) {
-  const [open, setOpen] = useState(false)
-  const words = text?.trim()
-  if (!words) return null
-  const preview = feedbackPreview(words, REPORTER_WORDS_PREVIEW_CHARS)
-  return (
-    <div className="report-words">
-      <p>{open ? words : preview}</p>
-      {preview === words ? null : (
-        <button
-          type="button"
-          className="inline-link"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? 'Show less' : 'Show all'}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function ReportCard({
-  row,
-  onChange,
-}: {
-  row: ReportRow
-  onChange: ChangeReport
-}) {
-  return (
-    <>
-      <div className="card-top">
-        <ReportTarget row={row} />
-        <ReportStatusPill status={row.status} />
-      </div>
-      <p className="meta">
-        {reportReasonLabel(row.reason)} · {reportTypeLabel(row.targetType)} ·{' '}
-        {reporterLabel(row)} · {formatWhen(row.createdAt)}
-      </p>
-      <ReporterWords text={row.details} />
-      <ReportActions row={row} onChange={onChange} />
-    </>
-  )
+  if (!others) return '…'
+  if (others.count === 0) return 'None'
+  return others.isCut ? `${others.count} or more` : others.count
 }

@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  adjustFeedbackSummary,
   categoryLabel,
+  FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
-  feedbackFilterKey,
   feedbackFromApi,
-  feedbackMailto,
-  feedbackPath,
   feedbackPreview,
   type FeedbackRow,
   feedbackStatusLabel,
-  parseFeedbackCategoryFilter,
-  parseFeedbackId,
-  parseFeedbackListFilters,
-  parseFeedbackStatusFilter,
+  parseFeedbackCategory,
   ratingLabel,
-  sortFeedbacks,
   submitterHref,
   submitterLabel,
   toAdminFeedbacksVariables,
@@ -35,47 +28,18 @@ function feedback(
   }
 }
 
-describe('parseFeedbackStatusFilter', () => {
-  it('defaults to all statuses', () => {
-    expect(parseFeedbackStatusFilter(null)).toBe('ALL')
-    expect(parseFeedbackStatusFilter('nope')).toBe('ALL')
-    expect(parseFeedbackStatusFilter('ACTIONED')).toBe('ALL')
-  })
-
-  it('accepts known feedback statuses', () => {
-    expect(parseFeedbackStatusFilter('OPEN')).toBe('OPEN')
-    expect(parseFeedbackStatusFilter('REVIEWED')).toBe('REVIEWED')
-    expect(parseFeedbackStatusFilter('REPLIED')).toBe('REPLIED')
-    expect(parseFeedbackStatusFilter('DISMISSED')).toBe('DISMISSED')
-  })
-})
-
-describe('parseFeedbackCategoryFilter', () => {
-  it('defaults to all categories', () => {
-    expect(parseFeedbackCategoryFilter(null)).toBe('ALL')
-    expect(parseFeedbackCategoryFilter('SPAM')).toBe('ALL')
-  })
-
-  it('accepts known categories', () => {
-    expect(parseFeedbackCategoryFilter('BUG')).toBe('BUG')
-    expect(parseFeedbackCategoryFilter('RATING')).toBe('RATING')
-    expect(parseFeedbackCategoryFilter('FEATURE_REQUEST')).toBe(
-      'FEATURE_REQUEST',
+describe('parseFeedbackCategory', () => {
+  it('is every category unless a link asks for one', () => {
+    expect(parseFeedbackCategory(null)).toBeNull()
+    expect(parseFeedbackCategory('SPAM')).toBeNull()
+    expect(FEEDBACK_CATEGORIES.map(parseFeedbackCategory)).toEqual(
+      FEEDBACK_CATEGORIES,
     )
-    expect(parseFeedbackCategoryFilter('GENERAL')).toBe('GENERAL')
-  })
-})
-
-describe('parseFeedbackId', () => {
-  it('keeps a non-empty selected id', () => {
-    expect(parseFeedbackId('abc')).toBe('abc')
-    expect(parseFeedbackId('  ')).toBeNull()
-    expect(parseFeedbackId(null)).toBeNull()
   })
 })
 
 describe('toAdminFeedbacksVariables', () => {
-  it('omits status and category on the default inbox', () => {
+  it('asks for every status and category unless one is chosen', () => {
     expect(
       toAdminFeedbacksVariables({ status: 'ALL', category: 'ALL' }),
     ).toEqual({ first: 100 })
@@ -106,18 +70,6 @@ describe('labels and links', () => {
       'Replied',
       'Dismissed',
     ])
-  })
-
-  it('leaves the open message, the page and the sort out of the filter key', () => {
-    expect(
-      feedbackFilterKey(
-        parseFeedbackListFilters(
-          new URLSearchParams(
-            'status=OPEN&category=BUG&id=f9&after=c2&sort=rating',
-          ),
-        ),
-      ),
-    ).toBe('/feedback?status=OPEN&category=BUG')
   })
 
   it('uses human category labels, not report reasons', () => {
@@ -156,9 +108,9 @@ describe('labels and links', () => {
   })
 
   it('renders optional 1–5 ratings and a message preview', () => {
-    expect(ratingLabel(4)).toBe('4/5')
-    expect(ratingLabel(null)).toBe('—')
-    expect(ratingLabel(0)).toBe('—')
+    expect(ratingLabel(4)).toBe('4 of 5')
+    expect(ratingLabel(null)).toBeNull()
+    expect(ratingLabel(0)).toBeNull()
     expect(feedbackPreview('Short note')).toBe('Short note')
     expect(feedbackPreview('x'.repeat(160)).length).toBeLessThanOrEqual(121)
     expect(feedbackPreview('x'.repeat(160)).endsWith('…')).toBe(true)
@@ -184,62 +136,5 @@ describe('feedbackFromApi', () => {
     expect(row.email).toBe('lee@x.com')
     expect(row.category).toBe('BUG')
     expect(row.rating).toBe(2)
-  })
-})
-
-describe('feedbackPath', () => {
-  it('omits default all-status / all-category query params', () => {
-    expect(feedbackPath({})).toBe('/feedback')
-    expect(feedbackPath({ status: 'ALL', category: 'ALL' })).toBe('/feedback')
-    expect(
-      feedbackPath({ status: 'OPEN', category: 'BUG', id: 'f9' }),
-    ).toBe('/feedback?status=OPEN&category=BUG&id=f9')
-    expect(feedbackPath({ status: 'OPEN', after: 'c1' })).toBe(
-      '/feedback?status=OPEN&after=c1',
-    )
-  })
-})
-
-describe('sortFeedbacks', () => {
-  it('sorts the fetched page by column', () => {
-    const rows = [
-      feedback({ id: '1', rating: 2 }),
-      feedback({ id: '2', rating: 5 }),
-    ]
-    const filters = parseFeedbackListFilters(
-      new URLSearchParams('sort=rating&dir=desc'),
-    )
-    expect(sortFeedbacks(rows, filters).map((row) => row.id)).toEqual(['2', '1'])
-  })
-})
-
-describe('feedbackMailto', () => {
-  it('builds a mailto that quotes the draft subject and body', () => {
-    const href = feedbackMailto({
-      to: 'pat@example.com',
-      subject: 'Re: your Slashie feedback',
-      body: 'Thanks for writing in.\n\n> The quote form is confusing.',
-    })
-    expect(href.startsWith('mailto:pat@example.com?')).toBe(true)
-    expect(href).toContain('subject=Re%3A%20your%20Slashie%20feedback')
-    expect(href).toContain('The%20quote%20form%20is%20confusing.')
-    expect(href).not.toContain('+')
-  })
-})
-
-describe('adjustFeedbackSummary', () => {
-  it('moves a count from open to replied without changing total', () => {
-    const next = adjustFeedbackSummary(
-      { total: 10, open: 4, reviewed: 3, replied: 2 },
-      'OPEN',
-      'REPLIED',
-    )
-    expect(next).toEqual({ total: 10, open: 3, reviewed: 3, replied: 3 })
-  })
-
-  it('leaves counts alone when status did not change', () => {
-    const current = { total: 4, open: 1, reviewed: 1, replied: 1 }
-    expect(adjustFeedbackSummary(current, 'OPEN', 'OPEN')).toBe(current)
-    expect(adjustFeedbackSummary(null, 'OPEN', 'REVIEWED')).toBeNull()
   })
 })

@@ -427,6 +427,69 @@ export const AdminUserDetail = gql`
 `
 
 /**
+ * One worker's check in the Inbox. For a person at the panel only, never an
+ * assistant: it has the share code and the date of birth.
+ */
+export const AdminWorkerCheck = gql`
+  query AdminWorkerCheck($id: ID!) {
+    adminUsers(id: $id, first: 1) {
+      items {
+        id
+        email
+        createdAt
+        profile {
+          name
+          contactNumber
+          dateOfBirth
+        }
+        worker {
+          id
+          legalName
+          primaryCategory
+          serviceAreaLabel
+          profile {
+            contactNumber
+          }
+          verification {
+            rightToWork {
+              status
+              method
+              pendingMethod
+              shareCode
+              submittedAt
+              checkedAt
+              expiresAt
+              recheckAt
+              recheckDue
+              renewalPending
+              renewalShareCode
+            }
+            taxDetails {
+              complete
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+/** Who a report is about, with nothing in it that only their check needs. */
+export const AdminReportedPerson = gql`
+  ${USER_ADMIN_FIELDS}
+  query AdminReportedPerson($id: ID, $search: String) {
+    adminUsers(id: $id, search: $search, first: 5) {
+      items {
+        ...UserAdminFields
+        tasksPosted {
+          id
+        }
+      }
+    }
+  }
+`
+
+/**
  * What an assistant reads about a person (admin MCP `get_user`, BE-174):
  * the user page without the share code and the date of birth, plus how
  * finished the worker's profile is.
@@ -616,6 +679,7 @@ const REPORT_FIELDS = gql`
 export const AdminReports = gql`
   ${REPORT_FIELDS}
   query AdminReports(
+    $id: ID
     $status: ReportStatus
     $targetType: ReportTargetType
     $about: ID
@@ -623,6 +687,7 @@ export const AdminReports = gql`
     $after: String
   ) {
     adminReports(
+      id: $id
       status: $status
       targetType: $targetType
       about: $about
@@ -633,6 +698,74 @@ export const AdminReports = gql`
       items {
         ...ReportFields
       }
+    }
+  }
+`
+
+const REVIEW_FIELDS = gql`
+  fragment ReviewFields on Review {
+    id
+    taskId
+    authorUserId
+    subjectUserId
+    stars
+    comment
+    createdAt
+    hiddenAt
+  }
+`
+
+/** A reported review, hidden or not (BE-184). */
+export const AdminReview = gql`
+  ${REVIEW_FIELDS}
+  query AdminReview($id: ID!) {
+    adminReview(id: $id) {
+      hiddenBy
+      review {
+        ...ReviewFields
+      }
+    }
+  }
+`
+
+/** Who wrote a review, and who it is about. */
+export const AdminReviewPeople = gql`
+  query AdminReviewPeople($author: ID!, $subject: ID!) {
+    author: adminUsers(id: $author, first: 1) {
+      items {
+        id
+        email
+        profile {
+          name
+        }
+      }
+    }
+    subject: adminUsers(id: $subject, first: 1) {
+      items {
+        id
+        email
+        profile {
+          name
+        }
+      }
+    }
+  }
+`
+
+export const AdminHideReview = gql`
+  ${REVIEW_FIELDS}
+  mutation AdminHideReview($id: ID!) {
+    adminHideReview(id: $id) {
+      ...ReviewFields
+    }
+  }
+`
+
+export const AdminShowReview = gql`
+  ${REVIEW_FIELDS}
+  mutation AdminShowReview($id: ID!) {
+    adminShowReview(id: $id) {
+      ...ReviewFields
     }
   }
 `

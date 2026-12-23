@@ -2,10 +2,10 @@ import Link from 'next/link'
 
 import type { AdminWaitingQuery } from '@codegen/schema'
 import { RefreshWhenBehind } from '@/components/DashboardControls'
+import { INBOX_PATHS } from '@/lib/inboxAddress'
 import {
   toWaitingCounts,
   toWaitingItems,
-  WAITING_PATHS,
   waitingPhrase,
   waitingTotal,
   waitingWords,
@@ -62,7 +62,7 @@ function WaitingCard({
   return (
     <article className="section waiting-card">
       <h3 className="waiting-title">
-        <Link href={WAITING_PATHS[kind]}>
+        <Link href={INBOX_PATHS[kind]}>
           <span className="waiting-number">{count}</span>{' '}
           {waitingWords(kind, count)}
         </Link>
@@ -78,7 +78,7 @@ function WaitingCard({
         ))}
       </ul>
       {count > items.length ? (
-        <Link href={WAITING_PATHS[kind]} className="inline-link">
+        <Link href={INBOX_PATHS[kind]} className="inline-link">
           See all {count}
         </Link>
       ) : null}

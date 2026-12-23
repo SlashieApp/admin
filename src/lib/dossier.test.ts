@@ -13,6 +13,7 @@ import {
   moneyWords,
   ordersNewestFirst,
   shortDay,
+  shortWhen,
   waitedWords,
 } from './dossier'
 
@@ -64,6 +65,20 @@ describe('shortDay', () => {
     expect(day(null)).toBe('')
     expect(day('')).toBe('')
     expect(day('soon')).toBe('')
+  })
+})
+
+describe('shortWhen', () => {
+  const now = new Date(2026, 11, 22, 12, 0).getTime()
+
+  it('adds the time of day', () => {
+    const at = new Date(2026, 11, 22, 9, 5).toISOString()
+    expect(shortWhen(at, now)).toBe('22 Dec, 09:05')
+  })
+
+  it('is empty when it is not known', () => {
+    expect(shortWhen(null, now)).toBe('')
+    expect(shortWhen('soon', now)).toBe('')
   })
 })
 

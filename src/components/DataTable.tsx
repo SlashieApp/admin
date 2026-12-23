@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from 'react'
 
 import { ChoiceMenu } from '@/components/ChoiceMenu'
 import { Layer } from '@/components/Layer'
+import { LoadError } from '@/components/LoadError'
 import type { ListOrder, Sort, SortDir } from '@/lib/listParams'
 import { nextSort, orderLabel } from '@/lib/listParams'
 
@@ -79,7 +80,13 @@ export function DataTable<T>({
   onPoint?: (key: string | null) => void
   footer: ReactNode
 }) {
-  if (error) return <LoadError error={error} onRetry={onRetry} />
+  if (error) {
+    return (
+      <LoadError onRetry={onRetry}>
+        This list could not be loaded. {error}
+      </LoadError>
+    )
+  }
   if (!rows) return <LoadingRows />
 
   return (
@@ -255,25 +262,6 @@ function ListTop<T>({
   )
 }
 
-function LoadError({
-  error,
-  onRetry,
-}: {
-  error: string
-  onRetry?: () => void
-}) {
-  return (
-    <div className="banner banner-error load-error" role="alert">
-      <p>This list could not be loaded. {error}</p>
-      {onRetry ? (
-        <button type="button" className="btn" onClick={onRetry}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
 /** Before the first answer: about as many rows as a phone shows. */
 function LoadingRows() {
   return (
@@ -329,7 +317,13 @@ export function CardTable<T>({
   selectedKey?: string | null
   onRowSelect?: (row: T) => void
 }) {
-  if (error) return <LoadError error={error} onRetry={onRetry} />
+  if (error) {
+    return (
+      <LoadError onRetry={onRetry}>
+        This list could not be loaded. {error}
+      </LoadError>
+    )
+  }
 
   if (!rows) {
     return (

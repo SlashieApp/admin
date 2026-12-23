@@ -1,11 +1,11 @@
 import type { ToolCall, ToolResult, WaitingCall, WaitingTarget } from '@/lib/ai/chat'
 import { displayName } from '@/lib/dossier'
 import {
-  feedbackPath,
   feedbackPreview,
   submitterLabel,
   type FeedbackRow,
 } from '@/lib/feedback'
+import { itemPath } from '@/lib/inboxAddress'
 import {
   reporterLabel,
   reportReasonLabel,
@@ -241,7 +241,7 @@ async function feedbackTarget(
   return [
     {
       label: `${submitterLabel(row)}: “${feedbackPreview(row.message)}”`,
-      href: feedbackPath({ id: row.id }),
+      href: itemPath('feedback', row.id),
     },
   ]
 }

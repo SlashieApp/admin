@@ -54,7 +54,11 @@ export function rightToWorkState(
   }
 }
 
+/** Where a share code is checked. */
+export const GOV_UK_CHECK = 'https://www.gov.uk/view-right-to-work'
+
 const ASKED_FOR_EITHER = 'The worker has to send a share code or ask for a passport check.'
+const HAS_ENDED = 'The right on record has ended.'
 
 export const RIGHT_TO_WORK_STATES: Record<
   RightToWorkState,
@@ -98,7 +102,7 @@ export const RIGHT_TO_WORK_STATES: Record<
   expired: {
     label: 'Expired',
     tone: 'warn',
-    note: `The right on record has ended. ${ASKED_FOR_EITHER}`,
+    note: `${HAS_ENDED} ${ASKED_FOR_EITHER}`,
   },
 }
 
@@ -159,6 +163,9 @@ export type RightToWorkCheck = {
   label: string
   /** The same in a list. */
   short: string
+  /** What the worker did, while a first check waits and while a new one does. */
+  asked: string
+  askedAgain: string
   /** What to do while one waits. */
   waitingNote: string
   /** What the "sent" date is for this kind. */
@@ -170,12 +177,16 @@ export const RIGHT_TO_WORK_CHECKS: Record<RightToWorkMethod, RightToWorkCheck> =
   SHARE_CODE: {
     label: 'Share code',
     short: 'Share code',
+    asked: 'Sent a share code',
+    askedAgain: 'Sent a new share code',
     waitingNote: 'Check the code on gov.uk with the date of birth, then record the result.',
     sentLabel: 'Sent',
   },
   MANUAL_PASSPORT: {
     label: 'British or Irish passport, manual check',
     short: 'Passport',
+    asked: 'Asked for a passport check',
+    askedAgain: 'Asked for a new passport check',
     waitingNote:
       'Contact the worker and see the passport yourself. Compare it with the name and date of birth here, then record the result.',
     sentLabel: 'Asked for',
@@ -183,6 +194,8 @@ export const RIGHT_TO_WORK_CHECKS: Record<RightToWorkMethod, RightToWorkCheck> =
   PASSPORT: {
     label: 'Passport, checked by the provider',
     short: 'Passport',
+    asked: 'Sent a passport to the provider',
+    askedAgain: 'Sent a passport to the provider again',
     waitingNote: 'The provider is checking the passport. The result comes in by itself.',
     sentLabel: 'Sent',
   },
@@ -194,29 +207,34 @@ export const RIGHT_TO_WORK_RECORDS: Record<
   {
     /** Said above the buttons. */
     rule: string
-    endDateLabel: string
-    recheckLabel: string
+    /** Under the end date. */
+    endDateHint: string
     /** Said on the fold the dates are kept in; null shows them straight away. */
     datesFold: string | null
   }
 > = {
   SHARE_CODE: {
     rule: 'You need the share code and the date of birth above.',
-    endDateLabel: 'Right ends (leave empty if gov.uk shows no time limit)',
-    recheckLabel: 'Ask for a new check from (optional; 30 days before the end if empty)',
+    endDateHint: 'Leave empty if gov.uk shows no time limit.',
     datesFold: null,
   },
   MANUAL_PASSPORT: {
     rule: 'Do not take a photo or a copy, and do not write the passport number down. Slashie keeps only the result, the date and who checked.',
-    endDateLabel:
-      'Right ends (leave empty: a British or Irish citizen has no time limit, even when the passport has run out)',
-    recheckLabel: 'Ask for a new check from (optional; 30 days before the end if empty)',
+    endDateHint:
+      'Leave empty: a British or Irish citizen has no time limit, even when the passport has run out.',
     datesFold: 'Add an end date (not needed for a British or Irish passport)',
   },
 }
 
 function checkOf(method: string | null | undefined): RightToWorkCheck | null {
   return RIGHT_TO_WORK_CHECKS[method as RightToWorkMethod] ?? null
+}
+
+/** The check that waits now, a first one or a new one. Null for none. */
+export function waitingCheck(
+  check: RightToWorkView | null | undefined,
+): RightToWorkCheck | null {
+  return checkOf(check?.pendingMethod)
 }
 
 /** The name of a kind of check, or null for none (or one this panel does not know). */
@@ -258,7 +276,12 @@ export function rightToWorkPanel(
     state,
     label,
     tone,
-    note: [waiting?.waitingNote, note].filter(Boolean).join(' '),
+    note: waiting
+      ? // What they had to send has come.
+        [waiting.waitingNote, state === 'expired' ? HAS_ENDED : note]
+          .filter(Boolean)
+          .join(' ')
+      : note,
     check: waiting ?? checkOf(check?.method),
     record,
     standing: record?.direct === true && check?.status === 'VERIFIED',
@@ -316,7 +339,19 @@ export function formatShareCode(code: string): string {
   return clean.replace(/(.{3})(?=.)/g, '$1 ')
 }
 
-/** A date of birth is a calendar day: read it in UTC so it never shifts. */
+/**
+ * Day, month and year as the numbers gov.uk asks for. Null when not given. A
+ * date of birth is a calendar day: it is read in UTC so it never shifts.
+ */
+export function birthDateParts(
+  value: unknown,
+): [day: number, month: number, year: number] | null {
+  const date = value == null || value === '' ? null : new Date(String(value))
+  if (!date || Number.isNaN(date.getTime())) return null
+  return [date.getUTCDate(), date.getUTCMonth() + 1, date.getUTCFullYear()]
+}
+
+/** The same in words: "4 March 1990". */
 export function formatBirthDate(value: unknown): string {
   if (value == null || value === '') return '—'
   const date = new Date(String(value))
@@ -350,6 +385,14 @@ function parseDay(value: string, endOfDay: boolean): Date | null {
   return date.getMonth() === month - 1 && date.getDate() === day ? date : null
 }
 
+export type PassedDates = {
+  expiresAt: string | null
+  recheckAt: string | null
+}
+
+/** What is wrong with the dates, and the field it is about. */
+export type DateError = { error: string; field: 'endDate' | 'recheckDate' }
+
 /**
  * What a Passed result sends. Both dates are optional: no end date means the
  * right has no time limit; no recheck date lets the API set it (30 days
@@ -359,23 +402,30 @@ export function passedDates(
   endDate: string,
   recheckDate: string,
   now: Date = new Date(),
-): { expiresAt: string | null; recheckAt: string | null } | { error: string } {
+): PassedDates | DateError {
+  const wrongEnd = (error: string): DateError => ({ error, field: 'endDate' })
+  const wrongRecheck = (error: string): DateError => ({
+    error,
+    field: 'recheckDate',
+  })
   const hasEnd = endDate.trim() !== ''
   const hasRecheck = recheckDate.trim() !== ''
   if (!hasEnd) {
-    if (hasRecheck) return { error: 'A recheck date needs an end date.' }
+    if (hasRecheck) return wrongEnd('A recheck date needs an end date.')
     return { expiresAt: null, recheckAt: null }
   }
   const end = parseDay(endDate, true)
-  if (!end) return { error: 'Enter the end date as a real date.' }
+  if (!end) return wrongEnd('Enter the end date as a real date.')
   if (end.getTime() <= now.getTime()) {
-    return { error: 'The end date must be in the future. If the right has ended, record Failed.' }
+    return wrongEnd(
+      'The end date must be in the future. If the right has ended, record Failed.',
+    )
   }
   if (!hasRecheck) return { expiresAt: end.toISOString(), recheckAt: null }
   const recheck = parseDay(recheckDate, false)
-  if (!recheck) return { error: 'Enter the recheck date as a real date.' }
+  if (!recheck) return wrongRecheck('Enter the recheck date as a real date.')
   if (recheck.getTime() >= end.getTime()) {
-    return { error: 'The recheck date must be before the end date.' }
+    return wrongRecheck('The recheck date must be before the end date.')
   }
   return { expiresAt: end.toISOString(), recheckAt: recheck.toISOString() }
 }

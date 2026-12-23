@@ -8,6 +8,7 @@ function browser() {
   /** The addresses in its history, the open one last. */
   const steps = ['/tasks']
   const jobs: (() => void)[] = []
+  const timers: (() => void)[] = []
   let href = '/tasks'
   const step = createBackStep(
     {
@@ -24,6 +25,7 @@ function browser() {
       },
     },
     (run) => jobs.push(run),
+    (run) => timers.push(run),
   )
   return {
     asked,
@@ -41,6 +43,10 @@ function browser() {
     /** What the browser does once the click is over. */
     settle: () => {
       while (jobs.length > 0) jobs.shift()?.()
+    },
+    /** Some time goes by. */
+    wait: () => {
+      while (timers.length > 0) timers.shift()?.()
     },
   }
 }
@@ -172,6 +178,32 @@ describe('Back on a phone', () => {
     step.show('/tasks?q=tap', true)
     step.show('/tasks?q=tap&status=OPEN')
     expect(steps).toEqual(['/tasks', '/tasks?q=tap', '/tasks?q=tap&status=OPEN'])
+  })
+
+  it('waits with an address until the browser has taken the step back', () => {
+    const { step, steps, settle, goBack } = browser()
+    const gone = step.cover(() => {})
+    settle()
+    gone()
+    settle()
+    // A quick save, for example: the browser is still on its way.
+    step.show('/reports?id=2', true)
+    expect(steps).toEqual(['/tasks', '/tasks'])
+    goBack()
+    expect(steps).toEqual(['/reports?id=2'])
+  })
+
+  it('does not wait for ever, and shows it once', () => {
+    const { step, steps, settle, wait, goBack } = browser()
+    const gone = step.cover(() => {})
+    settle()
+    gone()
+    settle()
+    step.show('/reports')
+    wait()
+    expect(steps).toEqual(['/tasks', '/tasks', '/reports'])
+    goBack()
+    expect(steps).toEqual(['/tasks', '/tasks'])
   })
 
   it('has nothing to do when nothing is open', () => {

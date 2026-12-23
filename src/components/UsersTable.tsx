@@ -8,7 +8,6 @@ import { useMemo } from 'react'
 import { DataTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { Header } from '@/components/Header'
-import { InboxTabs } from '@/components/InboxTabs'
 import { Segmented } from '@/components/Segmented'
 import { StateWord } from '@/components/StateWord'
 import { TablePager } from '@/components/TablePager'
@@ -42,7 +41,6 @@ import {
   userListPath,
   userOrders,
   usersEmptyMessage,
-  usersIntro,
   usersOwnOrder,
   type UserListFilters,
 } from '@/lib/userList'
@@ -63,8 +61,6 @@ export function UsersTable() {
   const params = useSearchParams()
   const filters = useMemo(() => parseUserListFilters(params), [params])
   const { counts } = useWaiting()
-  // Those who wait for a check are work for the Inbox, and all of them workers.
-  const isInbox = filters.rtw === 'waiting'
 
   const { rows, nextCursor, busy, isOld, error, retry } = useListPage<UserHit>(
     userListPath({ ...filters, sort: '' }),
@@ -105,7 +101,7 @@ export function UsersTable() {
   const own = usersOwnOrder(filters)
   const order = sortInUse(filters, own)
   const orders = userOrders(filters)
-  const columns = userColumns(isInbox, place.open)
+  const columns = userColumns(filters.check === 'waiting', place.open)
 
   const role = (className: string) => (
     <Segmented
@@ -119,18 +115,7 @@ export function UsersTable() {
 
   return (
     <section className="stack">
-      <Header
-        title={isInbox ? 'Inbox' : 'People'}
-        hasSearch
-        actions={isInbox ? null : role('not-on-phone')}
-      >
-        {isInbox ? (
-          <>
-            <InboxTabs open="checks" />
-            <p>{usersIntro(filters)}</p>
-          </>
-        ) : null}
-      </Header>
+      <Header title="People" hasSearch actions={role('not-on-phone')} />
 
       <FilterToolbar
         label="People"
@@ -147,12 +132,12 @@ export function UsersTable() {
             : 'Show the people'
         }
       >
-        {isInbox ? null : role('on-phone is-full')}
+        {role('on-phone is-full')}
       </FilterToolbar>
 
       <DataTable
         name="people"
-        label={isInbox ? 'Right to work checks' : 'People'}
+        label="People"
         rows={visible}
         columns={columns}
         rowKey={(user) => user.id}
@@ -224,9 +209,9 @@ function userFilters(
       fields: [
         {
           kind: 'switch',
-          name: 'rtw',
+          name: 'check',
           label: 'Waiting for a check',
-          value: filters.rtw === 'waiting' ? 'waiting' : '',
+          value: filters.check === 'waiting' ? 'waiting' : '',
           whenOn: 'waiting',
           wide: true,
         },
@@ -274,7 +259,7 @@ function userFilters(
 
 function userColumns(
   /** Each of them waits for a check: which kind, and how long. */
-  isInbox: boolean,
+  allWait: boolean,
   onOpen: (id: string) => void,
 ): DataColumn<UserHit>[] {
   return [
@@ -321,7 +306,7 @@ function userColumns(
       key: 'check',
       header: 'Right to work',
       sortKey: 'rtw',
-      render: (user) => <RightToWork user={user} isInbox={isInbox} />,
+      render: (user) => <RightToWork user={user} allWait={allWait} />,
     },
     {
       key: 'joined',
@@ -342,13 +327,13 @@ function userColumns(
   ]
 }
 
-function RightToWork({ user, isInbox }: { user: UserHit; isInbox: boolean }) {
+function RightToWork({ user, allWait }: { user: UserHit; allWait: boolean }) {
   // The heading says what is empty here.
   if (!isWorkerUser(user)) {
     return <span className="visually-hidden">Not a worker</span>
   }
   const check = user.worker?.verification?.rightToWork
-  const waiting = isInbox ? waitingCheckWords(check) : null
+  const waiting = allWait ? waitingCheckWords(check) : null
   if (waiting) return <StateWord tone="warn">{waiting}</StateWord>
   const { words, alone, tone } = rightToWorkInList(check)
   return (

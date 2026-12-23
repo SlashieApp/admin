@@ -276,6 +276,17 @@ export function shortDay(
     .replace(',', '')
 }
 
+/** The same with the time of day: "22 Dec, 11:40". */
+export function shortWhen(value: unknown, now: number = Date.now()): string {
+  const day = shortDay(value, { now })
+  if (!day) return ''
+  const time = new Date(String(value)).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${day}, ${time}`
+}
+
 /**
  * How many nights lie between a time and now: "today" for this day's, whatever
  * the hour, then "1 day". Empty when the time is not known.

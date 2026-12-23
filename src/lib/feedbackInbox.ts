@@ -1,32 +1,25 @@
 import {
   AdminFeedbackDraftReply,
-  AdminFeedbackSummary,
   AdminFeedbacks,
   AdminUpdateFeedbackStatus,
 } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import {
-  FEEDBACK_PAGE_SIZE,
   feedbackFromApi,
-  toAdminFeedbacksVariables,
   type AdminFeedbacksVariables,
-  type FeedbackCategoryFilter,
   type FeedbackDraftReply,
   type FeedbackPage,
   type FeedbackRow,
   type FeedbackStatus,
-  type FeedbackStatusFilter,
-  type FeedbackSummary,
 } from '@/lib/feedback'
-import { openFirstPage } from '@/lib/openFirst'
 import type {
   AdminFeedbackDraftReplyQuery,
-  AdminFeedbackSummaryQuery,
   AdminFeedbacksQuery,
   AdminUpdateFeedbackStatusMutation,
 } from '@codegen/schema'
 
-async function readFeedbacks(
+/** One page of feedback, newest first. */
+export async function readFeedbacks(
   variables: AdminFeedbacksVariables,
 ): Promise<FeedbackPage> {
   const result = await apolloClient.query<AdminFeedbacksQuery>({
@@ -39,39 +32,6 @@ async function readFeedbacks(
     items: (page?.items ?? []).map(feedbackFromApi),
     nextCursor: page?.nextCursor,
   }
-}
-
-export async function listAdminFeedbacks({
-  status,
-  category,
-  after,
-  first = FEEDBACK_PAGE_SIZE,
-}: {
-  status: FeedbackStatusFilter
-  category: FeedbackCategoryFilter
-  after?: string | null
-  first?: number
-}): Promise<FeedbackPage> {
-  return openFirstPage<FeedbackRow, FeedbackStatusFilter>(
-    (page) => readFeedbacks(toAdminFeedbacksVariables({ ...page, category })),
-    { status, after, first },
-  )
-}
-
-/** One message by its id, wherever it is in the list. Null when there is none. */
-export async function loadAdminFeedback(
-  id: string,
-): Promise<FeedbackRow | null> {
-  const page = await readFeedbacks({ id, first: 1 })
-  return page.items[0] ?? null
-}
-
-export async function loadFeedbackSummary(): Promise<FeedbackSummary | null> {
-  const result = await apolloClient.query<AdminFeedbackSummaryQuery>({
-    query: AdminFeedbackSummary,
-    fetchPolicy: 'network-only',
-  })
-  return result.data?.adminFeedbackSummary ?? null
 }
 
 export async function updateAdminFeedbackStatus(

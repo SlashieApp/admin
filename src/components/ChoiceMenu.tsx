@@ -1,15 +1,15 @@
 'use client'
 
 import { Check } from 'lucide-react'
-import type { KeyboardEvent } from 'react'
 
 import type { Choice } from '@/lib/filterFields'
-import { menuMove } from '@/lib/menuKeys'
+import { moveInMenu } from '@/lib/menuKeys'
 
 export type ChoiceGroup = {
   label: string
   value: string
-  options: readonly Choice[]
+  /** `count`: how many there are of it, when that is known. */
+  options: readonly (Choice & { count?: number })[]
   onChoose: (value: string) => void
 }
 
@@ -30,24 +30,13 @@ export function ChoiceMenu({
     ? first.value
     : first?.options[0]?.value
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    const rows = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>('[role=menuitemradio]'),
-    )
-    const to = menuMove(
-      event.key,
-      rows.findIndex((row) => row === document.activeElement),
-      rows.map((row) => row.textContent ?? ''),
-    )
-    if (to === null) return
-    event.preventDefault()
-    rows[to]?.focus()
-  }
-
   return (
     <>
-      <div role="menu" aria-label={label} onKeyDown={onKeyDown}>
+      <div
+        role="menu"
+        aria-label={label}
+        onKeyDown={(event) => moveInMenu(event, '[role=menuitemradio]')}
+      >
         {groups.map((group, index) => (
           <div
             key={group.label}
@@ -73,6 +62,9 @@ export function ChoiceMenu({
                   onClick={() => group.onChoose(option.value)}
                 >
                   <span className="layer-row-words">{option.label}</span>
+                  {option.count === undefined ? null : (
+                    <span className="layer-row-count">{option.count}</span>
+                  )}
                   {checked ? <Check size={16} aria-hidden /> : null}
                 </button>
               )

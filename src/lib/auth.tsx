@@ -14,6 +14,7 @@ import { Me } from '@/graphql/operations'
 import { isSlashieAdminEmail } from '@/lib/adminEmail'
 import { apolloClient } from '@/lib/apollo'
 import { clearAuthToken, getAuthToken, setAuthToken } from '@/lib/authCookie'
+import { inboxDrafts } from '@/lib/inboxDrafts'
 import { listMemory } from '@/lib/listMemory'
 
 export type AdminUser = {
@@ -36,6 +37,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 async function forgetSession() {
   clearAuthToken()
   listMemory.forget()
+  inboxDrafts.forget()
   await apolloClient.clearStore()
 }
 

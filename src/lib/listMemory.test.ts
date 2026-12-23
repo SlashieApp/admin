@@ -21,17 +21,17 @@ describe('how a list was left', () => {
     expect(memory.openedIn('/users')).toBeNull()
   })
 
-  it('keeps the last twelve pages of rows', () => {
+  it('keeps the last sixteen pages of rows', () => {
     const memory = createListMemory()
-    for (let page = 1; page <= 12; page++) {
+    for (let page = 1; page <= 16; page++) {
       memory.keepPage(`/tasks?after=${page}`, { page })
     }
     // Seen again, so it is not the oldest any more.
     memory.keepPage('/tasks?after=1', { page: 1 })
-    memory.keepPage('/tasks?after=13', { page: 13 })
+    memory.keepPage('/tasks?after=17', { page: 17 })
     expect(memory.pageAt('/tasks?after=1')).toEqual({ page: 1 })
     expect(memory.pageAt('/tasks?after=2')).toBeNull()
-    expect(memory.pageAt('/tasks?after=13')).toEqual({ page: 13 })
+    expect(memory.pageAt('/tasks?after=17')).toEqual({ page: 17 })
   })
 
   it('says once that a Back link led to a list', () => {

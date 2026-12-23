@@ -5650,6 +5650,21 @@ export type AdminUserDetailQueryVariables = Exact<{
 
 export type AdminUserDetailQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, deletionScheduledFor?: any | null, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, verification?: { complete: boolean, rightToWork: { shareCode?: string | null, renewalShareCode?: string | null, status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean }, identity: { status: WorkerCheckStatus }, taxDetails: { complete: boolean, kind?: WorkerTaxDetailsKind | null } } | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, profile: { dateOfBirth?: any | null, name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }> }> } };
 
+export type AdminWorkerCheckQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminWorkerCheckQuery = { adminUsers: { items: Array<{ id: string, email: string, createdAt: any, profile: { name?: string | null, contactNumber?: string | null, dateOfBirth?: any | null }, worker?: { id: string, legalName?: string | null, primaryCategory?: WorkerPrimaryCategory | null, serviceAreaLabel?: string | null, profile: { contactNumber?: string | null }, verification?: { rightToWork: { status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, shareCode?: string | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean, renewalShareCode?: string | null }, taxDetails: { complete: boolean } } | null } | null }> } };
+
+export type AdminReportedPersonQueryVariables = Exact<{
+  id?: InputMaybe<Scalars['ID']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type AdminReportedPersonQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, deletionScheduledFor?: any | null, tasksPosted: Array<{ id: string }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null }> } };
+
 export type AdminUserForAssistantQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
@@ -5726,6 +5741,7 @@ export type AdminSetUserDisabledMutation = { adminSetUserDisabled: { id: string,
 export type ReportFieldsFragment = { id: string, targetId: string, targetType: ReportTargetType, reason: ReportReason, details?: string | null, status: ReportStatus, targetUrl?: string | null, createdAt: any, updatedAt: any, reporterUserId: string, reporterEmail?: string | null, targetLabel?: string | null, reporter?: { id: string, email: string, profile: { name?: string | null } } | null };
 
 export type AdminReportsQueryVariables = Exact<{
+  id?: InputMaybe<Scalars['ID']['input']>;
   status?: InputMaybe<ReportStatus>;
   targetType?: InputMaybe<ReportTargetType>;
   about?: InputMaybe<Scalars['ID']['input']>;
@@ -5735,6 +5751,37 @@ export type AdminReportsQueryVariables = Exact<{
 
 
 export type AdminReportsQuery = { adminReports: { nextCursor?: string | null, items: Array<{ id: string, targetId: string, targetType: ReportTargetType, reason: ReportReason, details?: string | null, status: ReportStatus, targetUrl?: string | null, createdAt: any, updatedAt: any, reporterUserId: string, reporterEmail?: string | null, targetLabel?: string | null, reporter?: { id: string, email: string, profile: { name?: string | null } } | null }> } };
+
+export type ReviewFieldsFragment = { id: string, taskId: string, authorUserId: string, subjectUserId: string, stars: number, comment?: string | null, createdAt: any, hiddenAt?: any | null };
+
+export type AdminReviewQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminReviewQuery = { adminReview: { hiddenBy?: ReviewHiddenBy | null, review: { id: string, taskId: string, authorUserId: string, subjectUserId: string, stars: number, comment?: string | null, createdAt: any, hiddenAt?: any | null } } };
+
+export type AdminReviewPeopleQueryVariables = Exact<{
+  author: Scalars['ID']['input'];
+  subject: Scalars['ID']['input'];
+}>;
+
+
+export type AdminReviewPeopleQuery = { author: { items: Array<{ id: string, email: string, profile: { name?: string | null } }> }, subject: { items: Array<{ id: string, email: string, profile: { name?: string | null } }> } };
+
+export type AdminHideReviewMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminHideReviewMutation = { adminHideReview: { id: string, taskId: string, authorUserId: string, subjectUserId: string, stars: number, comment?: string | null, createdAt: any, hiddenAt?: any | null } };
+
+export type AdminShowReviewMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type AdminShowReviewMutation = { adminShowReview: { id: string, taskId: string, authorUserId: string, subjectUserId: string, stars: number, comment?: string | null, createdAt: any, hiddenAt?: any | null } };
 
 export type AdminUpdateReportStatusMutationVariables = Exact<{
   id: Scalars['ID']['input'];

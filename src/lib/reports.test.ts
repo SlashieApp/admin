@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  isReportSettled,
-  parseReportListFilters,
-  parseReportStatusFilter,
-  parseReportTargetTypeFilter,
+  parseReportTargetType,
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
-  reportFilterKey,
+  reportHeading,
   reportReasonLabel,
   reporterHref,
   reporterLabel,
-  reportsPath,
   reportStatusLabel,
   reportTargetHref,
   reportTypeLabel,
-  sortReports,
   taskTitle,
   toAdminReportsVariables,
   type ReportRow,
@@ -44,7 +39,7 @@ describe('words for a report', () => {
     expect(REPORT_TARGET_TYPES.map(reportTypeLabel)).toEqual([
       'Task',
       'Worker',
-      'User',
+      'Person',
       'Review',
       'Message',
     ])
@@ -53,75 +48,28 @@ describe('words for a report', () => {
     )
     expect(reportReasonLabel('OTHER')).toBe('Something else')
   })
-
-  it('offers Reopen only once a person has decided', () => {
-    expect(REPORT_STATUSES.filter(isReportSettled)).toEqual([
-      'ACTIONED',
-      'DISMISSED',
-    ])
-  })
 })
 
-describe('reportFilterKey', () => {
-  it('ignores what the filter bar does not own: the page and the sort', () => {
-    expect(
-      reportFilterKey(
-        parseReportListFilters(
-          new URLSearchParams(
-            'status=OPEN&targetType=USER&after=r9&first=50&sort=type&dir=asc',
-          ),
-        ),
-      ),
-    ).toBe('/reports?status=OPEN&targetType=USER')
-  })
-})
-
-describe('parseReportStatusFilter', () => {
-  it('defaults to all statuses', () => {
-    expect(parseReportStatusFilter(null)).toBe('ALL')
-    expect(parseReportStatusFilter('nope')).toBe('ALL')
-  })
-
-  it('accepts known statuses', () => {
-    expect(parseReportStatusFilter('OPEN')).toBe('OPEN')
-    expect(parseReportStatusFilter('DISMISSED')).toBe('DISMISSED')
-  })
-})
-
-describe('parseReportTargetTypeFilter', () => {
+describe('parseReportTargetType', () => {
   // FE-674: a report about a worker, user, review or message is never hidden.
-  it('defaults to every type', () => {
-    expect(parseReportTargetTypeFilter(null)).toBe('ALL')
-    expect(parseReportTargetTypeFilter('nope')).toBe('ALL')
-  })
-
-  it('accepts all types, including review and message', () => {
-    expect(parseReportTargetTypeFilter('ALL')).toBe('ALL')
-    expect(parseReportTargetTypeFilter('TASK')).toBe('TASK')
-    expect(parseReportTargetTypeFilter('WORKER')).toBe('WORKER')
-    expect(parseReportTargetTypeFilter('USER')).toBe('USER')
-    expect(parseReportTargetTypeFilter('REVIEW')).toBe('REVIEW')
-    expect(parseReportTargetTypeFilter('MESSAGE')).toBe('MESSAGE')
+  it('is every type unless a link asks for one', () => {
+    expect(parseReportTargetType(null)).toBeNull()
+    expect(parseReportTargetType('ALL')).toBeNull()
+    expect(parseReportTargetType('nope')).toBeNull()
+    expect(REPORT_TARGET_TYPES.map(parseReportTargetType)).toEqual(
+      REPORT_TARGET_TYPES,
+    )
   })
 })
 
 describe('toAdminReportsVariables', () => {
-  it('asks for every status and type on the default inbox', () => {
-    const { status, targetType } = parseReportListFilters(new URLSearchParams())
-    expect(toAdminReportsVariables({ status, targetType })).toEqual({
-      first: 100,
-    })
-  })
-
-  // The dashboard counts open reports of every type, then links here.
-  it("asks for every type on the dashboard's open reports link", () => {
-    const { status, targetType } = parseReportListFilters(
-      new URLSearchParams('status=OPEN'),
-    )
-    expect(toAdminReportsVariables({ status, targetType })).toEqual({
-      first: 100,
-      status: 'OPEN',
-    })
+  it('asks for every status and type unless one is chosen', () => {
+    expect(
+      toAdminReportsVariables({ status: 'ALL', targetType: 'ALL' }),
+    ).toEqual({ first: 100 })
+    expect(
+      toAdminReportsVariables({ status: 'OPEN', targetType: 'ALL' }),
+    ).toEqual({ first: 100, status: 'OPEN' })
   })
 
   it('sends one type when it is chosen', () => {
@@ -186,9 +134,15 @@ describe('report links and labels', () => {
       ),
     ).toBe('lee@x.com')
     expect(reporterLabel(report({ id: '3', reporterUserId: 'u4' }))).toBe('u4')
-    expect(reporterHref(report({ id: '3', reporterUserId: 'u4' }))).toBe(
-      '/users/u4',
-    )
+  })
+
+  it('links to the reporter only while they have an account', () => {
+    expect(
+      reporterHref(
+        report({ id: '1', reporter: { id: 'u2', email: 'ops@x.com' } }),
+      ),
+    ).toBe('/users/u2')
+    expect(reporterHref(report({ id: '2', reporterUserId: 'u4' }))).toBeNull()
   })
 
   it('uses targetLabel when present', () => {
@@ -204,51 +158,32 @@ describe('report links and labels', () => {
       ),
     ).toBe('send me cash')
   })
-})
 
-describe('reportsPath', () => {
-  it('leaves out every type and every status, the defaults', () => {
-    expect(reportsPath({})).toBe('/reports')
-    expect(reportsPath({ status: 'ALL', targetType: 'ALL' })).toBe('/reports')
-    expect(reportsPath({ status: 'OPEN', targetType: 'ALL' })).toBe(
-      '/reports?status=OPEN',
-    )
-    expect(reportsPath({ targetType: 'TASK' })).toBe('/reports?targetType=TASK')
-    expect(reportsPath({ status: 'OPEN', after: 'c2' })).toBe(
-      '/reports?status=OPEN&after=c2',
-    )
+  it('counts one star as one', () => {
+    const review = (targetLabel: string) =>
+      taskTitle(report({ id: '1', targetType: 'REVIEW', targetLabel }))
+    expect(review('Review (1 stars)')).toBe('Review (1 star)')
+    expect(review('Review (4 stars)')).toBe('Review (4 stars)')
   })
 })
 
-describe('a link to one type', () => {
-  it.each(['TASK', 'WORKER', 'USER', 'REVIEW', 'MESSAGE', 'ALL'] as const)(
-    'comes back as %s',
-    (targetType) => {
-      const query = reportsPath({ targetType }).split('?')[1] ?? ''
-      expect(parseReportListFilters(new URLSearchParams(query)).targetType).toBe(
-        targetType,
-      )
-    },
-  )
+describe('reportHeading', () => {
+  const heading = (
+    targetType: ReportRow['targetType'],
+    targetLabel: string | null = null,
+  ) => reportHeading(report({ id: '1', targetType, targetLabel }))
 
-  it('still reads an older link that names every type', () => {
-    expect(
-      parseReportListFilters(new URLSearchParams('targetType=ALL')).targetType,
-    ).toBe('ALL')
+  it('says what the report is about, by name', () => {
+    expect(heading('TASK', 'Leaky tap')).toBe('Report about the task “Leaky tap”')
+    expect(heading('WORKER', 'Pat Lee')).toBe('Report about the worker Pat Lee')
+    expect(heading('USER', 'Pat Lee')).toBe('Report about Pat Lee')
   })
-})
 
-describe('sortReports', () => {
-  it('sorts the fetched page by column', () => {
-    const rows = [
-      report({ id: '1', reason: 'SPAM' }),
-      report({ id: '2', reason: 'HARASSMENT' }),
-    ]
-    expect(
-      sortReports(
-        rows,
-        parseReportListFilters(new URLSearchParams('sort=reason&dir=asc')),
-      ).map((row) => row.id),
-    ).toEqual(['2', '1'])
+  it('does without a name when there is none, or it is what someone wrote', () => {
+    expect(heading('TASK')).toBe('Report about a task')
+    expect(heading('WORKER', ' ')).toBe('Report about a worker')
+    expect(heading('USER')).toBe('Report about a person')
+    expect(heading('REVIEW', 'Review (1 stars)')).toBe('Report about a review')
+    expect(heading('MESSAGE', 'send me cash')).toBe('Report about a message')
   })
 })

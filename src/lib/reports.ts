@@ -1,14 +1,3 @@
-import { fieldReader, type FieldData } from '@/lib/filterFields'
-import {
-  DEFAULT_TABLE_PAGE_SIZE,
-  parseOptionalString,
-  parsePageSize,
-  parseSortDir,
-  setParam,
-  sortRows,
-  type SortDir,
-} from '@/lib/listParams'
-
 export type ReportReason =
   | 'SPAM'
   | 'HARASSMENT'
@@ -20,7 +9,6 @@ export type ReportStatus = 'OPEN' | 'REVIEWED' | 'ACTIONED' | 'DISMISSED'
 export type ReportTargetType = 'TASK' | 'WORKER' | 'USER' | 'REVIEW' | 'MESSAGE'
 
 export const REPORT_PAGE_SIZE = 100
-export const MAX_REPORT_PAGES = 10
 
 export const REPORT_STATUSES: ReportStatus[] = [
   'OPEN',
@@ -47,7 +35,7 @@ const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
 const REPORT_TYPE_LABELS: Record<ReportTargetType, string> = {
   TASK: 'Task',
   WORKER: 'Worker',
-  USER: 'User',
+  USER: 'Person',
   REVIEW: 'Review',
   MESSAGE: 'Message',
 }
@@ -72,22 +60,8 @@ export function reportReasonLabel(reason: ReportReason): string {
   return REPORT_REASON_LABELS[reason]
 }
 
-/** Settled: a person decided, so the row offers Reopen. */
-export function isReportSettled(status: ReportStatus): boolean {
-  return status === 'ACTIONED' || status === 'DISMISSED'
-}
-
 export type ReportStatusFilter = ReportStatus | 'ALL'
 export type ReportTargetTypeFilter = ReportTargetType | 'ALL'
-
-export type ReportListFilters = {
-  status: ReportStatusFilter
-  targetType: ReportTargetTypeFilter
-  after: string
-  first: number
-  sort: string
-  dir: SortDir
-}
 
 export type ReportRow = {
   id: string
@@ -116,6 +90,7 @@ export type ReportPage = {
 }
 
 export type AdminReportsVariables = {
+  id?: string
   status?: ReportStatus
   targetType?: ReportTargetType
   about?: string
@@ -123,28 +98,11 @@ export type AdminReportsVariables = {
   after?: string
 }
 
-export function parseReportStatusFilter(
+/** Null, for every type, unless one is asked for: none is out of sight (FE-674). */
+export function parseReportTargetType(
   value: string | null | undefined,
-): ReportStatusFilter {
-  if (
-    value === 'OPEN' ||
-    value === 'REVIEWED' ||
-    value === 'ACTIONED' ||
-    value === 'DISMISSED'
-  ) {
-    return value
-  }
-  return 'ALL'
-}
-
-/** Every type unless one is asked for, so a report about a person is never out of sight (FE-674). */
-export function parseReportTargetTypeFilter(
-  value: string | null | undefined,
-): ReportTargetTypeFilter {
-  if (REPORT_TARGET_TYPES.includes(value as ReportTargetType)) {
-    return value as ReportTargetType
-  }
-  return 'ALL'
+): ReportTargetType | null {
+  return REPORT_TARGET_TYPES.find((type) => type === value) ?? null
 }
 
 export function toAdminReportsVariables(input: {
@@ -180,93 +138,32 @@ export function reporterLabel(report: ReportRow): string {
   return report.reporterUserId
 }
 
+/** Their page in the panel. Null once their account is gone. */
 export function reporterHref(report: ReportRow): string | null {
-  const id = report.reporter?.id || report.reporterUserId
-  return id ? `/users/${id}` : null
+  return report.reporter ? `/users/${report.reporter.id}` : null
 }
 
+/** What it is about, as it was when it was reported. */
 export function taskTitle(report: ReportRow): string {
-  const title = report.targetLabel?.trim()
+  // The API counts one star as "1 stars".
+  const title = report.targetLabel?.trim().replace('(1 stars)', '(1 star)')
   if (title) return title
   return `${reportTypeLabel(report.targetType)} ${report.targetId}`
 }
 
-export function reportFiltersFromForm(
-  data: FieldData,
-  current: ReportListFilters,
-): ReportListFilters {
-  const read = fieldReader(data)
-  return {
-    ...current,
-    status: read('status', current.status, parseReportStatusFilter),
-    targetType: read(
-      'targetType',
-      current.targetType,
-      parseReportTargetTypeFilter,
-    ),
-    after: '',
+/** The heading of a report. What was reported in a message is under it. */
+export function reportHeading({ targetType, targetLabel }: ReportRow): string {
+  const name = targetLabel?.trim()
+  switch (targetType) {
+    case 'TASK':
+      return `Report about ${name ? `the task “${name}”` : 'a task'}`
+    case 'WORKER':
+      return `Report about ${name ? `the worker ${name}` : 'a worker'}`
+    case 'USER':
+      return `Report about ${name || 'a person'}`
+    case 'REVIEW':
+      return 'Report about a review'
+    case 'MESSAGE':
+      return 'Report about a message'
   }
-}
-
-export function parseReportListFilters(
-  params: Pick<URLSearchParams, 'get'>,
-): ReportListFilters {
-  return {
-    status: parseReportStatusFilter(params.get('status')),
-    targetType: parseReportTargetTypeFilter(params.get('targetType')),
-    after: parseOptionalString(params.get('after')),
-    first: parsePageSize(params.get('first')),
-    sort: parseOptionalString(params.get('sort')),
-    dir: parseSortDir(params.get('dir')),
-  }
-}
-
-/** Sorts the fetched page only (column sort). Filters are all server-side. */
-export function sortReports<T extends ReportRow>(
-  rows: T[],
-  filters: ReportListFilters,
-): T[] {
-  return sortRows(rows, filters.sort, filters.dir, reportSortValue)
-}
-
-export function reportSortValue(row: ReportRow, key: string): unknown {
-  switch (key) {
-    case 'target':
-      return taskTitle(row)
-    case 'status':
-      return row.status
-    case 'type':
-      return row.targetType
-    case 'reason':
-      return row.reason
-    case 'reporter':
-      return reporterLabel(row)
-    case 'created':
-      return String(row.createdAt ?? '')
-    default:
-      return ''
-  }
-}
-
-export function reportsPath(input: Partial<ReportListFilters> = {}): string {
-  const params = new URLSearchParams()
-  if (input.status && input.status !== 'ALL') params.set('status', input.status)
-  if (input.targetType && input.targetType !== 'ALL') {
-    params.set('targetType', input.targetType)
-  }
-  setParam(params, 'after', input.after)
-  if (input.first && input.first !== DEFAULT_TABLE_PAGE_SIZE) {
-    params.set('first', String(input.first))
-  }
-  setParam(params, 'sort', input.sort)
-  if (input.sort && input.dir && input.dir !== 'desc') {
-    params.set('dir', input.dir)
-  }
-  const qs = params.toString()
-  return qs ? `/reports?${qs}` : '/reports'
-}
-
-/** The filters the bar owns. The page and the column sort are not in it. */
-export function reportFilterKey(filters: ReportListFilters): string {
-  return reportsPath({ status: filters.status, targetType: filters.targetType })
 }

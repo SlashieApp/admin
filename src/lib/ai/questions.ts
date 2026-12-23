@@ -48,6 +48,75 @@ A check that is waiting is ours to do, not a fault of theirs. If the ID check is
   }
 }
 
+export function analyseReport({
+  id,
+  targetType,
+  title,
+}: {
+  id: string
+  targetType: string
+  title: string
+}): AgentQuestion {
+  return {
+    label: `Look into the report about ${title}`,
+    text: `Look into the report with id ${id}. Only look things up. Do not change anything.
+
+Look up:
+1. list_reports with targetType set to ${targetType}, and find the one with that id. Go on to the next page if it is not on the first.
+2. What was reported, by the report's targetId: get_user for a USER, list_users with search set to the id for a WORKER, get_task for a TASK. A REVIEW and a MESSAGE have no look-up, so go by what the report itself says.
+3. list_reports with about set to the user id of the person behind it, for other reports about them.
+4. get_worker_history with that user id, when they are a worker.
+
+Then answer with these headings, in this order:
+
+## In short
+One or two sentences: what was reported, and how serious it looks.
+
+## What speaks for it, and what against it
+Bullets, each with the fact behind it. Say what you could not look up.
+
+## Other reports
+How many others there are about the same person, and whether they say the same.
+
+## Recommended next step
+One clear step for the admin, and why.`,
+  }
+}
+
+export function analyseFeedback({
+  id,
+  category,
+  name,
+}: {
+  id: string
+  category: string
+  name: string
+}): AgentQuestion {
+  return {
+    label: `Look into the feedback from ${name}`,
+    text: `Look into the feedback message with id ${id}. Only look things up. Do not change anything.
+
+Look up:
+1. list_feedback with category set to ${category}, and find the one with that id. Go on to the next page if it is not on the first.
+2. The other messages in that list that are about the same thing.
+3. get_user with its userId, when it has one.
+
+Then answer with these headings, in this order:
+
+## In short
+One or two sentences: what they want, and how much it matters.
+
+## Who else says so
+How many others wrote about the same thing, and when. If nobody did, say so in one line.
+
+## A reply
+A short, friendly reply in plain words, ready to copy. Promise nothing that is not known.
+
+## Recommended next step
+One clear step for the admin, and why.`,
+  }
+}
+
 /** Offered while the chat is empty. */
 export const STARTERS: readonly string[] = [
   'What is waiting for me today?',

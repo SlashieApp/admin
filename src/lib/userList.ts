@@ -46,7 +46,7 @@ export type UserListFilters = {
   q: string
   disabled: TriState
   worker: TriState
-  rtw: RightToWorkFilter
+  check: RightToWorkFilter
   from: string
   to: string
   after: string
@@ -72,7 +72,7 @@ const EMPTY_FILTERS: UserListFilters = {
   q: '',
   disabled: 'all',
   worker: 'all',
-  rtw: 'all',
+  check: 'all',
   from: '',
   to: '',
   after: '',
@@ -91,7 +91,7 @@ export function userFiltersFromForm(
     q: read('q', current.q, parseOptionalString),
     disabled: read('disabled', current.disabled, parseTriState),
     worker: read('worker', current.worker, parseTriState),
-    rtw: read('rtw', current.rtw, parseRightToWorkFilter),
+    check: read('check', current.check, parseRightToWorkFilter),
     from: read('from', current.from, parseDateInput),
     to: read('to', current.to, parseDateInput),
     after: '',
@@ -105,7 +105,8 @@ export function parseUserListFilters(
     q: parseOptionalString(params.get('q')),
     disabled: parseTriState(params.get('disabled')),
     worker: parseTriState(params.get('worker')),
-    rtw: parseRightToWorkFilter(params.get('rtw')),
+    // `rtw` is what it was called in links from before the Inbox (FE-724).
+    check: parseRightToWorkFilter(params.get('check') ?? params.get('rtw')),
     from: parseDateInput(params.get('from')),
     to: parseDateInput(params.get('to')),
     after: parseOptionalString(params.get('after')),
@@ -124,7 +125,7 @@ export function toUserListQueryVariables(
   )
   if (filters.disabled !== 'all') vars.disabled = filters.disabled === 'yes'
   if (filters.worker !== 'all') vars.isWorker = filters.worker === 'yes'
-  if (filters.rtw === 'waiting') vars.rightToWorkWaiting = true
+  if (filters.check === 'waiting') vars.rightToWorkWaiting = true
   if (filters.from) vars.createdAfter = dayStartIso(filters.from)
   if (filters.to) vars.createdBefore = dayEndIso(filters.to)
   if (filters.after) vars.after = filters.after
@@ -187,7 +188,7 @@ export function userListPath(filters: Partial<UserListFilters> = {}): string {
   if (disabled) params.set('disabled', disabled)
   const worker = triStateToParam(next.worker)
   if (worker) params.set('worker', worker)
-  if (next.rtw === 'waiting') params.set('rtw', 'waiting')
+  if (next.check === 'waiting') params.set('check', 'waiting')
   setParam(params, 'from', next.from)
   setParam(params, 'to', next.to)
   setParam(params, 'after', next.after)
@@ -211,9 +212,9 @@ export function userFilterKey(filters: UserListFilters): string {
 }
 
 /** What is on in each filter of the bar. The search says so itself. */
-export function userFiltersOn({ rtw, disabled, from, to }: UserListFilters) {
+export function userFiltersOn({ check, disabled, from, to }: UserListFilters) {
   return {
-    waiting: filterOn([rtw === 'waiting' ? '' : null, 'rtw']),
+    waiting: filterOn([check === 'waiting' ? '' : null, 'check']),
     account: filterOn([
       disabled === 'all' ? null : disabled === 'yes' ? 'Disabled' : 'Active',
       'disabled',
@@ -226,8 +227,8 @@ export function userFiltersOn({ rtw, disabled, from, to }: UserListFilters) {
  * The column that shows the API's own order: newest first. Those who wait for a
  * check come longest wait first, and no column shows that.
  */
-export function usersOwnOrder(filters: Pick<UserListFilters, 'rtw'>): string {
-  return filters.rtw === 'waiting' ? 'wait' : 'created'
+export function usersOwnOrder(filters: Pick<UserListFilters, 'check'>): string {
+  return filters.check === 'waiting' ? 'wait' : 'created'
 }
 
 const USER_ORDERS: readonly ListOrder[] = [
@@ -246,9 +247,9 @@ const LONGEST_WAIT_FIRST: ListOrder = {
 
 /** What the list can be put in order by, where the columns have no room. */
 export function userOrders(
-  filters: Pick<UserListFilters, 'rtw'>,
+  filters: Pick<UserListFilters, 'check'>,
 ): readonly ListOrder[] {
-  return filters.rtw === 'waiting'
+  return filters.check === 'waiting'
     ? [LONGEST_WAIT_FIRST, ...USER_ORDERS]
     : USER_ORDERS
 }
@@ -266,17 +267,10 @@ export function accountState(
     : { words: 'Active', tone: 'plain' }
 }
 
-/** Users list with only workers whose right to work waits for a check. */
-export const RIGHT_TO_WORK_WAITING_PATH = userListPath({ rtw: 'waiting' })
-
-export function usersIntro(filters: Pick<UserListFilters, 'rtw'>): string {
-  return filters.rtw === 'waiting'
-    ? 'Workers waiting for a right to work check, by share code or by passport. Longest wait first. Open a worker to do the check.'
-    : 'Everyone with a Slashie account, workers included.'
-}
-
-export function usersEmptyMessage(filters: Pick<UserListFilters, 'rtw'>): string {
-  return filters.rtw === 'waiting'
+export function usersEmptyMessage(
+  filters: Pick<UserListFilters, 'check'>,
+): string {
+  return filters.check === 'waiting'
     ? 'No one is waiting for a check.'
     : 'No people for this filter.'
 }

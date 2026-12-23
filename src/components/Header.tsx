@@ -19,7 +19,7 @@ export function Header({
 }: {
   title: string
   /** For what was opened from a list: where Back goes, and its name. */
-  back?: { href: string; label: string }
+  back?: { href: string; label: string; onBack?: () => void }
   /** The page has a search field of its own. */
   hasSearch?: boolean
   actions?: ReactNode

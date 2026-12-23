@@ -6,9 +6,14 @@ import { useState } from 'react'
 export function CopyButton({
   value,
   label = 'Copy',
+  what,
+  className = 'btn',
 }: {
   value: string
   label?: string
+  /** What it copies, for a screen reader, when the label does not say so. */
+  what?: string
+  className?: string
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -23,9 +28,14 @@ export function CopyButton({
   }
 
   return (
-    <button type="button" className="btn" onClick={() => void onCopy()}>
+    <button
+      type="button"
+      className={className}
+      onClick={() => void onCopy()}
+    >
       {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
       {copied ? 'Copied' : label}
+      {what ? <span className="visually-hidden"> {what}</span> : null}
     </button>
   )
 }

@@ -5,7 +5,6 @@ import {
   isNavActive,
   isOpenItem,
   MORE_NAV,
-  navPath,
   rootPath,
   waitingFor,
 } from './nav'
@@ -41,7 +40,10 @@ describe('the menu', () => {
     const active = (pathname: string) =>
       ALL.filter((item) => isOpenItem(item, pathname)).map((item) => item.label)
     expect(active('/dashboard')).toEqual(['Home'])
+    expect(active('/inbox')).toEqual(['Inbox'])
+    // Each kind has an address of its own, and is a tab of the Inbox.
     expect(active('/reports')).toEqual(['Inbox'])
+    expect(active('/checks')).toEqual(['Inbox'])
     expect(active('/feedback')).toEqual(['Inbox'])
     expect(active('/tasks')).toEqual(['Tasks'])
     expect(active('/tasks/64f0')).toEqual(['Tasks'])
@@ -53,18 +55,6 @@ describe('the menu', () => {
     expect(active('/ai/keys')).toEqual([])
     expect(isNavActive('/ai', '/ai/keys')).toBe(true)
     expect(isNavActive('/ai', '/ai-keys')).toBe(false)
-  })
-
-  it('marks Inbox, and not People, for the workers who wait for a check', () => {
-    const open = (pathname: string, query: string) =>
-      ALL.filter((item) =>
-        isOpenItem(item, navPath(pathname, new URLSearchParams(query))),
-      ).map((item) => item.label)
-    expect(open('/users', 'rtw=waiting')).toEqual(['Inbox'])
-    expect(open('/users', 'worker=1&rtw=waiting&q=sam')).toEqual(['Inbox'])
-    expect(open('/users', 'worker=1')).toEqual(['People'])
-    expect(open('/users/64f0', 'rtw=waiting')).toEqual(['People'])
-    expect(open('/feedback', 'status=OPEN')).toEqual(['Inbox'])
   })
 })
 

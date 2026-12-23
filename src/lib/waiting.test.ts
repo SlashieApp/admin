@@ -1,33 +1,30 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseFeedbackListFilters } from './feedback'
-import { parseReportListFilters } from './reports'
-import { parseUserListFilters } from './userList'
+import { INBOX_PATHS, parseInboxView } from './inboxAddress'
 import {
   badgeText,
   sameCounts,
   toWaitingCounts,
   toWaitingItems,
-  WAITING_PATHS,
   waitingPhrase,
   waitingTotal,
 } from './waiting'
 
-function query(path: string) {
-  return new URL(path, 'https://x.test').searchParams
-}
-
 describe('what is waiting', () => {
-  it('links to the list with only what is waiting', () => {
-    expect(parseReportListFilters(query(WAITING_PATHS.reports))).toMatchObject({
-      status: 'OPEN',
-      targetType: 'ALL',
-    })
-    expect(parseUserListFilters(query(WAITING_PATHS.checks)).rtw).toBe('waiting')
-    expect(parseFeedbackListFilters(query(WAITING_PATHS.feedback)).status).toBe(
-      'OPEN',
-    )
-  })
+  // Home counts every open one of a kind, then links to its tab.
+  it.each(['reports', 'checks', 'feedback'] as const)(
+    'links to all of the %s that wait, and to nothing else',
+    (kind) => {
+      expect(parseInboxView(INBOX_PATHS[kind], new URLSearchParams())).toEqual({
+        tab: kind,
+        show: 'waiting',
+        status: null,
+        about: null,
+        category: null,
+        open: null,
+      })
+    },
+  )
 
   it('reads the three counts the API gives', () => {
     const counts = toWaitingCounts({
@@ -97,22 +94,22 @@ describe('toWaitingItems', () => {
     expect(items.reports).toEqual([
       {
         id: 'r1',
-        href: '/reports?status=OPEN',
+        href: '/reports?id=r1',
         title: 'Leaky tap',
         detail: 'Scam · Task · 3 hours ago',
       },
     ])
   })
 
-  it('sends a check straight to the worker', () => {
+  it('opens the check itself', () => {
     expect(items.checks).toEqual([
-      { id: 'u2', href: '/users/u2', title: 'Pat', detail: 'pat@x.com' },
+      { id: 'u2', href: '/checks?id=u2', title: 'Pat', detail: 'pat@x.com' },
     ])
   })
 
   it('opens the message itself, and keeps a long one short here', () => {
     const [first] = items.feedback
-    expect(first?.href).toBe('/feedback?status=OPEN&id=f1')
+    expect(first?.href).toBe('/feedback?id=f1')
     expect(first?.title.length).toBeLessThanOrEqual(80)
     expect(first?.title.endsWith('…')).toBe(true)
     expect(first?.detail).toBe('Lee · Bug · 2 days ago')

@@ -8,18 +8,16 @@ import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 type Read<T> = { id: string; row: T | null; error: string | null }
 
 /**
- * The row a link opens, wherever it is in the list. When the page of the list
- * has it, it shows at once. It is also read by its id, so it stays open when
- * the list goes to another page or filter.
+ * Something read by its id: what a link opens, or what else has to be known
+ * about it. What is there stays while it is read again.
  */
-export function useOpenRow<T extends { id: string }>({
+export function useOpenRow<T>({
   id,
-  rows,
   load,
 }: {
+  /** Null while there is nothing to read. */
   id: string | null
-  /** The page of the list that is loaded now. */
-  rows: T[] | null
+  /** The same function each time, or it is read again. */
   load: (id: string) => Promise<T | null>
 }) {
   const [read, setRead] = useState<Read<T> | null>(null)
@@ -37,7 +35,6 @@ export function useOpenRow<T extends { id: string }>({
       } catch (err) {
         if (cancelled) return
         const error = graphqlErrorMessage(err)
-        // What is already open stays open.
         setRead((current) =>
           current?.id === wanted && current.row
             ? current
@@ -52,27 +49,30 @@ export function useOpenRow<T extends { id: string }>({
   }, [id, load, attempt, agentChanges])
 
   const answer = read?.id === id ? read : null
-  const row = rows?.find((item) => item.id === id) ?? answer?.row ?? null
 
+  /** Reads it again, with what is there still on the page. */
+  const reload = useCallback(() => setAttempt((count) => count + 1), [])
+
+  /** The same after a failure: that goes away first. */
   const retry = useCallback(() => {
     setRead(null)
-    setAttempt((count) => count + 1)
-  }, [])
+    reload()
+  }, [reload])
 
-  /** The open row was saved, so it shows what the API kept. */
-  const replace = useCallback((saved: T) => {
+  /** It was saved, so it shows what the API kept. */
+  const replace = useCallback((change: (row: T) => T) => {
     setRead((current) =>
-      current?.id === saved.id ? { ...current, row: saved } : current,
+      current?.row ? { ...current, row: change(current.row) } : current,
     )
   }, [])
 
   return {
-    row,
-    /** Not in the list, and still being read. */
-    loading: id !== null && !row && !answer,
-    /** Read, and there is no such row. */
-    missing: !row && answer !== null && answer.error === null,
-    error: row ? null : (answer?.error ?? null),
+    row: answer?.row ?? null,
+    loading: id !== null && !answer,
+    /** Read, and there is none. */
+    missing: answer !== null && !answer.row && !answer.error,
+    error: answer?.error ?? null,
+    reload,
     retry,
     replace,
   }

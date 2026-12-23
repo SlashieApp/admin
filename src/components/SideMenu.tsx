@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useRef, useState, type SyntheticEvent } from 'react'
 
 import { AgentButton } from '@/components/ai/AgentButton'
@@ -25,7 +25,6 @@ import {
   isNavActive,
   isOpenItem,
   MORE_NAV,
-  navPath,
   waitingFor,
   type NavItem,
 } from '@/lib/nav'
@@ -33,14 +32,9 @@ import { badgeText } from '@/lib/waiting'
 import { useWaiting } from '@/lib/waitingCounts'
 
 /** Which page is open, for a menu entry: the page itself, or one that belongs to it. */
-function current(item: NavItem, open: string): 'page' | 'true' | undefined {
-  if (open === item.href) return 'page'
-  return isOpenItem(item, open) ? 'true' : undefined
-}
-
-function useOpenPage(): string {
-  const pathname = usePathname()
-  return navPath(pathname, useSearchParams())
+function current(item: NavItem, pathname: string): 'page' | 'true' | undefined {
+  if (pathname === item.href) return 'page'
+  return isOpenItem(item, pathname) ? 'true' : undefined
 }
 
 /** How many wait, as a number to see and as words to hear. */
@@ -155,12 +149,12 @@ export function SideMenu({
 }
 
 function MenuLink({ item }: { item: NavItem }) {
-  const open = useOpenPage()
+  const pathname = usePathname()
   return (
     <Link
       href={item.href}
       className="menu-row"
-      aria-current={current(item, open)}
+      aria-current={current(item, pathname)}
     >
       <item.icon size={18} aria-hidden />
       <span className="menu-label">{item.label}</span>
@@ -240,12 +234,12 @@ function MoreButton() {
 
 /** On a phone: the pages for every day under the thumb, and the rest behind More. */
 export function BottomBar({ inert }: { inert: boolean }) {
-  const page = useOpenPage()
+  const pathname = usePathname()
   const session = useAgent()
   const [open, setOpen] = useState(false)
   const inMore =
-    MORE_NAV.some((item) => isOpenItem(item, page)) ||
-    isNavActive(AGENT_PATH, page)
+    MORE_NAV.some((item) => isOpenItem(item, pathname)) ||
+    isNavActive(AGENT_PATH, pathname)
 
   return (
     <nav className="bar" aria-label="Main" inert={inert}>
@@ -254,7 +248,7 @@ export function BottomBar({ inert }: { inert: boolean }) {
           key={item.href}
           href={item.href}
           className="bar-item"
-          aria-current={current(item, page)}
+          aria-current={current(item, pathname)}
         >
           <item.icon size={22} aria-hidden />
           <span className="bar-label">{item.label}</span>

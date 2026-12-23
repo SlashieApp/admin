@@ -3,37 +3,32 @@
 import { useState } from 'react'
 
 import { ActionResult } from '@/components/ActionResult'
-import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
-import { AdminRecordRightToWorkCheck } from '@/graphql/operations'
-import { apolloClient } from '@/lib/apollo'
+import {
+  CheckDateFields,
+  NO_DATES,
+  RecordButtons,
+  useRecordCheck,
+} from '@/components/RecordCheck'
 import { inWords } from '@/lib/dossier'
-import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
   codeToCheck,
   formatBirthDate,
   formatDay,
   formatShareCode,
-  passedDates,
+  GOV_UK_CHECK,
   recordedMessage,
-  recordQuestion,
   type RecordableMethod,
   RIGHT_TO_WORK_RECORDS,
-  rightToWorkErrorMessage,
   rightToWorkPanel,
 } from '@/lib/rightToWork'
 import { useKeptFocus } from '@/lib/useKeptFocus'
 import { useWaiting } from '@/lib/waitingCounts'
-import type {
-  AdminRecordRightToWorkCheckMutation,
-  AdminUserDetailQuery,
-} from '@codegen/schema'
+import type { AdminUserDetailQuery } from '@codegen/schema'
 
 type Worker = NonNullable<
   AdminUserDetailQuery['adminUsers']['items'][number]['worker']
 >
-
-const GOV_UK_CHECK = 'https://www.gov.uk/view-right-to-work'
 
 const PILL = { plain: 'pill', warn: 'pill pill-warn', ok: 'pill pill-ok' } as const
 
@@ -179,71 +174,16 @@ function RecordCheck({
   onRecording: () => void
   onRecorded: (passed: boolean) => void
 }) {
-  const [endDate, setEndDate] = useState('')
-  const [recheckDate, setRecheckDate] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const text = RIGHT_TO_WORK_RECORDS[method]
-  const dates = passedDates(endDate, recheckDate)
-
-  async function record(passed: boolean) {
-    if (passed && 'error' in dates) {
-      setError(dates.error)
-      return
-    }
-    setBusy(true)
-    setError(null)
-    onRecording()
-    try {
-      await apolloClient.mutate<AdminRecordRightToWorkCheckMutation>({
-        mutation: AdminRecordRightToWorkCheck,
-        variables: {
-          userId,
-          passed,
-          method,
-          expiresAt: passed && !('error' in dates) ? dates.expiresAt : null,
-          recheckAt: passed && !('error' in dates) ? dates.recheckAt : null,
-        },
-      })
-      setEndDate('')
-      setRecheckDate('')
-      onRecorded(passed)
-    } catch (err) {
-      setError(rightToWorkErrorMessage(graphqlErrorMessage(err)))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const dateFields = (
-    <div className="grid-2">
-      <label className="field">
-        {text.endDateLabel}
-        <input
-          className="input"
-          type="date"
-          value={endDate}
-          onChange={(e) => {
-            setEndDate(e.target.value)
-            setError(null)
-          }}
-        />
-      </label>
-      <label className="field">
-        {text.recheckLabel}
-        <input
-          className="input"
-          type="date"
-          value={recheckDate}
-          onChange={(e) => {
-            setRecheckDate(e.target.value)
-            setError(null)
-          }}
-        />
-      </label>
-    </div>
-  )
+  const [dates, setDates] = useState(NO_DATES)
+  const recording = useRecordCheck({
+    userId,
+    method,
+    standing,
+    dates,
+    onDates: setDates,
+    onRecording,
+    onRecorded,
+  })
 
   return (
     <>
@@ -261,51 +201,16 @@ function RecordCheck({
             .{' '}
           </>
         ) : null}
-        {text.rule}
+        {RIGHT_TO_WORK_RECORDS[method].rule}
       </p>
-      {text.datesFold ? (
-        <details className="disclosure">
-          <summary>{text.datesFold}</summary>
-          {dateFields}
-        </details>
-      ) : (
-        dateFields
-      )}
-      {error ? (
+      <CheckDateFields recording={recording} />
+      {recording.error ? (
         <p className="banner banner-error" role="alert">
-          {error}
+          {recording.error}
         </p>
       ) : null}
       <div className="confirm-actions">
-        <ConfirmAction
-          label="Passed"
-          busyLabel="Saving…"
-          confirmText={
-            'error' in dates
-              ? dates.error
-              : recordQuestion({
-                  method,
-                  passed: true,
-                  expiresAt: dates.expiresAt,
-                  standing,
-                })
-          }
-          busy={busy}
-          onConfirm={() => void record(true)}
-        />
-        <ConfirmAction
-          danger
-          label="Failed"
-          busyLabel="Saving…"
-          confirmText={recordQuestion({
-            method,
-            passed: false,
-            expiresAt: null,
-            standing,
-          })}
-          busy={busy}
-          onConfirm={() => void record(false)}
-        />
+        <RecordButtons recording={recording} />
       </div>
     </>
   )

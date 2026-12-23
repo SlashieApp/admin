@@ -1,6 +1,7 @@
 'use client'
 
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 /** One of a few, side by side. The styles hide the words where only an icon fits. */
 export function Segmented<T extends string>({
@@ -13,7 +14,13 @@ export function Segmented<T extends string>({
   /** What is chosen here, for a screen reader. */
   label: string
   value: T
-  options: readonly { value: T; label: string; icon?: LucideIcon }[]
+  options: readonly {
+    value: T
+    label: string
+    icon?: LucideIcon
+    /** How many there are, after the words. */
+    count?: ReactNode
+  }[]
   onChange: (value: T) => void
   className?: string
 }) {
@@ -33,6 +40,7 @@ export function Segmented<T extends string>({
         >
           {option.icon ? <option.icon size={16} aria-hidden /> : null}
           <span className="tab-label">{option.label}</span>
+          {option.count}
         </button>
       ))}
     </div>

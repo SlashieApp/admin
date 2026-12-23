@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  birthDateParts,
   codeToCheck,
   formatBirthDate,
   formatShareCode,
@@ -13,6 +14,7 @@ import {
   rightToWorkInList,
   rightToWorkPanel,
   rightToWorkState,
+  waitingCheck,
   waitingCheckWords,
   type RightToWorkView,
 } from './rightToWork'
@@ -99,6 +101,22 @@ describe('rightToWorkPanel', () => {
   it('names the kind of renewal that waits, not the one on file', () => {
     expect(rightToWorkPanel(renewal('MANUAL_PASSPORT')).check).toBe(
       RIGHT_TO_WORK_CHECKS.MANUAL_PASSPORT,
+    )
+  })
+
+  it('does not ask for what has come, once the right has ended', () => {
+    const ended = check({ status: 'EXPIRED', method: 'SHARE_CODE' })
+    expect(rightToWorkPanel(ended).note).toBe(
+      'The right on record has ended. The worker has to send a share code or ask for a passport check.',
+    )
+    expect(
+      rightToWorkPanel({
+        ...ended,
+        pendingMethod: 'SHARE_CODE',
+        renewalPending: true,
+      }).note,
+    ).toBe(
+      'Check the code on gov.uk with the date of birth, then record the result. The right on record has ended.',
     )
   })
 
@@ -289,6 +307,13 @@ describe('formatting', () => {
     expect(formatBirthDate('1990-03-04T00:00:00.000Z')).toBe('4 March 1990')
     expect(formatBirthDate(null)).toBe('—')
   })
+
+  it('gives it in the three parts gov.uk asks for', () => {
+    expect(birthDateParts('1990-03-04T00:00:00.000Z')).toEqual([4, 3, 1990])
+    expect(birthDateParts(null)).toBeNull()
+    expect(birthDateParts('')).toBeNull()
+    expect(birthDateParts('soon')).toBeNull()
+  })
 })
 
 describe('passedDates', () => {
@@ -313,10 +338,19 @@ describe('passedDates', () => {
   })
 
   it('refuses dates that cannot be right', () => {
-    expect(passedDates('2026-12-01', '', NOW)).toHaveProperty('error')
-    expect(passedDates('2027-02-31', '', NOW)).toHaveProperty('error')
-    expect(passedDates('', '2027-02-01', NOW)).toHaveProperty('error')
-    expect(passedDates('2027-03-04', '2027-03-05', NOW)).toHaveProperty('error')
+    const field = 'field'
+    expect(passedDates('2026-12-01', '', NOW)).toHaveProperty(field, 'endDate')
+    expect(passedDates('2027-02-31', '', NOW)).toHaveProperty(field, 'endDate')
+    // It is the end date that is missing.
+    expect(passedDates('', '2027-02-01', NOW)).toHaveProperty(field, 'endDate')
+    expect(passedDates('2027-03-04', '2027-03-05', NOW)).toHaveProperty(
+      field,
+      'recheckDate',
+    )
+    expect(passedDates('2027-03-04', '2027-02-31', NOW)).toHaveProperty(
+      field,
+      'recheckDate',
+    )
   })
 })
 
@@ -331,5 +365,22 @@ describe('rightToWorkErrorMessage', () => {
     }
     expect(rightToWorkErrorMessage('RIGHT_TO_WORK_SHARE_CODE_WAITING')).toContain('share code')
     expect(rightToWorkErrorMessage('Network down')).toBe('Network down')
+  })
+})
+
+describe('waitingCheck', () => {
+  it('is the check that waits now, and says what the worker did', () => {
+    expect(waitingCheck(shareCodeWaiting)?.asked).toBe('Sent a share code')
+    expect(waitingCheck(passportWaiting)?.asked).toBe('Asked for a passport check')
+    expect(waitingCheck(renewal('SHARE_CODE'))?.askedAgain).toBe(
+      'Sent a new share code',
+    )
+  })
+
+  it('is null when nothing waits', () => {
+    expect(waitingCheck(null)).toBeNull()
+    expect(
+      waitingCheck(check({ status: 'VERIFIED', method: 'SHARE_CODE' })),
+    ).toBeNull()
   })
 })

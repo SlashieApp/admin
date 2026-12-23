@@ -8,12 +8,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { INBOX_PATHS } from '@/lib/inboxAddress'
 import {
   parseTaskListFilters,
   taskListPath,
   TASKS_PATH,
 } from '@/lib/taskList'
-import { parseUserListFilters } from '@/lib/userList'
 import type { WaitingCounts, WaitingKind } from '@/lib/waiting'
 
 export type NavItem = {
@@ -33,11 +33,12 @@ export const ADMIN_HOME = '/dashboard'
 export const DAILY_NAV: readonly NavItem[] = [
   { href: ADMIN_HOME, label: 'Home', icon: House },
   {
-    href: '/reports',
+    href: INBOX_PATHS.all,
     label: 'Inbox',
     icon: Inbox,
     waiting: ['reports', 'checks', 'feedback'],
-    also: ['/feedback'],
+    // A tab of the Inbox each.
+    also: [INBOX_PATHS.reports, INBOX_PATHS.checks, INBOX_PATHS.feedback],
   },
   { href: TASKS_PATH, label: 'Tasks', icon: ClipboardList },
   { href: '/users', label: 'People', icon: Users },
@@ -48,19 +49,6 @@ export const MORE_NAV: readonly NavItem[] = [
   { href: '/announcements', label: 'Announcements', icon: Megaphone },
   { href: '/ai-keys', label: 'AI keys', icon: KeyRound },
 ]
-
-/**
- * The open page as the menu sees it. The workers who wait for a check are a
- * filter of People, and one of the three lists of the Inbox.
- */
-export function navPath(
-  pathname: string,
-  params: Pick<URLSearchParams, 'get'>,
-): string {
-  const isCheckList =
-    pathname === '/users' && parseUserListFilters(params).rtw === 'waiting'
-  return isCheckList ? '/reports/checks' : pathname
-}
 
 export function isNavActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)

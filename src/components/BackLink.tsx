@@ -14,16 +14,24 @@ import { listMemory, stepBefore } from '@/lib/listMemory'
 export function BackLink({
   href,
   label,
+  onBack,
 }: {
   /** The list's own address, such as `/tasks`. */
   href: string
   label: string
+  /** The list is on this same page, so closing what is open shows it. */
+  onBack?: () => void
 }) {
   const router = useRouter()
 
   function onClick(event: MouseEvent<HTMLAnchorElement>) {
     // For another tab or window.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (onBack) {
+      event.preventDefault()
+      onBack()
+      return
+    }
     // One step back is that list, and the browser knows where on it we were.
     if (stepBefore() === event.currentTarget.href) {
       event.preventDefault()

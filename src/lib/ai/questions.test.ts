@@ -3,7 +3,22 @@ import { describe, expect, it } from 'vitest'
 import { ADMIN_MCP_TOOLS } from '@/server/mcp/tools'
 
 import { chatContext } from './context'
-import { analyseWorkerApplication } from './questions'
+import {
+  analyseFeedback,
+  analyseReport,
+  analyseWorkerApplication,
+  type AgentQuestion,
+} from './questions'
+
+/** The tools a question names. They have to exist, and change nothing. */
+function expectLookUpsOnly(question: AgentQuestion, atLeast: number) {
+  const named = question.text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []
+  const lookups = ADMIN_MCP_TOOLS.filter((tool) => tool.annotations.readOnlyHint)
+  expect(new Set(named).size).toBeGreaterThanOrEqual(atLeast)
+  for (const name of named) {
+    expect(lookups.map((tool) => tool.name)).toContain(name)
+  }
+}
 
 describe('chatContext', () => {
   const now = new Date('2026-12-22T23:30:00Z')
@@ -41,17 +56,41 @@ describe('analyseWorkerApplication', () => {
   })
 
   it('names only tools that exist, and none that changes anything', () => {
-    const named = question.text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []
-    const lookups = ADMIN_MCP_TOOLS.filter((tool) => tool.annotations.readOnlyHint)
-    expect(named.length).toBeGreaterThan(3)
-    for (const name of named) {
-      expect(lookups.map((tool) => tool.name)).toContain(name)
-    }
+    expectLookUpsOnly(question, 4)
   })
 
   it('covers profile, checks, history, reports and feedback', () => {
     for (const tool of ['get_user', 'get_worker_history', 'list_reports', 'list_feedback']) {
       expect(question.text).toContain(tool)
     }
+  })
+})
+
+describe('the questions about something in the Inbox', () => {
+  const report = analyseReport({
+    id: 'r1',
+    targetType: 'WORKER',
+    title: 'Wren Example',
+  })
+  const feedback = analyseFeedback({
+    id: 'f1',
+    category: 'BUG',
+    name: 'Mika Example',
+  })
+
+  it('work from the id, and leave the name out', () => {
+    expect(report.label).toBe('Look into the report about Wren Example')
+    expect(report.text).toContain('r1')
+    expect(report.text).toContain('WORKER')
+    expect(report.text).not.toContain('Wren')
+    expect(feedback.label).toBe('Look into the feedback from Mika Example')
+    expect(feedback.text).toContain('f1')
+    expect(feedback.text).toContain('BUG')
+    expect(feedback.text).not.toContain('Mika')
+  })
+
+  it('name only tools that exist, and none that changes anything', () => {
+    expectLookUpsOnly(report, 5)
+    expectLookUpsOnly(feedback, 2)
   })
 })

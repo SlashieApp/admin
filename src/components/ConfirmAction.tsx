@@ -16,6 +16,10 @@ type Props = {
   confirmText: string
   busy?: boolean
   danger?: boolean
+  /** The green button. A page has one. */
+  primary?: boolean
+  /** Called first. False: something has to be put right, so nothing is asked. */
+  canAsk?: () => boolean
   onConfirm: () => void
 }
 
@@ -31,6 +35,8 @@ export function ConfirmAction({
   confirmText,
   busy = false,
   danger = false,
+  primary = false,
+  canAsk,
   onConfirm,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -41,11 +47,13 @@ export function ConfirmAction({
     <>
       <button
         type="button"
-        className={danger ? 'btn btn-danger' : 'btn'}
+        className={
+          danger ? 'btn btn-danger' : primary ? 'btn btn-primary' : 'btn'
+        }
         aria-disabled={busy}
         aria-haspopup="dialog"
         onClick={() => {
-          if (!busy) setOpen(true)
+          if (!busy && (!canAsk || canAsk())) setOpen(true)
         }}
       >
         {busy ? busyLabel : label}

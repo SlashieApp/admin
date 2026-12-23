@@ -4,8 +4,8 @@
  * row. In this tab's memory only, as it holds people's names.
  */
 
-/** Enough for a few filters and pages back. The oldest go first. */
-const PAGES_KEPT = 12
+/** Enough for the Inbox, and a few filters and pages back. The oldest go first. */
+const PAGES_KEPT = 16
 
 export function createListMemory() {
   const addresses = new Map<string, string>()

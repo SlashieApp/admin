@@ -855,7 +855,7 @@ async function listUsers(client: AdminMcpClient, args: unknown) {
     q: optString(record, 'search'),
     disabled: disabled === true ? 'yes' : disabled === false ? 'no' : 'all',
     worker: isWorker === true ? 'yes' : isWorker === false ? 'no' : 'all',
-    rtw: optBoolean(record, 'rightToWorkWaiting') ? 'waiting' : 'all',
+    check: optBoolean(record, 'rightToWorkWaiting') ? 'waiting' : 'all',
     from: optDay(record, 'from'),
     to: optDay(record, 'to'),
     after: optString(record, 'after'),
