@@ -247,6 +247,51 @@ export function formatWhen(value: unknown): string {
   })
 }
 
+/** The same day of the month comes round again after a year. This is well before. */
+const YEAR_SAID_AFTER = 300 * 86_400_000
+
+/**
+ * A day, short enough for a list: "22 Dec". The year is said only for a day so
+ * far off that it could be read as another year's.
+ */
+export function shortDay(
+  value: unknown,
+  {
+    now = Date.now(),
+    weekday = false,
+    timeZone,
+  }: { now?: number; weekday?: boolean; timeZone?: string } = {},
+): string {
+  const date = value == null || value === '' ? null : new Date(String(value))
+  if (!date || Number.isNaN(date.getTime())) return ''
+  const far = Math.abs(date.getTime() - now) > YEAR_SAID_AFTER
+  return date
+    .toLocaleDateString('en-GB', {
+      weekday: weekday && !far ? 'short' : undefined,
+      day: 'numeric',
+      month: 'short',
+      year: far ? 'numeric' : undefined,
+      timeZone,
+    })
+    .replace(',', '')
+}
+
+/**
+ * How many nights lie between a time and now: "today" for this day's, whatever
+ * the hour, then "1 day". Empty when the time is not known.
+ */
+export function waitedWords(value: unknown, now: number = Date.now()): string {
+  const date = value == null || value === '' ? null : new Date(String(value))
+  if (!date || Number.isNaN(date.getTime())) return ''
+  // A day can have 23 or 25 hours, so the nights are rounded.
+  const nights = Math.round(
+    (new Date(now).setHours(0, 0, 0, 0) - date.setHours(0, 0, 0, 0)) /
+      86_400_000,
+  )
+  if (nights <= 0) return 'today'
+  return nights === 1 ? '1 day' : `${nights} days`
+}
+
 const AGO_STEPS: Array<[unit: Intl.RelativeTimeFormatUnit, seconds: number]> = [
   ['year', 365 * 86_400],
   ['month', 30 * 86_400],
@@ -271,10 +316,34 @@ export function formatAgo(value: unknown, now: number = Date.now()): string {
   return 'just now'
 }
 
+/** "£40", "£1,250", "£12.50": the amount as the website writes it. */
+export function moneyWords(
+  amount?: number | null,
+  currency?: string | null,
+): string {
+  if (amount == null || Number.isNaN(amount)) return '—'
+  try {
+    return new Intl.NumberFormat('en-GB', {
+      style: 'currency',
+      currency: currency ?? 'GBP',
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(amount)
+  } catch {
+    // Not a currency that the browser knows.
+    return formatMoney(amount, currency)
+  }
+}
+
 export function formatMoney(
   amount?: number | null,
   currency?: string | null,
 ): string {
   if (amount == null || Number.isNaN(amount)) return '—'
   return `${currency ?? ''} ${amount}`.trim()
+}
+
+/** "1 task", "10 tasks", "17 people". */
+export function countWords(count: number, one: string, many = `${one}s`): string {
+  return `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`
 }

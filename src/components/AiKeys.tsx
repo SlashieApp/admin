@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from 'react'
 
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
-import { DataTable, type DataColumn } from '@/components/DataTable'
+import { CardTable, type DataColumn } from '@/components/DataTable'
 import { Header } from '@/components/Header'
 import {
   AdminAiKeys,
@@ -331,7 +331,7 @@ export function AiKeys() {
           </p>
         ) : null}
         {listError && keys.length === 0 ? null : (
-          <DataTable
+          <CardTable
             rows={loading ? null : keys}
             columns={columns}
             rowKey={(key) => key.id}

@@ -14,6 +14,7 @@ import { Me } from '@/graphql/operations'
 import { isSlashieAdminEmail } from '@/lib/adminEmail'
 import { apolloClient } from '@/lib/apollo'
 import { clearAuthToken, getAuthToken, setAuthToken } from '@/lib/authCookie'
+import { listMemory } from '@/lib/listMemory'
 
 export type AdminUser = {
   id: string
@@ -30,6 +31,13 @@ type AuthContextValue = {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
+
+/** Nothing that was read for one person is left for the next. */
+async function forgetSession() {
+  clearAuthToken()
+  listMemory.forget()
+  await apolloClient.clearStore()
+}
 
 function toAdminUser(me: MeQuery['me'] | null | undefined): AdminUser | null {
   if (!me?.id || !me.email) return null
@@ -63,15 +71,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true)
     try {
       const next = await fetchMe()
-      if (!next) {
-        clearAuthToken()
-        await apolloClient.clearStore()
-      }
+      if (!next) await forgetSession()
       setUser(next)
       return next
     } catch {
-      clearAuthToken()
-      await apolloClient.clearStore()
+      await forgetSession()
       setUser(null)
       return null
     } finally {
@@ -96,8 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthToken(token)
     const next = await fetchMe()
     if (!next) {
-      clearAuthToken()
-      await apolloClient.clearStore()
+      await forgetSession()
       throw new Error('NOT_ADMIN')
     }
     setUser(next)
@@ -106,9 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
-    clearAuthToken()
+    void forgetSession()
     setUser(null)
-    void apolloClient.clearStore()
   }, [])
 
   const value = useMemo(

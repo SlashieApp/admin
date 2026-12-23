@@ -2,11 +2,15 @@
  * On a phone, Back closes what lies over the page first, and leaves the page
  * second. While something covers the page, the browser's history holds one more
  * step for the same address. Closing it another way takes that step back.
+ * Filters chosen in what covers the page go into that step: one visit to the
+ * filters is one step, whichever way they are closed.
  */
 export type StepHistory = {
   push: () => void
   back: () => void
   href: () => string
+  /** Puts an address in a new step, or in the one the browser is at. */
+  show: (path: string, sameStep: boolean) => void
 }
 
 export type BackStep = {
@@ -19,6 +23,11 @@ export type BackStep = {
    * take the place of the extra step, or Back would need two presses there.
    */
   follow: () => boolean
+  /**
+   * The page changes its own address. `sameStep` replaces the last step: Back
+   * then undoes a whole search, not one letter of it.
+   */
+  show: (path: string, sameStep?: boolean) => void
 }
 
 export function createBackStep(
@@ -29,6 +38,8 @@ export function createBackStep(
   let open: { close: () => void }[] = []
   /** The address the extra step was made for, while there is one. */
   let heldAt: string | null = null
+  /** The address the page put in the extra step since then. */
+  let shown: string | null = null
   let ownMove = false
   let waiting = false
 
@@ -45,6 +56,7 @@ export function createBackStep(
         // The page put something else in the address: that step is now its own.
         const same = heldAt === history.href()
         heldAt = null
+        shown = null
         if (!same) return
         ownMove = true
         history.back()
@@ -68,14 +80,22 @@ export function createBackStep(
         return
       }
       if (heldAt === null) return
+      // Back only closes what covers the page. What was chosen in it stays.
+      if (shown !== null) history.show(shown, false)
       heldAt = null
+      shown = null
       open.at(-1)?.close()
       settle()
     },
     follow() {
       const held = heldAt !== null
       heldAt = null
+      shown = null
       return held
+    },
+    show(path, sameStep = false) {
+      if (heldAt !== null) shown = path
+      history.show(path, heldAt !== null || sameStep)
     },
   }
 }
@@ -85,4 +105,9 @@ export const backStep = createBackStep({
   push: () => window.history.pushState(null, ''),
   back: () => window.history.back(),
   href: () => window.location.href,
+  // Nothing is asked of the web server, so a list starts loading at once.
+  show: (path, sameStep) => {
+    if (sameStep) window.history.replaceState(null, '', path)
+    else window.history.pushState(null, '', path)
+  },
 })

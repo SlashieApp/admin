@@ -5,7 +5,6 @@ import {
   filterFormSent,
   filterFormTarget,
   startFilterForm,
-  waitsForPause,
 } from './filterForm'
 
 describe('a filter bar and the address', () => {
@@ -76,16 +75,5 @@ describe('a filter bar and the address', () => {
   it('does nothing when the address has not changed', () => {
     const form = startFilterForm('/users')
     expect(filterFormSeen(form, '/users')).toBe(form)
-  })
-})
-
-describe('waitsForPause', () => {
-  it('waits for typing, and not for a menu or a tick box', () => {
-    expect(waitsForPause({ tagName: 'INPUT', type: 'search' })).toBe(true)
-    expect(waitsForPause({ tagName: 'INPUT', type: 'number' })).toBe(true)
-    // Each digit of a typed year is a whole date to the browser.
-    expect(waitsForPause({ tagName: 'INPUT', type: 'date' })).toBe(true)
-    expect(waitsForPause({ tagName: 'SELECT', type: 'select-one' })).toBe(false)
-    expect(waitsForPause({ tagName: 'INPUT', type: 'checkbox' })).toBe(false)
   })
 })

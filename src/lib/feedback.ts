@@ -1,3 +1,4 @@
+import { fieldReader, type FieldData } from '@/lib/filterFields'
 import {
   DEFAULT_TABLE_PAGE_SIZE,
   parseOptionalString,
@@ -231,13 +232,14 @@ export function feedbackFromApi(row: FeedbackApiPayload): FeedbackRow {
 
 /** Status mutations may return core fields only; keep list enrichment. */
 export function feedbackFiltersFromForm(
-  data: FormData,
+  data: FieldData,
   current: FeedbackListFilters,
 ): FeedbackListFilters {
+  const read = fieldReader(data)
   return {
     ...current,
-    status: parseFeedbackStatusFilter(String(data.get('status') ?? '')),
-    category: parseFeedbackCategoryFilter(String(data.get('category') ?? '')),
+    status: read('status', current.status, parseFeedbackStatusFilter),
+    category: read('category', current.category, parseFeedbackCategoryFilter),
     after: '',
   }
 }

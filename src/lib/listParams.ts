@@ -32,9 +32,16 @@ export function parseOptionalNumber(
   return Number.isFinite(parsed) ? parsed : null
 }
 
+/** An amount as people type it: "£1,250" is 1250. Null for anything else. */
+export function parseMoney(value: string | null | undefined): number | null {
+  const amount = parseOptionalNumber(value?.replace(/[£,\s]/g, ''))
+  return amount !== null && amount >= 0 ? amount : null
+}
+
+/** A day such as `2026-12-01`. A year half typed, such as 0202, is none yet. */
 export function parseDateInput(value: string | null | undefined): string {
   const raw = value?.trim() ?? ''
-  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : ''
+  return /^[1-9]\d{3}-\d{2}-\d{2}$/.test(raw) ? raw : ''
 }
 
 export function parseTriState(value: string | null | undefined): TriState {
@@ -89,16 +96,55 @@ export function sortRows<T>(
   )
 }
 
+export type Sort = { sort: string; dir: SortDir }
 
+/** The column pressed again turns round. `first` is how a column starts. */
 export function nextSort(
   currentSort: string,
   currentDir: SortDir,
   key: string,
-): { sort: string; dir: SortDir } {
+  first: SortDir = 'asc',
+): Sort {
   if (currentSort === key) {
     return { sort: key, dir: currentDir === 'desc' ? 'asc' : 'desc' }
   }
-  return { sort: key, dir: 'asc' }
+  return { sort: key, dir: first }
+}
+
+/** An order that a list offers by name. */
+export type ListOrder = Sort & { label: string }
+
+/**
+ * The order of a list. With no order in the address it is the API's own, the
+ * only one that covers every page: `own` is the column that shows it.
+ */
+export function sortInUse(filters: Sort, own: string): Sort {
+  return filters.sort ? filters : { sort: own, dir: 'desc' }
+}
+
+/** What goes in the address for an order: nothing for the API's own. */
+export function sortToKeep(order: Sort, own: string): Sort {
+  return order.sort === own && order.dir === 'desc'
+    ? { sort: '', dir: 'desc' }
+    : { sort: order.sort, dir: order.dir }
+}
+
+/** The name of an order. `By budget` for one that has no name of its own. */
+export function orderLabel(
+  orders: readonly ListOrder[],
+  { sort, dir }: Sort,
+  columns: readonly { sortKey?: string; header: string }[],
+): string {
+  const named = orders.find((order) => order.sort === sort && order.dir === dir)
+  if (named) return named.label
+  const column = columns.find((one) => one.sortKey === sort)
+  return `By ${(column?.header ?? sort).toLowerCase()}`
+}
+
+/** The same under the list, and whether it covers more than this page. */
+export function orderWords(label: string, isOwn: boolean): string {
+  const words = label.charAt(0).toLowerCase() + label.slice(1)
+  return isOwn ? words : `${words}, this page only`
 }
 
 export function setParam(

@@ -1,5 +1,7 @@
 import { TaskBudgetUnit, TaskPaymentMethod } from '@codegen/schema'
 
+import { moneyWords } from '@/lib/dossier'
+
 /** Longest custom unit the API takes (`INVALID_BUDGET_UNIT` beyond it). */
 export const CUSTOM_UNIT_MAX = 30
 
@@ -60,6 +62,34 @@ export function budgetUnitLabel(budget: BudgetUnitSource | undefined): string {
     return budget.customUnit?.trim() || UNIT_LABELS[TaskBudgetUnit.Custom]
   }
   return UNIT_LABELS[budget.unit as TaskBudgetUnit] ?? ''
+}
+
+/** The same units as they read after an amount: "£55 an hour". */
+const UNITS_AFTER_AMOUNT: Record<TaskBudgetUnit, string> = {
+  [TaskBudgetUnit.Total]: 'fixed',
+  [TaskBudgetUnit.PerHour]: 'an hour',
+  [TaskBudgetUnit.PerDay]: 'a day',
+  [TaskBudgetUnit.PerWeek]: 'a week',
+  [TaskBudgetUnit.PerVisit]: 'a visit',
+  [TaskBudgetUnit.PerItem]: 'an item',
+  [TaskBudgetUnit.Custom]: '',
+}
+
+/** A budget in a list: "£40" and "fixed". An open budget has no unit. */
+export function budgetWords(
+  budget:
+    | (BudgetUnitSource & { amount?: number | null; currency?: string | null })
+    | null
+    | undefined,
+): { amount: string; unit: string } {
+  if (budget?.amount == null) return { amount: OPEN_BUDGET_LABEL, unit: '' }
+  return {
+    amount: moneyWords(budget.amount, budget.currency),
+    unit:
+      budget.unit === TaskBudgetUnit.Custom
+        ? (budget.customUnit?.trim() ?? '')
+        : (UNITS_AFTER_AMOUNT[budget.unit as TaskBudgetUnit] ?? ''),
+  }
 }
 
 export function paymentMethodLabel(method: TaskPaymentMethod): string {

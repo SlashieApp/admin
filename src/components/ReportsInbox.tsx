@@ -1,17 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
-import {
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useSearchParams } from 'next/navigation'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 
-import { DataTable, type DataColumn } from '@/components/DataTable'
+import { CardTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { Header } from '@/components/Header'
 import { InboxTabs } from '@/components/InboxTabs'
@@ -19,8 +12,9 @@ import { TablePager } from '@/components/TablePager'
 import { UndoNotice } from '@/components/UndoNotice'
 import { formatWhen } from '@/lib/dossier'
 import { feedbackPreview } from '@/lib/feedback'
+import { filterOn, type Filter } from '@/lib/filterFields'
 import { showFilters } from '@/lib/filterForm'
-import { listPages } from '@/lib/listPages'
+import { listPages, toListTop } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import {
   listAdminReports,
@@ -56,20 +50,15 @@ export function ReportsInbox() {
 }
 
 function ReportsPanel({ filters }: { filters: ReportListFilters }) {
-  const router = useRouter()
-
-  const load = useCallback(
-    () =>
+  const { rows, setRows, nextCursor, busy, isOld, error, retry } =
+    useListPage<ReportRow>(reportsPath({ ...filters, sort: '' }), () =>
       listAdminReports({
         status: filters.status,
         targetType: filters.targetType,
         after: filters.after || null,
         first: filters.first,
       }),
-    [filters.status, filters.targetType, filters.after, filters.first],
-  )
-  const { rows, setRows, nextCursor, busy, error, retry } =
-    useListPage<ReportRow>(load)
+    )
 
   // The row stays where it is, so the next one does not move under the pointer.
   const { change, notice, closeNotice } = useStatusChange<
@@ -80,26 +69,27 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
     statusLabel: reportStatusLabel,
     rowLabel: taskTitle,
     onSaved: (saved) =>
-      setRows(
-        (current) =>
-          current && current.map((row) => (row.id === saved.id ? saved : row)),
+      setRows((current) =>
+        current.map((row) => (row.id === saved.id ? saved : row)),
       ),
   })
 
   /** A change starts at the first page again, unless it says which page. */
   function go(next: Partial<ReportListFilters>) {
-    router.push(reportsPath({ ...filters, after: '', ...next }))
+    showFilters(reportsPath({ ...filters, after: '', ...next }))
   }
 
   const pages = listPages({
     list: reportsPath({ ...filters, after: '', sort: '' }),
     after: filters.after,
     nextCursor,
-    show: (after) => go({ after }),
+    show: (after) => {
+      go({ after })
+      toListTop()
+    },
   })
 
   const visible = rows && sortReports(rows, filters)
-  const filterKey = reportFilterKey(filters)
 
   const columns: DataColumn<ReportRow>[] = [
     {
@@ -173,51 +163,23 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       </Header>
 
       <FilterToolbar
-        value={filterKey}
+        label="Reports"
+        value={reportFilterKey(filters)}
         read={(data) => {
           const next = reportFiltersFromForm(data, filters)
           return { value: reportFilterKey(next), path: reportsPath(next) }
         }}
-        onClear={
-          filterKey === reportsPath() ? undefined : () => showFilters(reportsPath())
-        }
-      >
-        <label className="field">
-          Status
-          <select className="input" name="status" defaultValue={filters.status}>
-            <option value="ALL">Any</option>
-            {REPORT_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {reportStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Type
-          <select
-            className="input"
-            name="targetType"
-            defaultValue={filters.targetType}
-          >
-            <option value="ALL">Any</option>
-            {REPORT_TARGET_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {reportTypeLabel(type)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </FilterToolbar>
+        filters={reportFilters(filters)}
+      />
 
-      <DataTable
+      <CardTable
         rows={visible}
         columns={columns}
         rowKey={(row) => row.id}
         sort={filters.sort}
         dir={filters.dir}
         onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
-        loading={busy}
+        loading={isOld}
         error={error}
         onRetry={retry}
         empty={
@@ -229,7 +191,8 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
         footer={
           <TablePager
             shown={visible?.length ?? 0}
-            fetched={rows?.length ?? 0}
+            words={busy ? 'loading…' : undefined}
+            waiting={isOld}
             pageSize={filters.first}
             onPageSize={(first) => go({ first })}
             {...pages}
@@ -240,6 +203,45 @@ function ReportsPanel({ filters }: { filters: ReportListFilters }) {
       <UndoNotice notice={notice} onClose={closeNotice} />
     </section>
   )
+}
+
+function reportFilters({ status, targetType }: ReportListFilters): Filter[] {
+  const statusLabel = status === 'ALL' ? null : reportStatusLabel(status)
+  const typeLabel = targetType === 'ALL' ? null : reportTypeLabel(targetType)
+  return [
+    {
+      name: 'Status',
+      on: filterOn([statusLabel, 'status']),
+      fields: [
+        {
+          kind: 'choice',
+          name: 'status',
+          label: 'Status',
+          value: status === 'ALL' ? '' : status,
+          options: REPORT_STATUSES.map((value) => ({
+            value,
+            label: reportStatusLabel(value),
+          })),
+        },
+      ],
+    },
+    {
+      name: 'Type',
+      on: filterOn([typeLabel, 'targetType']),
+      fields: [
+        {
+          kind: 'choice',
+          name: 'targetType',
+          label: 'Type',
+          value: targetType === 'ALL' ? '' : targetType,
+          options: REPORT_TARGET_TYPES.map((value) => ({
+            value,
+            label: reportTypeLabel(value),
+          })),
+        },
+      ],
+    },
+  ]
 }
 
 type ChangeReport = (row: ReportRow, next: ReportStatus) => Promise<boolean>

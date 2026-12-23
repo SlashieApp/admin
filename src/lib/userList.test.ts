@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
+import { orderLabel, sortInUse, sortToKeep } from './listParams'
 import {
-  moreUserFilters,
+  accountState,
   parseUserListFilters,
   RIGHT_TO_WORK_WAITING_PATH,
   sortUsers,
   toUserListQueryVariables,
   userFilterKey,
   userFiltersFromForm,
+  userFiltersOn,
   userListPath,
-  waitingCheckLabel,
+  userOrders,
   type UserListRow,
   usersEmptyMessage,
   usersIntro,
+  usersOwnOrder,
 } from './userList'
 
 function params(query: string) {
@@ -71,6 +74,68 @@ describe('sortUsers', () => {
   })
 })
 
+describe('the order of the people', () => {
+  const worker = (id: string, status: string, patch = {}) =>
+    user({
+      id,
+      email: `${id}@x.com`,
+      worker: {
+        id: `w-${id}`,
+        verification: {
+          rightToWork: {
+            status,
+            recheckDue: false,
+            renewalPending: false,
+            ...patch,
+          },
+        },
+      },
+    })
+
+  it('puts the checks an admin has to do first, and who is no worker last', () => {
+    const rows = [
+      user({ id: 'customer', email: 'c@x.com' }),
+      worker('verified', 'VERIFIED'),
+      worker('nothing', 'NOT_STARTED'),
+      worker('failed', 'FAILED'),
+      worker('waiting', 'PENDING', { pendingMethod: 'SHARE_CODE' }),
+      worker('ended', 'EXPIRED', { pendingMethod: 'SHARE_CODE' }),
+    ]
+    expect(
+      sortUsers(rows, parseUserListFilters(params('sort=rtw&dir=asc'))).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['waiting', 'ended', 'failed', 'nothing', 'verified', 'customer'])
+  })
+
+  it('offers the longest wait first only to those who look at the waiting list', () => {
+    const own = (query: string) => {
+      const filters = parseUserListFilters(params(query))
+      const order = sortInUse(filters, usersOwnOrder(filters))
+      return orderLabel(userOrders(filters), order, [])
+    }
+    expect(own('')).toBe('Newest first')
+    expect(own('rtw=waiting')).toBe('Longest wait first')
+    expect(own('rtw=waiting&sort=created')).toBe('Newest first')
+    expect(own('sort=name&dir=asc')).toBe('Name, A to Z')
+  })
+
+  it('keeps every order on offer in the address, but for the API\'s own', () => {
+    const paths = (query: string) => {
+      const filters = parseUserListFilters(params(query))
+      return userOrders(filters).map((one) =>
+        userListPath({ ...filters, ...sortToKeep(one, usersOwnOrder(filters)) }),
+      )
+    }
+    expect(paths('')[0]).toBe('/users')
+    expect(paths('rtw=waiting').slice(0, 2)).toEqual([
+      '/users?rtw=waiting',
+      '/users?rtw=waiting&sort=created',
+    ])
+    expect(new Set(paths('rtw=waiting')).size).toBe(6)
+  })
+})
+
 describe('userListPath', () => {
   it('uses /users and omits defaults', () => {
     expect(userListPath({})).toBe('/users')
@@ -94,12 +159,30 @@ describe('the filter bar on Users', () => {
     ).toBe('/users?q=pat&rtw=waiting')
   })
 
-  it('counts only the filters behind More', () => {
-    const count = (query: string) =>
-      moreUserFilters(parseUserListFilters(params(query)))
-    expect(count('q=pat&disabled=1&rtw=waiting')).toBe(0)
-    expect(count('worker=1')).toBe(1)
-    expect(count('worker=0&from=2026-12-01&to=2026-12-02')).toBe(3)
+  it('says every filter that is on, and which fields take it off', () => {
+    const on = (query: string) =>
+      Object.values(userFiltersOn(parseUserListFilters(params(query)))).flat()
+    // The search and who is shown are there for all to see.
+    expect(on('q=pat&worker=1&sort=name')).toEqual([])
+    expect(on('disabled=1&rtw=waiting&from=2001-12-01')).toEqual([
+      { words: '', fields: ['rtw'] },
+      { words: 'Disabled', fields: ['disabled'] },
+      { words: 'from 1 Dec 2001', fields: ['from', 'to'] },
+    ])
+    expect(on('disabled=0')).toEqual([{ words: 'Active', fields: ['disabled'] }])
+  })
+
+  it('takes a filter off by emptying its fields', () => {
+    const filters = parseUserListFilters(
+      params('q=pat&worker=1&disabled=1&rtw=waiting&from=2001-12-01'),
+    )
+    const data = new FormData()
+    for (const { fields } of Object.values(userFiltersOn(filters)).flat()) {
+      for (const field of fields) data.set(field, '')
+    }
+    expect(userListPath(userFiltersFromForm(data, filters))).toBe(
+      '/users?q=pat&worker=1',
+    )
   })
 
   // Otherwise the fields would start again while someone is typing in them.
@@ -115,6 +198,26 @@ describe('the filter bar on Users', () => {
       new URL(userListPath(asked), 'https://x.test').searchParams,
     )
     expect(userFilterKey(landed)).toBe(userFilterKey(asked))
+  })
+})
+
+describe('accountState', () => {
+  it('says when an account is stopped, leaving or both', () => {
+    const leaving = '2027-01-20T12:00:00.000Z'
+    expect(accountState({ disabled: false, deletionScheduledFor: null })).toEqual({
+      words: 'Active',
+      tone: 'plain',
+    })
+    expect(accountState({ disabled: true, deletionScheduledFor: null })).toEqual({
+      words: 'Disabled',
+      tone: 'bad',
+    })
+    expect(accountState({ disabled: false, deletionScheduledFor: leaving })).toEqual(
+      { words: 'Leaving', tone: 'warn' },
+    )
+    expect(accountState({ disabled: true, deletionScheduledFor: leaving })).toEqual(
+      { words: 'Disabled, leaving', tone: 'bad' },
+    )
   })
 })
 
@@ -181,28 +284,13 @@ describe('right to work waiting filter', () => {
     expect(usersEmptyMessage({ rtw: 'waiting' })).toBe(
       'No one is waiting for a check.',
     )
-    expect(usersEmptyMessage({ rtw: 'all' })).toBe('No users for this filter.')
+    expect(usersEmptyMessage({ rtw: 'all' })).toBe('No people for this filter.')
     expect(usersIntro({ rtw: 'waiting' })).toContain('Longest wait first')
   })
 
   it('covers both kinds of check a person does by hand', () => {
     expect(usersIntro({ rtw: 'waiting' })).toContain('share code')
     expect(usersIntro({ rtw: 'waiting' })).toContain('passport')
-  })
-
-  it('labels each worker with the kind of check that waits', () => {
-    const waiting = (pendingMethod: string | null) =>
-      user({
-        id: '1',
-        email: 'pat@x.com',
-        worker: { id: 'w1', verification: { rightToWork: { pendingMethod } } },
-      })
-    expect(waitingCheckLabel(waiting('SHARE_CODE'))).toBe('Share code')
-    expect(waitingCheckLabel(waiting('MANUAL_PASSPORT'))).toBe(
-      'British or Irish passport, manual check',
-    )
-    expect(waitingCheckLabel(waiting(null))).toBeNull()
-    expect(waitingCheckLabel(user({ id: '2', email: 'lee@x.com' }))).toBeNull()
   })
 
   it('gives the dashboard a link that turns the filter on', () => {

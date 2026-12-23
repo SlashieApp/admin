@@ -291,6 +291,7 @@ describe('admin MCP tools', () => {
       from: '2026-01-01',
       to: '',
       bbox: null,
+      view: 'list' as const,
       after: '',
       first: 10,
       sort: '',

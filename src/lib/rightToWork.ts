@@ -1,3 +1,6 @@
+import { waitedWords } from '@/lib/dossier'
+import type { StateTone } from '@/lib/stateTone'
+
 /**
  * A worker's right to work, checked by a person and recorded here (BE-158,
  * FE-646, BE-174). There are two ways: a Home Office share code, checked on
@@ -99,6 +102,52 @@ export const RIGHT_TO_WORK_STATES: Record<
   },
 }
 
+/**
+ * The same states in a list, after a dot. A row of two lines has no heading, so
+ * there the words also say what they are about.
+ */
+const IN_A_LIST: Record<
+  RightToWorkState,
+  { words: string; alone: string; tone: StateTone }
+> = {
+  nothingSent: { words: 'Nothing sent', alone: 'No check yet', tone: 'draft' },
+  waiting: { words: 'Waiting', alone: 'Check waiting', tone: 'warn' },
+  verified: { words: 'Verified', alone: 'Verified', tone: 'done' },
+  recheckDue: { words: 'Recheck due', alone: 'Recheck due', tone: 'warn' },
+  renewalWaiting: {
+    words: 'New check waiting',
+    alone: 'New check waiting',
+    tone: 'warn',
+  },
+  failed: { words: 'Failed', alone: 'Check failed', tone: 'bad' },
+  expired: { words: 'Expired', alone: 'Check expired', tone: 'bad' },
+}
+
+/** What a list shows for a worker's right to work. */
+export function rightToWorkInList(check: RightToWorkView | null | undefined) {
+  // A right can end while the check that renews it waits. That check is the work.
+  const state =
+    check?.status === 'EXPIRED' && check.pendingMethod
+      ? 'renewalWaiting'
+      : rightToWorkState(check)
+  return { state, ...IN_A_LIST[state] }
+}
+
+/**
+ * The check that waits and how long it has: "Share code, 1 day". Null for none.
+ * The API gives the date of a first check only, so a renewal has no days.
+ */
+export function waitingCheckWords(
+  check: RightToWorkView | null | undefined,
+  now?: number,
+): string | null {
+  const kind = checkOf(check?.pendingMethod)
+  if (!check || !kind) return null
+  const waited =
+    check.status === 'PENDING' ? waitedWords(check.submittedAt, now) : 'renewal'
+  return waited ? `${kind.short}, ${waited}` : kind.short
+}
+
 /** The API's `RightToWorkMethod`. */
 export type RightToWorkMethod = 'SHARE_CODE' | 'MANUAL_PASSPORT' | 'PASSPORT'
 
@@ -106,8 +155,10 @@ export type RightToWorkMethod = 'SHARE_CODE' | 'MANUAL_PASSPORT' | 'PASSPORT'
 export type RecordableMethod = Exclude<RightToWorkMethod, 'PASSPORT'>
 
 export type RightToWorkCheck = {
-  /** Names the kind of check, on the panel and in the waiting list. */
+  /** Names the kind of check on the panel. */
   label: string
+  /** The same in a list. */
+  short: string
   /** What to do while one waits. */
   waitingNote: string
   /** What the "sent" date is for this kind. */
@@ -118,17 +169,20 @@ export type RightToWorkCheck = {
 export const RIGHT_TO_WORK_CHECKS: Record<RightToWorkMethod, RightToWorkCheck> = {
   SHARE_CODE: {
     label: 'Share code',
+    short: 'Share code',
     waitingNote: 'Check the code on gov.uk with the date of birth, then record the result.',
     sentLabel: 'Sent',
   },
   MANUAL_PASSPORT: {
     label: 'British or Irish passport, manual check',
+    short: 'Passport',
     waitingNote:
       'Contact the worker and see the passport yourself. Compare it with the name and date of birth here, then record the result.',
     sentLabel: 'Asked for',
   },
   PASSPORT: {
     label: 'Passport, checked by the provider',
+    short: 'Passport',
     waitingNote: 'The provider is checking the passport. The result comes in by itself.',
     sentLabel: 'Sent',
   },

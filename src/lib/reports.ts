@@ -1,3 +1,4 @@
+import { fieldReader, type FieldData } from '@/lib/filterFields'
 import {
   DEFAULT_TABLE_PAGE_SIZE,
   parseOptionalString,
@@ -191,13 +192,18 @@ export function taskTitle(report: ReportRow): string {
 }
 
 export function reportFiltersFromForm(
-  data: FormData,
+  data: FieldData,
   current: ReportListFilters,
 ): ReportListFilters {
+  const read = fieldReader(data)
   return {
     ...current,
-    status: parseReportStatusFilter(String(data.get('status') ?? '')),
-    targetType: parseReportTargetTypeFilter(String(data.get('targetType') ?? '')),
+    status: read('status', current.status, parseReportStatusFilter),
+    targetType: read(
+      'targetType',
+      current.targetType,
+      parseReportTargetTypeFilter,
+    ),
     after: '',
   }
 }

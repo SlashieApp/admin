@@ -1,3 +1,5 @@
+import { backStep } from '@/lib/backStep'
+
 /**
  * The fields of a filter bar hold what a person is choosing. The address holds
  * what is applied. The bar writes the address itself, and the address also
@@ -42,24 +44,7 @@ export function filterFormSeen(form: FilterForm, value: string): FilterForm {
   return { ...form, value, sent: form.sent.slice(at + 1) }
 }
 
-/** Typed fields wait for a pause. A menu or a tick box is a finished choice. */
-export function waitsForPause(field: {
-  tagName: string
-  type?: string
-}): boolean {
-  return (
-    field.tagName === 'INPUT' &&
-    field.type !== 'checkbox' &&
-    field.type !== 'radio'
-  )
-}
-
-/**
- * Puts filters in the address. Nothing is asked of the web server, so the list
- * starts loading at once. `sameStep` replaces the last step in the browser's
- * history: Back undoes a whole search, not one letter of it.
- */
+/** Puts filters, an order or a view in the address (see `BackStep.show`). */
 export function showFilters(path: string, sameStep = false) {
-  if (sameStep) window.history.replaceState(null, '', path)
-  else window.history.pushState(null, '', path)
+  backStep.show(path, sameStep)
 }

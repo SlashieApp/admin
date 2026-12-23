@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
+import { filterWords } from './filterFields'
+import { sortToKeep } from './listParams'
 import {
-  moreTaskFilters,
+  mapSummary,
   parseTaskListFilters,
   sortTasks,
   TASK_BUDGET_TYPES,
+  TASK_ORDERS,
   TASK_STATUSES,
   taskBudgetTypeLabel,
   taskFilterKey,
   taskFiltersFromForm,
+  taskFiltersOn,
+  taskJobDay,
   taskListPath,
+  TASKS_OWN_ORDER,
+  taskState,
   taskStatusLabel,
+  taskTone,
   taskWhen,
   toTaskListQueryVariables,
   type TaskListRow,
@@ -153,6 +161,46 @@ describe('sortTasks', () => {
   })
 })
 
+describe('the order of the tasks', () => {
+  const order = (query: string, rows: TaskListRow[]) =>
+    sortTasks(rows, parseTaskListFilters(params(query))).map((row) => row.id)
+
+  it('puts an open budget and a job with no day last, both ways', () => {
+    const rows = [
+      task({ id: 'open', budget: null, datetime: { type: 'FLEXIBLE' } }),
+      task({ id: 'small', budget: { amount: 20 }, datetime: { date: '2026-12-24' } }),
+      task({ id: 'big', budget: { amount: 300 }, datetime: { date: '2026-12-28' } }),
+    ]
+    expect(order('sort=budget&dir=asc', rows)).toEqual(['small', 'big', 'open'])
+    expect(order('sort=budget', rows)).toEqual(['big', 'small', 'open'])
+    expect(order('sort=date&dir=asc', rows)).toEqual(['small', 'big', 'open'])
+    expect(order('sort=date', rows)).toEqual(['big', 'small', 'open'])
+  })
+
+  it('goes by the time of posting, and not only by the day', () => {
+    const rows = [
+      task({ id: 'noon', createdAt: '2026-12-22T12:00:00.000Z' }),
+      task({ id: 'one', createdAt: '2026-12-22T13:00:00.000Z' }),
+    ]
+    expect(order('sort=posted', rows)).toEqual(['one', 'noon'])
+    expect(order('sort=posted&dir=asc', rows)).toEqual(['noon', 'one'])
+  })
+
+  it('keeps every order on offer in the address, but for the API\'s own', () => {
+    const paths = TASK_ORDERS.map((one) =>
+      taskListPath(sortToKeep(one, TASKS_OWN_ORDER)),
+    )
+    expect(paths).toEqual([
+      '/tasks',
+      '/tasks?sort=posted&dir=asc',
+      '/tasks?sort=date&dir=asc',
+      '/tasks?sort=budget',
+      '/tasks?sort=views',
+      '/tasks?sort=title&dir=asc',
+    ])
+  })
+})
+
 describe('TASK_STATUSES', () => {
   it('matches the live TaskStatus enum (job completion lives on Order)', () => {
     expect(TASK_STATUSES).toEqual(['DRAFT', 'OPEN', 'AWARDED', 'CANCELLED'])
@@ -208,6 +256,32 @@ describe('words for a task', () => {
     expect(taskWhen({ date: 'next week' })).toBe('next week')
   })
 
+  it('says it short in a list, with the weekday', () => {
+    const now = Date.parse('2026-12-23T12:00:00.000Z')
+    const day = (when: Parameters<typeof taskJobDay>[0]) => taskJobDay(when, now)
+    expect(day({ type: 'EXACT', date: '2026-12-28' })).toBe('Mon 28 Dec')
+    expect(day({ type: 'BEFORE', date: '2027-01-08' })).toBe('Before 8 Jan')
+    expect(day({ type: 'EXACT', date: '2025-12-28' })).toBe('28 Dec 2025')
+    expect(day({ type: 'FLEXIBLE', date: null })).toBe('Flexible')
+    expect(day({ type: 'BEFORE', date: null })).toBe('Flexible')
+    expect(day(null)).toBe('')
+    expect(day({ date: 'next week' })).toBe('next week')
+  })
+
+  it('says the state of a task, and that it is suspended', () => {
+    const suspension = { bySlashie: false, posterSuspended: true }
+    expect(taskState({ status: 'OPEN' })).toBe('Open')
+    expect(taskState({ status: 'OPEN', suspension })).toBe('Open, suspended')
+    expect(TASK_STATUSES.map((status) => taskTone({ status }))).toEqual([
+      'draft',
+      'open',
+      'done',
+      'off',
+    ])
+    expect(taskTone({ status: 'AWARDED', suspension })).toBe('bad')
+    expect(taskTone({ status: 'ON_HOLD' })).toBe('plain')
+  })
+
   it('names each budget type', () => {
     expect(TASK_BUDGET_TYPES.map(taskBudgetTypeLabel)).toEqual([
       'Fixed price',
@@ -218,27 +292,65 @@ describe('words for a task', () => {
 })
 
 describe('the filter bar on Tasks', () => {
-  it('ignores what the bar does not own: the map, the page and the sort', () => {
+  it('ignores what the bar does not own: the view, the page and the sort', () => {
     const filters = parseTaskListFilters(
-      params('q=tap&status=OPEN&bbox=51,-1,52,0&after=c2&first=50&sort=title&dir=asc'),
+      params('q=tap&status=OPEN&view=map&after=c2&first=50&sort=title&dir=asc'),
     )
-    expect(filters.bbox).not.toBeNull()
+    expect(filters.view).toBe('map')
     expect(taskFilterKey(filters)).toBe('/tasks?q=tap&status=OPEN')
     expect(taskFilterKey(parseTaskListFilters(params('sort=title')))).toBe(
       '/tasks',
     )
   })
 
-  it('counts only the filters behind More', () => {
-    const count = (query: string) =>
-      moreTaskFilters(parseTaskListFilters(params(query)))
-    expect(count('q=tap&status=OPEN')).toBe(0)
-    expect(count('category=Plumbing&budgetMin=0')).toBe(2)
-    expect(
-      count(
-        'category=a&poster=b&budgetMin=1&budgetMax=2&budgetType=ONE_OFF&suspended=0&from=2026-12-01&to=2026-12-02',
+  it('says every filter that is on, and which fields take it off', () => {
+    const on = (query: string) =>
+      Object.values(taskFiltersOn(parseTaskListFilters(params(query)))).flat()
+    // The search is in its own field for all to see.
+    expect(on('q=tap&view=map&sort=title')).toEqual([])
+    expect(on('category=Plumbing&budgetMin=0')).toEqual([
+      { words: 'Plumbing', fields: ['category'] },
+      { words: 'from £0', fields: ['budgetMin', 'budgetMax'] },
+    ])
+    const all = on(
+      'status=OPEN&category=a&poster=b&budgetMin=1&budgetMax=2&budgetType=ONE_OFF&suspended=0&from=2001-12-01&to=2001-12-02&bbox=51,-1,52,0',
+    )
+    expect(all.map((part) => part.words)).toEqual([
+      'Open',
+      'not suspended',
+      'a',
+      '£1 to £2',
+      'fixed price',
+      '“b”',
+      '1 Dec 2001 to 2 Dec 2001',
+      'this area',
+    ])
+  })
+
+  it('takes a filter off by emptying its fields', () => {
+    const filters = parseTaskListFilters(
+      params(
+        'q=tap&status=OPEN&category=a&poster=b&budgetMin=1&budgetMax=2&budgetType=ONE_OFF&suspended=0&from=2001-12-01&to=2001-12-02&bbox=51,-1,52,0&view=map&after=c2',
       ),
-    ).toBe(8)
+    )
+    for (const { fields } of Object.values(taskFiltersOn(filters)).flat()) {
+      const data = new FormData()
+      for (const field of fields) data.set(field, '')
+      const left = taskFiltersFromForm(data, filters)
+      const before = Object.values(taskFiltersOn(filters)).flat().length
+      expect(Object.values(taskFiltersOn(left)).flat()).toHaveLength(before - 1)
+      expect(left).toMatchObject({ q: 'tap', view: 'map', after: '' })
+    }
+  })
+
+  it('reads as one line for each filter', () => {
+    const { status, budget } = taskFiltersOn(
+      parseTaskListFilters(
+        params('status=OPEN&suspended=1&budgetMin=1250&budgetType=PER_HOUR'),
+      ),
+    )
+    expect(filterWords('Status', status)).toBe('Status: Open, suspended')
+    expect(filterWords('Budget', budget)).toBe('Budget: from £1,250, per hour')
   })
 
   // Otherwise the fields would start again while someone is typing in them.
@@ -247,6 +359,7 @@ describe('the filter bar on Tasks', () => {
     { q: 'a&b=c?d#e', poster: ' pat@x.com ', category: 'Home & garden' },
     { budgetMin: '0', from: '2026-12-01', to: '0002-01-01', suspended: 'no' },
     { status: 'nope', budgetType: 'nope', budgetMax: 'abc' },
+    { budgetMin: '£1,250', budgetMax: '-4', bbox: '51,-1,52,0' },
   ])('reads back from the address what the fields asked for: %j', (fields) => {
     const data = new FormData()
     for (const [name, value] of Object.entries(fields)) data.set(name, value)
@@ -257,8 +370,10 @@ describe('the filter bar on Tasks', () => {
 })
 
 describe('taskFiltersFromForm', () => {
-  it('reads the toolbar fields and keeps sort from the current URL', () => {
-    const current = parseTaskListFilters(params('sort=title&dir=asc'))
+  it('reads the toolbar fields and keeps the rest of the current URL', () => {
+    const current = parseTaskListFilters(
+      params('sort=title&dir=asc&category=Plumbing&budgetMin=40&after=c2'),
+    )
     const data = new FormData()
     data.set('q', ' tap ')
     data.set('status', 'OPEN')
@@ -271,7 +386,52 @@ describe('taskFiltersFromForm', () => {
       suspended: 'no',
       sort: 'title',
       dir: 'asc',
+      // Not in the fields, so nobody changed them.
+      category: 'Plumbing',
+      budgetMin: 40,
+      after: '',
     })
+  })
+})
+
+describe('the map view', () => {
+  it('is in the address, and an area alone is a filter of the list', () => {
+    expect(taskListPath({ view: 'map', status: 'OPEN' })).toBe(
+      '/tasks?status=OPEN&view=map',
+    )
+    expect(parseTaskListFilters(params('view=map')).view).toBe('map')
+    // An address from before there was a map view.
+    expect(parseTaskListFilters(params('bbox=51,-1,52,0')).view).toBe('list')
+    expect(parseTaskListFilters(params('view=globe')).view).toBe('list')
+  })
+
+  it('asks for as many tasks as the API gives at once', () => {
+    expect(
+      toTaskListQueryVariables(
+        parseTaskListFilters(params('view=map&status=OPEN&first=50')),
+      ),
+    ).toEqual({ first: 100, filter: { status: ['OPEN'] } })
+  })
+
+  it('says how many tasks it shows, and how many have no place', () => {
+    const all = { placed: 9, shown: 9, isFirst: true, hasMore: false }
+    expect(mapSummary(all)).toBe('9 tasks')
+    expect(mapSummary({ ...all, placed: 1, shown: 1 })).toBe('1 task')
+    expect(mapSummary({ ...all, placed: 8 })).toBe('9 tasks, 1 with no place yet')
+    expect(mapSummary({ ...all, placed: 0, shown: 0 })).toBe('No tasks to show.')
+    expect(mapSummary({ ...all, placed: 0 })).toBe(
+      'None of these tasks has a place on the map.',
+    )
+  })
+
+  it('says when there are more tasks than it shows', () => {
+    const page = { placed: 97, shown: 100, hasMore: true }
+    expect(mapSummary({ ...page, isFirst: true })).toBe(
+      'The 100 newest tasks, 3 with no place yet',
+    )
+    expect(mapSummary({ ...page, isFirst: false })).toBe(
+      '100 tasks on this page, 3 with no place yet',
+    )
   })
 })
 

@@ -10,8 +10,10 @@ import {
   RIGHT_TO_WORK_CHECKS,
   rightToWorkCheckLabel,
   rightToWorkErrorMessage,
+  rightToWorkInList,
   rightToWorkPanel,
   rightToWorkState,
+  waitingCheckWords,
   type RightToWorkView,
 } from './rightToWork'
 
@@ -149,6 +151,61 @@ describe('rightToWorkCheckLabel', () => {
     )
     expect(rightToWorkCheckLabel(null)).toBeNull()
     expect(rightToWorkCheckLabel('SOMETHING_NEW')).toBeNull()
+  })
+})
+
+describe('a right to work in a list', () => {
+  it('says what it is about where no heading does', () => {
+    expect(rightToWorkInList(shareCodeWaiting)).toMatchObject({
+      words: 'Waiting',
+      alone: 'Check waiting',
+      tone: 'warn',
+    })
+    expect(rightToWorkInList(null)).toMatchObject({
+      words: 'Nothing sent',
+      alone: 'No check yet',
+      tone: 'draft',
+    })
+    expect(rightToWorkInList(check({ status: 'VERIFIED' })).tone).toBe('done')
+  })
+
+  it('shows the check that waits when the right on file has ended', () => {
+    const ended = check({ status: 'EXPIRED' })
+    expect(rightToWorkInList(ended).words).toBe('Expired')
+    expect(
+      rightToWorkInList({ ...ended, pendingMethod: 'SHARE_CODE' }).words,
+    ).toBe('New check waiting')
+  })
+
+  it('names the kind of check that waits, and for how long', () => {
+    const now = NOW.getTime()
+    const sent = (daysAgo: number, hour: number) =>
+      new Date(2026, 11, 16 - daysAgo, hour).toISOString()
+    const words = (view: RightToWorkView | null) => waitingCheckWords(view, now)
+    expect(words({ ...shareCodeWaiting, submittedAt: sent(1, 23) })).toBe(
+      'Share code, 1 day',
+    )
+    expect(words({ ...passportWaiting, submittedAt: sent(2, 9) })).toBe(
+      'Passport, 2 days',
+    )
+    expect(words({ ...passportWaiting, submittedAt: sent(0, 1) })).toBe(
+      'Passport, today',
+    )
+    expect(words(passportWaiting)).toBe('Passport')
+  })
+
+  it('never says the days of the first check for one that renews it', () => {
+    expect(
+      waitingCheckWords({
+        ...renewal('MANUAL_PASSPORT'),
+        submittedAt: '2026-01-01T09:00:00.000Z',
+      }),
+    ).toBe('Passport, renewal')
+  })
+
+  it('says nothing for someone who does not wait', () => {
+    expect(waitingCheckWords(null)).toBeNull()
+    expect(waitingCheckWords(check({ status: 'VERIFIED' }))).toBeNull()
   })
 })
 

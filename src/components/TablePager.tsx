@@ -1,9 +1,11 @@
 import { TABLE_PAGE_SIZES } from '@/lib/listParams'
 
+/** Under a list: what it shows, and the way to the rest of it. */
 export function TablePager({
   shown,
-  fetched,
+  words,
   pageSize,
+  waiting = false,
   hasNext,
   hasPrev,
   hasFirst,
@@ -13,8 +15,11 @@ export function TablePager({
   onPageSize,
 }: {
   shown: number
-  fetched: number
+  /** The order of what it shows, or that it loads: "newest first". */
+  words?: string
   pageSize: number
+  /** Another page is on its way, so it is not known yet what comes after it. */
+  waiting?: boolean
   hasNext: boolean
   /** False on the first page, and when the page before is not known. */
   hasPrev: boolean
@@ -22,50 +27,46 @@ export function TablePager({
   onNext: () => void
   onPrev: () => void
   onFirst: () => void
-  onPageSize: (size: number) => void
+  /** None where the size is set, as with the map. */
+  onPageSize?: (size: number) => void
 }) {
+  const button = (label: string, isThere: boolean, onPress: () => void) => (
+    <button
+      type="button"
+      className="btn"
+      disabled={!isThere}
+      aria-disabled={waiting || undefined}
+      onClick={waiting ? undefined : onPress}
+    >
+      {label}
+    </button>
+  )
+
   return (
     <div className="table-pager">
       <p className="meta">
-        Showing {shown}
-        {fetched !== shown ? ` of ${fetched} on this page` : ''}
+        Showing {shown} on this page{words ? ` · ${words}` : ''}
       </p>
       <div className="table-pager-controls">
-        <label className="field pager-size">
-          Page size
-          <select
-            className="input"
-            value={pageSize}
-            onChange={(event) => onPageSize(Number(event.target.value))}
-          >
-            {TABLE_PAGE_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-        </label>
-        {hasFirst ? (
-          <button type="button" className="btn" onClick={onFirst}>
-            First
-          </button>
+        {onPageSize ? (
+          <label className="pager-size">
+            <span>Page size</span>
+            <select
+              className="input"
+              value={pageSize}
+              onChange={(event) => onPageSize(Number(event.target.value))}
+            >
+              {TABLE_PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : null}
-        <button
-          type="button"
-          className="btn"
-          onClick={onPrev}
-          disabled={!hasPrev}
-        >
-          Previous
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={onNext}
-          disabled={!hasNext}
-        >
-          Next
-        </button>
+        {hasFirst ? button('First', true, onFirst) : null}
+        {button('Previous', hasPrev, onPrev)}
+        {button('Next', hasNext, onNext)}
       </div>
     </div>
   )

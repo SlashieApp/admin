@@ -1,4 +1,15 @@
-import { rightToWorkCheckLabel } from '@/lib/rightToWork'
+import {
+  dayRange,
+  fieldReader,
+  filterOn,
+  type FieldData,
+} from '@/lib/filterFields'
+import {
+  rightToWorkInList,
+  type RightToWorkState,
+  type RightToWorkView,
+} from '@/lib/rightToWork'
+import type { StateTone } from '@/lib/stateTone'
 import { isWorkerUser } from '@/lib/userInput'
 import {
   dayEndIso,
@@ -12,6 +23,7 @@ import {
   setParam,
   sortRows,
   triStateToParam,
+  type ListOrder,
   type SortDir,
   type TriState,
 } from '@/lib/listParams'
@@ -52,9 +64,7 @@ export type UserListRow = {
   profile?: { name?: string | null } | null
   worker?: {
     id?: string | null
-    verification?: {
-      rightToWork: { pendingMethod?: string | null }
-    } | null
+    verification?: { rightToWork: RightToWorkView } | null
   } | null
 }
 
@@ -72,17 +82,18 @@ const EMPTY_FILTERS: UserListFilters = {
 }
 
 export function userFiltersFromForm(
-  data: FormData,
+  data: FieldData,
   current: UserListFilters,
 ): UserListFilters {
+  const read = fieldReader(data)
   return {
     ...current,
-    q: String(data.get('q') ?? '').trim(),
-    disabled: parseTriState(String(data.get('disabled') ?? '')),
-    worker: parseTriState(String(data.get('worker') ?? '')),
-    rtw: parseRightToWorkFilter(String(data.get('rtw') ?? '')),
-    from: parseDateInput(String(data.get('from') ?? '')),
-    to: parseDateInput(String(data.get('to') ?? '')),
+    q: read('q', current.q, parseOptionalString),
+    disabled: read('disabled', current.disabled, parseTriState),
+    worker: read('worker', current.worker, parseTriState),
+    rtw: read('rtw', current.rtw, parseRightToWorkFilter),
+    from: read('from', current.from, parseDateInput),
+    to: read('to', current.to, parseDateInput),
     after: '',
   }
 }
@@ -143,11 +154,29 @@ export function userSortValue(row: UserListRow, key: string): unknown {
     case 'status':
       if (row.disabled) return 'disabled'
       return row.deletionScheduledFor ? 'leaving' : 'active'
+    case 'rtw':
+      // Someone who is not a worker has no check, and comes last.
+      return isWorkerUser(row) ? RIGHT_TO_WORK_ORDER.indexOf(checkState(row)) : null
     case 'created':
       return String(row.createdAt ?? '')
     default:
       return ''
   }
+}
+
+/** What an admin has to do comes first, and what is settled last. */
+const RIGHT_TO_WORK_ORDER: readonly RightToWorkState[] = [
+  'waiting',
+  'renewalWaiting',
+  'expired',
+  'recheckDue',
+  'failed',
+  'nothingSent',
+  'verified',
+]
+
+function checkState(row: UserListRow): RightToWorkState {
+  return rightToWorkInList(row.worker?.verification?.rightToWork).state
 }
 
 export function userListPath(filters: Partial<UserListFilters> = {}): string {
@@ -171,7 +200,7 @@ export function userListPath(filters: Partial<UserListFilters> = {}): string {
   return qs ? `/users?${qs}` : '/users'
 }
 
-/** The filters the bar owns. The page and the column sort are not in it. */
+/** The filters the bar owns. The page and the order are not in it. */
 export function userFilterKey(filters: UserListFilters): string {
   return userListPath({
     ...filters,
@@ -181,10 +210,60 @@ export function userFilterKey(filters: UserListFilters): string {
   })
 }
 
-/** How many filters behind More are on. */
-export function moreUserFilters(filters: UserListFilters): number {
-  return [filters.worker !== 'all', filters.from, filters.to].filter(Boolean)
-    .length
+/** What is on in each filter of the bar. The search says so itself. */
+export function userFiltersOn({ rtw, disabled, from, to }: UserListFilters) {
+  return {
+    waiting: filterOn([rtw === 'waiting' ? '' : null, 'rtw']),
+    account: filterOn([
+      disabled === 'all' ? null : disabled === 'yes' ? 'Disabled' : 'Active',
+      'disabled',
+    ]),
+    joined: filterOn([dayRange(from, to), 'from', 'to']),
+  }
+}
+
+/**
+ * The column that shows the API's own order: newest first. Those who wait for a
+ * check come longest wait first, and no column shows that.
+ */
+export function usersOwnOrder(filters: Pick<UserListFilters, 'rtw'>): string {
+  return filters.rtw === 'waiting' ? 'wait' : 'created'
+}
+
+const USER_ORDERS: readonly ListOrder[] = [
+  { label: 'Newest first', sort: 'created', dir: 'desc' },
+  { label: 'Oldest first', sort: 'created', dir: 'asc' },
+  { label: 'Name, A to Z', sort: 'name', dir: 'asc' },
+  { label: 'Name, Z to A', sort: 'name', dir: 'desc' },
+  { label: 'By right to work', sort: 'rtw', dir: 'asc' },
+]
+
+const LONGEST_WAIT_FIRST: ListOrder = {
+  label: 'Longest wait first',
+  sort: 'wait',
+  dir: 'desc',
+}
+
+/** What the list can be put in order by, where the columns have no room. */
+export function userOrders(
+  filters: Pick<UserListFilters, 'rtw'>,
+): readonly ListOrder[] {
+  return filters.rtw === 'waiting'
+    ? [LONGEST_WAIT_FIRST, ...USER_ORDERS]
+    : USER_ORDERS
+}
+
+/** An account in a list. Slashie can disable one, and a person can leave: also both. */
+export function accountState(
+  user: Pick<UserListRow, 'disabled' | 'deletionScheduledFor'>,
+): { words: string; tone: StateTone } {
+  const leaving = Boolean(user.deletionScheduledFor)
+  if (user.disabled) {
+    return { words: leaving ? 'Disabled, leaving' : 'Disabled', tone: 'bad' }
+  }
+  return leaving
+    ? { words: 'Leaving', tone: 'warn' }
+    : { words: 'Active', tone: 'plain' }
 }
 
 /** Users list with only workers whose right to work waits for a check. */
@@ -199,10 +278,5 @@ export function usersIntro(filters: Pick<UserListFilters, 'rtw'>): string {
 export function usersEmptyMessage(filters: Pick<UserListFilters, 'rtw'>): string {
   return filters.rtw === 'waiting'
     ? 'No one is waiting for a check.'
-    : 'No users for this filter.'
-}
-
-/** The kind of right to work check that waits for this worker, or null. */
-export function waitingCheckLabel(row: UserListRow): string | null {
-  return rightToWorkCheckLabel(row.worker?.verification?.rightToWork.pendingMethod)
+    : 'No people for this filter.'
 }

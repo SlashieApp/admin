@@ -1,4 +1,11 @@
-import { inWords } from '@/lib/dossier'
+import { countWords, inWords, moneyWords, shortDay } from '@/lib/dossier'
+import {
+  dayRange,
+  fieldReader,
+  filterOn,
+  rangeWords,
+  type FieldData,
+} from '@/lib/filterFields'
 import {
   bboxToParam,
   parseBBoxParam,
@@ -9,6 +16,7 @@ import {
   dayStartIso,
   DEFAULT_TABLE_PAGE_SIZE,
   parseDateInput,
+  parseMoney,
   parseOptionalNumber,
   parseOptionalString,
   parsePageSize,
@@ -17,6 +25,7 @@ import {
   setParam,
   sortRows,
   triStateToParam,
+  type ListOrder,
   type SortDir,
   type TriState,
 } from '@/lib/listParams'
@@ -25,7 +34,8 @@ import {
   toAdminTaskListVariables,
   type AdminTaskListVariables,
 } from '@/lib/search'
-import { isTaskSuspended, type TaskSuspensionState } from '@/lib/suspension'
+import type { StateTone } from '@/lib/stateTone'
+import { isTaskSuspended, type TaskSuspensionLike } from '@/lib/suspension'
 
 export const TASKS_PATH = '/tasks'
 
@@ -67,6 +77,28 @@ export function taskBudgetTypeLabel(
 ): string {
   return TASK_BUDGET_TYPE_LABELS[type]
 }
+
+const TASK_STATUS_TONES: Record<TaskStatusValue, StateTone> = {
+  DRAFT: 'draft',
+  OPEN: 'open',
+  AWARDED: 'done',
+  CANCELLED: 'off',
+}
+
+type TaskState = { status: string; suspension?: TaskSuspensionLike }
+
+/** The state of a task, in the list and on the map. Suspended comes first. */
+export function taskTone({ status, suspension }: TaskState): StateTone {
+  if (isTaskSuspended(suspension)) return 'bad'
+  return TASK_STATUS_TONES[status as TaskStatusValue] ?? 'plain'
+}
+
+/** "Open", or "Open, suspended". */
+export function taskState({ status, suspension }: TaskState): string {
+  const label = taskStatusLabel(status)
+  return isTaskSuspended(suspension) ? `${label}, suspended` : label
+}
+
 export type TaskStatusFilter = TaskStatusValue | 'ALL'
 export type TaskBudgetTypeFilter = (typeof TASK_BUDGET_TYPES)[number] | 'ALL'
 
@@ -82,12 +114,17 @@ export type TaskListFilters = {
   budgetType: TaskBudgetTypeFilter
   from: string
   to: string
+  /** One area of the map. */
   bbox: GeoBBox | null
+  view: 'list' | 'map'
   after: string
   first: number
   sort: string
   dir: SortDir
 }
+
+/** The map shows as many as the API gives at once. */
+export const TASKS_ON_MAP = 100
 
 type TaskWhen = {
   type?: string | null
@@ -116,15 +153,29 @@ export function taskWhen(when: TaskWhen | null | undefined): string {
   return time ? `${words}, ${time}` : words
 }
 
+/** The same, short enough for a list: "Mon 28 Dec". Empty when it is not known. */
+export function taskJobDay(
+  when: TaskWhen | null | undefined,
+  now: number = Date.now(),
+): string {
+  const day = when?.date?.trim()
+  const before = when?.type === 'BEFORE'
+  if (when?.type === 'FLEXIBLE' || (before && !day)) return 'Flexible'
+  if (!day) return ''
+  const words = shortDay(day, { now, weekday: !before, timeZone: 'UTC' }) || day
+  return before ? `Before ${words}` : words
+}
+
 export type TaskListRow = {
   id: string
   title: string
   /** Open-text categories (BE-79). */
   categories: readonly string[]
   status: string
+  createdAt?: unknown
   views?: number | null
   /** Null when the task is not suspended (BE-108). */
-  suspension?: TaskSuspensionState | null
+  suspension?: TaskSuspensionLike
   budget?: {
     amount?: number | null
     currency?: string | null
@@ -150,6 +201,7 @@ const EMPTY_FILTERS: TaskListFilters = {
   from: '',
   to: '',
   bbox: null,
+  view: 'list',
   after: '',
   first: DEFAULT_TABLE_PAGE_SIZE,
   sort: '',
@@ -173,21 +225,27 @@ export function parseTaskBudgetTypeFilter(
 }
 
 export function taskFiltersFromForm(
-  data: FormData,
+  data: FieldData,
   current: TaskListFilters,
 ): TaskListFilters {
+  const read = fieldReader(data)
   return {
     ...current,
-    q: String(data.get('q') ?? '').trim(),
-    status: parseTaskStatusFilter(String(data.get('status') ?? '')),
-    suspended: parseTriState(String(data.get('suspended') ?? '')),
-    category: String(data.get('category') ?? '').trim(),
-    poster: String(data.get('poster') ?? '').trim(),
-    budgetMin: parseOptionalNumber(String(data.get('budgetMin') ?? '')),
-    budgetMax: parseOptionalNumber(String(data.get('budgetMax') ?? '')),
-    budgetType: parseTaskBudgetTypeFilter(String(data.get('budgetType') ?? '')),
-    from: parseDateInput(String(data.get('from') ?? '')),
-    to: parseDateInput(String(data.get('to') ?? '')),
+    q: read('q', current.q, parseOptionalString),
+    status: read('status', current.status, parseTaskStatusFilter),
+    suspended: read('suspended', current.suspended, parseTriState),
+    category: read('category', current.category, parseOptionalString),
+    poster: read('poster', current.poster, parseOptionalString),
+    budgetMin: read('budgetMin', current.budgetMin, parseMoney),
+    budgetMax: read('budgetMax', current.budgetMax, parseMoney),
+    budgetType: read(
+      'budgetType',
+      current.budgetType,
+      parseTaskBudgetTypeFilter,
+    ),
+    from: read('from', current.from, parseDateInput),
+    to: read('to', current.to, parseDateInput),
+    bbox: read('bbox', current.bbox, parseBBoxParam),
     after: '',
   }
 }
@@ -207,6 +265,7 @@ export function parseTaskListFilters(
     from: parseDateInput(params.get('from')),
     to: parseDateInput(params.get('to')),
     bbox: parseBBoxParam(params.get('bbox')),
+    view: params.get('view') === 'map' ? 'map' : 'list',
     after: parseOptionalString(params.get('after')),
     first: parsePageSize(params.get('first')),
     sort: parseOptionalString(params.get('sort')),
@@ -219,7 +278,9 @@ export function toTaskListQueryVariables(
 ): AdminTaskListVariables {
   const vars = toAdminTaskListVariables(
     filters.q,
-    filters.first || DEFAULT_ADMIN_PAGE_SIZE,
+    filters.view === 'map'
+      ? TASKS_ON_MAP
+      : filters.first || DEFAULT_ADMIN_PAGE_SIZE,
   )
   const extras: NonNullable<AdminTaskListVariables['filter']> = {
     ...vars.filter,
@@ -257,14 +318,17 @@ export function taskSortValue(row: TaskListRow, key: string): unknown {
       return row.categories.join(', ')
     case 'poster':
       return row.poster?.profile?.name || row.poster?.email || ''
+    // An open budget and a job with no day come last, whichever way it is.
     case 'budget':
-      return row.budget?.amount ?? -1
+      return row.budget?.amount ?? null
     case 'suspended':
       return isTaskSuspended(row.suspension) ? 1 : 0
     case 'views':
       return row.views ?? 0
+    case 'posted':
+      return row.createdAt ? String(row.createdAt) : null
     case 'date':
-      return row.datetime?.date ?? ''
+      return row.datetime?.date || null
     default:
       return ''
   }
@@ -287,6 +351,7 @@ export function taskListPath(
   setParam(params, 'from', next.from)
   setParam(params, 'to', next.to)
   if (next.bbox) setParam(params, 'bbox', bboxToParam(next.bbox))
+  if (next.view === 'map') params.set('view', 'map')
   setParam(params, 'after', next.after)
   if (next.first !== DEFAULT_TABLE_PAGE_SIZE) {
     params.set('first', String(next.first))
@@ -297,27 +362,82 @@ export function taskListPath(
   return qs ? `${TASKS_PATH}?${qs}` : TASKS_PATH
 }
 
-/** The filters the bar owns. The map, the page and the column sort are not in it. */
+/** The filters the bar owns. The view, the page and the order are not in it. */
 export function taskFilterKey(filters: TaskListFilters): string {
   return taskListPath({
     ...filters,
-    bbox: null,
+    view: 'list',
     after: '',
     first: DEFAULT_TABLE_PAGE_SIZE,
     sort: '',
   })
 }
 
-/** How many filters behind More are on. */
-export function moreTaskFilters(filters: TaskListFilters): number {
-  return [
-    filters.category,
-    filters.poster,
-    filters.budgetMin != null,
-    filters.budgetMax != null,
-    filters.budgetType !== 'ALL',
-    filters.suspended !== 'all',
-    filters.from,
-    filters.to,
-  ].filter(Boolean).length
+function money(amount: number | null): string {
+  return amount === null ? '' : moneyWords(amount)
+}
+
+/** What is on in each filter of the bar. The search says so itself. */
+export function taskFiltersOn(filters: TaskListFilters) {
+  const { status, suspended, category, poster, budgetType } = filters
+  const { budgetMin, budgetMax, bbox } = filters
+  return {
+    status: filterOn(
+      [status === 'ALL' ? null : taskStatusLabel(status), 'status'],
+      [suspended === 'all' ? null : suspendedWords(suspended), 'suspended'],
+    ),
+    category: filterOn([category || null, 'category']),
+    budget: filterOn(
+      [rangeWords(money(budgetMin), money(budgetMax)), 'budgetMin', 'budgetMax'],
+      [
+        budgetType === 'ALL' ? null : taskBudgetTypeLabel(budgetType).toLowerCase(),
+        'budgetType',
+      ],
+    ),
+    poster: filterOn([poster ? `“${poster}”` : null, 'poster']),
+    posted: filterOn([dayRange(filters.from, filters.to), 'from', 'to']),
+    area: filterOn([bbox ? 'this area' : null, 'bbox']),
+  }
+}
+
+function suspendedWords(suspended: TriState): string {
+  return suspended === 'yes' ? 'suspended' : 'not suspended'
+}
+
+/** The column that shows the API's own order, newest first. */
+export const TASKS_OWN_ORDER = 'posted'
+
+/** What the list can be put in order by, where the columns have no room. */
+export const TASK_ORDERS: readonly ListOrder[] = [
+  { label: 'Newest first', sort: 'posted', dir: 'desc' },
+  { label: 'Oldest first', sort: 'posted', dir: 'asc' },
+  { label: 'Soonest job first', sort: 'date', dir: 'asc' },
+  { label: 'Highest budget first', sort: 'budget', dir: 'desc' },
+  { label: 'Most views first', sort: 'views', dir: 'desc' },
+  { label: 'Title, A to Z', sort: 'title', dir: 'asc' },
+]
+
+/** Under the map: how many of the tasks in the list are on it. */
+export function mapSummary({
+  placed,
+  shown,
+  isFirst,
+  hasMore,
+}: {
+  placed: number
+  /** With a place or without. */
+  shown: number
+  /** The first page of the list. */
+  isFirst: boolean
+  hasMore: boolean
+}): string {
+  if (shown === 0) return 'No tasks to show.'
+  if (placed === 0) return 'None of these tasks has a place on the map.'
+  const what = !isFirst
+    ? `${countWords(shown, 'task')} on this page`
+    : hasMore
+      ? `The ${shown} newest tasks`
+      : countWords(shown, 'task')
+  const none = shown - placed
+  return none > 0 ? `${what}, ${none} with no place yet` : what
 }

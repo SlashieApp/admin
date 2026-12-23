@@ -76,6 +76,7 @@ const TASK_LIST_FIELDS = gql`
     description
     categories
     status
+    createdAt
     views
     suspension {
       bySlashie
@@ -326,13 +327,17 @@ export const AdminUsers = gql`
         ...UserAdminFields
         worker {
           id
-          # Which kind of right to work check waits (BE-174).
+          # The state of their right to work, and which kind of check waits
+          # since when (BE-174). Never the share code or the date of birth.
           verification {
             complete
             rightToWork {
               status
               method
               pendingMethod
+              submittedAt
+              recheckDue
+              renewalPending
             }
           }
         }

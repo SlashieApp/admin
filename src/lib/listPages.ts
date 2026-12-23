@@ -39,6 +39,13 @@ export function pageBefore(
   return storage?.getItem(`${KEY}:${list}:${after}`) ?? null
 }
 
+/** Another page starts at its first row, wherever the pager of this one is. */
+export function toListTop() {
+  window.scrollTo(0, 0)
+  // Beside the map the list scrolls in its own card.
+  document.querySelector('.list-card')?.scrollTo(0, 0)
+}
+
 /** What the pager under a list offers, and where each button goes. */
 export function listPages({
   list,

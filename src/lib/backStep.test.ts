@@ -5,21 +5,38 @@ import { createBackStep } from './backStep'
 /** A browser with one page open, and what was asked of its history. */
 function browser() {
   const asked: string[] = []
+  /** The addresses in its history, the open one last. */
+  const steps = ['/tasks']
   const jobs: (() => void)[] = []
   let href = '/tasks'
   const step = createBackStep(
     {
-      push: () => asked.push('push'),
+      push: () => {
+        asked.push('push')
+        steps.push(href)
+      },
       back: () => asked.push('back'),
       href: () => href,
+      show: (path, sameStep) => {
+        if (sameStep) steps.pop()
+        steps.push(path)
+        href = path
+      },
     },
     (run) => jobs.push(run),
   )
   return {
     asked,
     step,
+    steps,
     goTo: (next: string) => {
       href = next
+    },
+    /** Someone pressed Back. */
+    goBack: () => {
+      steps.pop()
+      href = steps.at(-1) ?? ''
+      step.moved()
     },
     /** What the browser does once the click is over. */
     settle: () => {
@@ -108,6 +125,53 @@ describe('Back on a phone', () => {
     gone()
     settle()
     expect(asked).toEqual(['push'])
+  })
+
+  it('makes one step of all the filters chosen in a sheet', () => {
+    const { asked, step, steps, settle } = browser()
+    const gone = step.cover(() => {})
+    settle()
+    step.show('/tasks?status=OPEN')
+    step.show('/tasks?status=OPEN&suspended=1')
+    gone()
+    settle()
+    // No step is taken back: it holds what was chosen, and Back undoes it.
+    expect(asked).toEqual(['push'])
+    expect(steps).toEqual(['/tasks', '/tasks?status=OPEN&suspended=1'])
+  })
+
+  it('keeps what was chosen in a sheet when Back closes it', () => {
+    const { step, steps, settle, goBack } = browser()
+    const close = vi.fn(() => gone())
+    const gone = step.cover(close)
+    settle()
+    step.show('/tasks?status=OPEN')
+    goBack()
+    settle()
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(steps).toEqual(['/tasks', '/tasks?status=OPEN'])
+  })
+
+  it('does not bring a choice back later, once its sheet is gone', () => {
+    const { step, steps, settle, goBack } = browser()
+    const gone = step.cover(() => {})
+    settle()
+    step.show('/tasks?status=OPEN')
+    gone()
+    settle()
+    const again = step.cover(() => again())
+    settle()
+    goBack()
+    settle()
+    expect(steps).toEqual(['/tasks', '/tasks?status=OPEN'])
+  })
+
+  it('gives filters chosen on the page itself a step each, or the same one', () => {
+    const { step, steps } = browser()
+    step.show('/tasks?q=t')
+    step.show('/tasks?q=tap', true)
+    step.show('/tasks?q=tap&status=OPEN')
+    expect(steps).toEqual(['/tasks', '/tasks?q=tap', '/tasks?q=tap&status=OPEN'])
   })
 
   it('has nothing to do when nothing is open', () => {

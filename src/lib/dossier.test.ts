@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   activityFromDossier,
+  countWords,
   timelineBody,
   timelineTitle,
   displayName,
@@ -9,7 +10,10 @@ import {
   formatWhen,
   inWords,
   linkedWorkersFromDossier,
+  moneyWords,
   ordersNewestFirst,
+  shortDay,
+  waitedWords,
 } from './dossier'
 
 describe('formatWhen', () => {
@@ -43,11 +47,71 @@ describe('formatAgo', () => {
   })
 })
 
+describe('shortDay', () => {
+  const now = Date.parse('2026-12-22T12:00:00.000Z')
+  const day = (value: unknown, weekday = false) =>
+    shortDay(value, { now, weekday, timeZone: 'UTC' })
+
+  it('leaves the year out while the day can only be this one', () => {
+    expect(day('2026-12-18T09:00:00.000Z')).toBe('18 Dec')
+    expect(day('2027-01-08')).toBe('8 Jan')
+    expect(day('2026-12-28', true)).toBe('Mon 28 Dec')
+    expect(day('2025-12-28')).toBe('28 Dec 2025')
+    expect(day('2025-12-28', true)).toBe('28 Dec 2025')
+  })
+
+  it('is empty when it is not known', () => {
+    expect(day(null)).toBe('')
+    expect(day('')).toBe('')
+    expect(day('soon')).toBe('')
+  })
+})
+
+describe('waitedWords', () => {
+  const now = new Date(2026, 11, 22, 8, 0).getTime()
+  const waited = (...at: [number, number, number, number]) =>
+    waitedWords(new Date(...at).toISOString(), now)
+
+  it('counts the nights, not the hours', () => {
+    expect(waited(2026, 11, 22, 1)).toBe('today')
+    expect(waited(2026, 11, 21, 23)).toBe('1 day')
+    expect(waited(2026, 11, 20, 9)).toBe('2 days')
+    // Clocks went back on one of these nights.
+    expect(waited(2026, 9, 22, 9)).toBe('61 days')
+  })
+
+  it('never says a time that has not come yet, and says nothing without one', () => {
+    expect(waited(2026, 11, 23, 9)).toBe('today')
+    expect(waitedWords(null, now)).toBe('')
+    expect(waitedWords('soon', now)).toBe('')
+  })
+})
+
+describe('moneyWords', () => {
+  it('writes an amount as the website does', () => {
+    expect(moneyWords(40, 'GBP')).toBe('£40')
+    expect(moneyWords(1250)).toBe('£1,250')
+    expect(moneyWords(12.5, 'GBP')).toBe('£12.50')
+    expect(moneyWords(null)).toBe('—')
+    expect(moneyWords(40, 'nope')).toBe('nope 40')
+  })
+})
+
 describe('inWords', () => {
   it('turns an API value into words', () => {
     expect(inWords('CANCEL_REQUESTED')).toBe('Cancel requested')
     expect(inWords('OPEN')).toBe('Open')
     expect(inWords(null)).toBe('')
+  })
+})
+
+describe('countWords', () => {
+  it('counts one and many', () => {
+    expect(countWords(1, 'task')).toBe('1 task')
+    expect(countWords(0, 'task')).toBe('0 tasks')
+    expect(countWords(1250, 'task')).toBe('1,250 tasks')
+    expect(countWords(1, 'person', 'people')).toBe('1 person')
+    expect(countWords(17, 'person', 'people')).toBe('17 people')
   })
 })
 

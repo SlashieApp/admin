@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { DataTable, type DataColumn } from '@/components/DataTable'
+import { CardTable, type DataColumn } from '@/components/DataTable'
 import { FilterToolbar } from '@/components/FilterToolbar'
 import { Header } from '@/components/Header'
 import { InboxTabs } from '@/components/InboxTabs'
@@ -40,9 +40,10 @@ import {
   loadFeedbackSummary,
   updateAdminFeedbackStatus,
 } from '@/lib/feedbackInbox'
+import { filterOn, type Filter } from '@/lib/filterFields'
 import { showFilters } from '@/lib/filterForm'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
-import { listPages } from '@/lib/listPages'
+import { listPages, toListTop } from '@/lib/listPages'
 import { nextSort } from '@/lib/listParams'
 import { publicPageUrl } from '@/lib/publicLinks'
 import { useListPage } from '@/lib/useListPage'
@@ -57,25 +58,26 @@ export function FeedbackInbox() {
 }
 
 function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
-  const router = useRouter()
   const [summary, setSummary] = useState<FeedbackSummary | null>(null)
   const reduceMotion = usePrefersReducedMotion()
 
-  const load = useCallback(async () => {
-    const [list, counts] = await Promise.all([
-      listAdminFeedbacks({
-        status: filters.status,
-        category: filters.category,
-        after: filters.after || null,
-        first: filters.first,
-      }),
-      loadFeedbackSummary().catch(() => null),
-    ])
-    setSummary(counts)
-    return list
-  }, [filters.status, filters.category, filters.after, filters.first])
-  const { rows, setRows, nextCursor, busy, error, retry } =
-    useListPage<FeedbackRow>(load)
+  const { rows, setRows, nextCursor, busy, isOld, error, retry } =
+    useListPage<FeedbackRow>(
+      feedbackPath({ ...filters, id: null, sort: '' }),
+      async () => {
+        const [list, counts] = await Promise.all([
+          listAdminFeedbacks({
+            status: filters.status,
+            category: filters.category,
+            after: filters.after || null,
+            first: filters.first,
+          }),
+          loadFeedbackSummary().catch(() => null),
+        ])
+        setSummary(counts)
+        return list
+      },
+    )
   const open = useOpenRow<FeedbackRow>({
     id: filters.id,
     rows,
@@ -90,9 +92,8 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
     statusLabel: feedbackStatusLabel,
     rowLabel: submitterLabel,
     onSaved: (saved, previous) => {
-      setRows(
-        (current) =>
-          current && current.map((row) => (row.id === saved.id ? saved : row)),
+      setRows((current) =>
+        current.map((row) => (row.id === saved.id ? saved : row)),
       )
       open.replace(saved)
       setSummary((current) =>
@@ -103,14 +104,17 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
 
   /** A change starts at the first page again, unless it says which page. */
   function go(next: Partial<FeedbackListFilters>) {
-    router.push(feedbackPath({ ...filters, after: '', ...next }))
+    showFilters(feedbackPath({ ...filters, after: '', ...next }))
   }
 
   const pages = listPages({
     list: feedbackPath({ ...filters, id: null, after: '', sort: '' }),
     after: filters.after,
     nextCursor,
-    show: (after) => go({ after }),
+    show: (after) => {
+      go({ after })
+      toListTop()
+    },
   })
 
   const visible = rows && sortFeedbacks(rows, filters)
@@ -232,47 +236,17 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
       </nav>
 
       <FilterToolbar
+        label="Feedback"
         value={filterKey}
         read={(data) => {
           const next = feedbackFiltersFromForm(data, filters)
           return { value: feedbackFilterKey(next), path: feedbackPath(next) }
         }}
-        onClear={
-          filterKey === feedbackPath()
-            ? undefined
-            : () => showFilters(feedbackPath())
-        }
-      >
-        <label className="field">
-          Status
-          <select className="input" name="status" defaultValue={filters.status}>
-            <option value="ALL">Any</option>
-            {FEEDBACK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {feedbackStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Category
-          <select
-            className="input"
-            name="category"
-            defaultValue={filters.category}
-          >
-            <option value="ALL">Any</option>
-            {FEEDBACK_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {categoryLabel(category)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </FilterToolbar>
+        filters={feedbackFilters(filters)}
+      />
 
       <div className={filters.id ? 'layout-split has-selection' : undefined}>
-        <DataTable
+        <CardTable
           rows={visible}
           columns={columns}
           rowKey={(row) => row.id}
@@ -280,7 +254,7 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           sort={filters.sort}
           dir={filters.dir}
           onSort={(key) => go({ ...nextSort(filters.sort, filters.dir, key), after: filters.after })}
-          loading={busy}
+          loading={isOld}
           error={error}
           onRetry={retry}
           empty={
@@ -298,7 +272,8 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
           footer={
             <TablePager
               shown={visible?.length ?? 0}
-              fetched={rows?.length ?? 0}
+              words={busy ? 'loading…' : undefined}
+              waiting={isOld}
               pageSize={filters.first}
               onPageSize={(first) => go({ first })}
               {...pages}
@@ -323,6 +298,45 @@ function FeedbackPanel({ filters }: { filters: FeedbackListFilters }) {
       <UndoNotice notice={notice} onClose={closeNotice} />
     </section>
   )
+}
+
+function feedbackFilters({ status, category }: FeedbackListFilters): Filter[] {
+  const statusLabel = status === 'ALL' ? null : feedbackStatusLabel(status)
+  const kindLabel = category === 'ALL' ? null : categoryLabel(category)
+  return [
+    {
+      name: 'Status',
+      on: filterOn([statusLabel, 'status']),
+      fields: [
+        {
+          kind: 'choice',
+          name: 'status',
+          label: 'Status',
+          value: status === 'ALL' ? '' : status,
+          options: FEEDBACK_STATUSES.map((value) => ({
+            value,
+            label: feedbackStatusLabel(value),
+          })),
+        },
+      ],
+    },
+    {
+      name: 'Category',
+      on: filterOn([kindLabel, 'category']),
+      fields: [
+        {
+          kind: 'choice',
+          name: 'category',
+          label: 'Category',
+          value: category === 'ALL' ? '' : category,
+          options: FEEDBACK_CATEGORIES.map((value) => ({
+            value,
+            label: categoryLabel(value),
+          })),
+        },
+      ],
+    },
+  ]
 }
 
 const BESIDE_A_MESSAGE = new Set(['submitter', 'category', 'status', 'created'])

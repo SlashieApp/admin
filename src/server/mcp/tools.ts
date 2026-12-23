@@ -805,6 +805,7 @@ async function listTasks(client: AdminMcpClient, args: unknown) {
     from: optDay(record, 'from'),
     to: optDay(record, 'to'),
     bbox,
+    view: 'list',
     after: optString(record, 'after'),
     first: pageSize(record),
     sort: '',

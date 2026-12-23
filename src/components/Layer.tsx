@@ -22,14 +22,18 @@ import { useLayerLinks } from '@/lib/useLayerLinks'
 type Props = {
   open: boolean
   onClose: () => void
-  /** On a phone each of them is a sheet from the bottom, and the search is full screen. */
-  kind: 'question' | 'menu' | 'search'
+  /**
+   * On a phone each of them is a sheet from the bottom, and the search is full
+   * screen. On a wider screen a `sheet` still is one, and a `menu` and a `form`
+   * open under their button.
+   */
+  kind: 'question' | 'menu' | 'form' | 'sheet' | 'search'
   role?: 'alertdialog'
   /** What it is, when no heading in it says so. */
   label?: string
   labelledBy?: string
   describedBy?: string
-  /** The button a menu opens under. */
+  /** The button that a menu or a form opens under. */
   from?: RefObject<HTMLElement | null>
   /** `data-autofocus` marks what gets the focus. Else it is the first button. */
   children: ReactNode
@@ -91,7 +95,7 @@ export function Layer({
   }, [open])
 
   useLayoutEffect(() => {
-    if (!open || kind !== 'menu') return
+    if (!open || !from) return
     function place() {
       const button = from?.current?.getBoundingClientRect()
       const menu = panel.current
@@ -110,7 +114,7 @@ export function Layer({
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [open, kind, from])
+  }, [open, from])
 
   if (!drawn) return null
 
