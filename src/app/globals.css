@@ -976,7 +976,11 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
   max-height: none;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  /*
+   * Not `hidden`: that can still be scrolled, and the browser does so to show
+   * what gets the focus. A sheet would then jump to its place, not slide.
+   */
+  overflow: clip;
   border: 0;
   background-color: transparent;
   color: var(--text);
