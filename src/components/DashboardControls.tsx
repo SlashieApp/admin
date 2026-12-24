@@ -7,6 +7,7 @@ import {
   useOptimistic,
   useRef,
   useState,
+  useTransition,
   type ReactNode,
 } from 'react'
 
@@ -22,7 +23,6 @@ import {
   periodPath,
   type AdminOpsRange,
 } from '@/lib/opsRange'
-import { useServerTransition } from '@/lib/useServerTransition'
 import { sameCounts, type WaitingCounts } from '@/lib/waiting'
 import { useWaiting } from '@/lib/waitingCounts'
 
@@ -31,7 +31,7 @@ export function PeriodButton({ range }: { range: AdminOpsRange }) {
   const router = useRouter()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [isChanging, startChange] = useServerTransition()
+  const [isChanging, startChange] = useTransition()
   const [shown, setShown] = useOptimistic(range)
 
   function choose(next: AdminOpsRange) {
@@ -94,7 +94,7 @@ export function PeriodButton({ range }: { range: AdminOpsRange }) {
 /** Why a part of the page is not here. What did load stays while it is asked again. */
 export function RetryLoad({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const [isAsking, startAsking] = useServerTransition()
+  const [isAsking, startAsking] = useTransition()
   return (
     <LoadError
       busy={isAsking}
@@ -116,7 +116,7 @@ export function RefreshWhenBehind({
   counts: Partial<WaitingCounts>
 }) {
   const router = useRouter()
-  const [, startLoading] = useServerTransition()
+  const [, startLoading] = useTransition()
   const { counts: now } = useWaiting()
   const isBehind = now !== null && !sameCounts(counts, now)
   const changes = useAgentChanges()

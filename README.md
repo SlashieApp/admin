@@ -69,7 +69,6 @@ How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
 - **How Slashie is doing** compares a period with the one before: the last 7 or 30 days with the days before them, this month with the same part of last month, and last month with the month before it (`src/lib/opsRange.ts`). The period is in the address (`?range=LAST_30_DAYS`). The old numbers stay, dimmed, until the new ones are there.
 - **People on the website each day** has every day of the period, counted in London. A day without visitors is a 0. When the month before had no such day, it says so.
 - **It keeps up:** when the counts in the menu change, or Ask AI has changed something, the page is read again by itself.
-- **What waits for the server's answer** uses `useServerTransition` and not `useTransition`: the React in this Next.js version can miss the end of such a wait (the reason is in `src/lib/useServerTransition.ts`). It can go with an update of Next.js: 16.5.3 does not need it.
 
 ## The Inbox
 

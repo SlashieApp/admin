@@ -1,11 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { useTransition } from 'react'
 
 import { ErrorWords } from '@/components/ErrorWords'
 import { Header } from '@/components/Header'
 import { LoadError } from '@/components/LoadError'
-import { useServerTransition } from '@/lib/useServerTransition'
 
 /** In place of a page that broke. The menu, and a chat with Ask AI, are still there. */
 export default function PageBroke({
@@ -16,7 +16,7 @@ export default function PageBroke({
   reset: () => void
 }) {
   const router = useRouter()
-  const [isWaiting, start] = useServerTransition()
+  const [isWaiting, start] = useTransition()
 
   return (
     <section className="stack">
