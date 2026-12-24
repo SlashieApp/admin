@@ -18,3 +18,15 @@ export function slashieMarkSrc(): string {
 export function slashieFaviconSrc(): string {
   return '/images/slashie-mark.svg'
 }
+
+/** On the home screen of an iPhone, which takes no SVG and rounds the corners itself. */
+export function slashieAppleIconSrc(): string {
+  return '/images/app-icon-apple-180.png'
+}
+
+/*
+ * `--header-bg` and `--bg` in globals.css, for what a phone or a window draws
+ * round the panel. Change both.
+ */
+export const MENU_COLOR = '#0c1310'
+export const PAGE_COLOR = '#fafafa'

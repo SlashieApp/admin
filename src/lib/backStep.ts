@@ -31,7 +31,7 @@ export type BackStep = {
 }
 
 /** Longer than a browser takes for a step back. */
-const STEP_MS = 400
+export const STEP_MS = 400
 
 export function createBackStep(
   history: StepHistory,

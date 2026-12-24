@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
 import { AgentDrawer } from '@/components/ai/AgentDrawer'
+import { UpdateQuestion } from '@/components/NewVersion'
 import { BareMenu, BottomBar, SideMenu } from '@/components/SideMenu'
 import { NOTICES_ID } from '@/components/UndoNotice'
 import { useAgent, useIsAgentOpen } from '@/lib/ai/agent'
@@ -13,6 +14,7 @@ import { backStep } from '@/lib/backStep'
 import { readFolded, saveFolded } from '@/lib/foldedMenu'
 import { AGENT_BESIDE } from '@/lib/frame'
 import { watchKeyboard } from '@/lib/keyboard'
+import { useNewVersion } from '@/lib/newVersion'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 
@@ -31,6 +33,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null)
   // Drawn in the browser only, once it is known who is there, so it can be read.
   const [folded, setFolded] = useState(readFolded)
+  const isBehind = useNewVersion()
+  const [asksUpdate, setAsksUpdate] = useState(false)
+  const onUpdate = isBehind ? () => setAsksUpdate(true) : undefined
 
   // Its own page shows the same chat.
   const agent = open && pathname !== AGENT_PATH
@@ -78,7 +83,12 @@ export function Shell({ children }: { children: ReactNode }) {
       }}
     >
       <SkipLink inert={covered} />
-      <SideMenu inert={covered} folded={folded} onFold={fold} />
+      <SideMenu
+        inert={covered}
+        folded={folded}
+        onFold={fold}
+        onUpdate={onUpdate}
+      />
       <main
         ref={main}
         id={MAIN_ID}
@@ -89,12 +99,22 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="page">{children}</div>
       </main>
       {agent ? <AgentDrawer beside={hasRoom} /> : null}
-      <BottomBar inert={covered} />
+      <BottomBar inert={covered} onUpdate={onUpdate} />
       <div
         id={NOTICES_ID}
         className="notice-region"
         role="status"
         inert={covered}
+      >
+        {isBehind ? (
+          <p className="visually-hidden">
+            A new version is ready. Update is in the menu.
+          </p>
+        ) : null}
+      </div>
+      <UpdateQuestion
+        open={asksUpdate}
+        onClose={() => setAsksUpdate(false)}
       />
     </div>
   )

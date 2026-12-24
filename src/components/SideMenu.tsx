@@ -14,6 +14,7 @@ import { useRef, useState, type SyntheticEvent } from 'react'
 import { AgentButton } from '@/components/ai/AgentButton'
 import { BrandLogo, BrandMark } from '@/components/BrandLogo'
 import { Layer } from '@/components/Layer'
+import { UpdateButton, UpdateDot } from '@/components/NewVersion'
 import { SearchButton } from '@/components/QuickSearch'
 import { useAgent } from '@/lib/ai/agent'
 import { AGENT_PATH } from '@/lib/ai/context'
@@ -78,10 +79,13 @@ export function SideMenu({
   inert,
   folded,
   onFold,
+  onUpdate,
 }: {
   inert: boolean
   folded: boolean
   onFold: () => void
+  /** There while a newer version of the panel is out. */
+  onUpdate?: () => void
 }) {
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null)
 
@@ -123,8 +127,9 @@ export function SideMenu({
           ))}
         </nav>
         <div className="menu-foot">
+          {onUpdate ? <UpdateButton onPress={onUpdate} /> : null}
           <AgentButton />
-          <MoreButton />
+          <MoreButton onUpdate={onUpdate} />
           <button type="button" className="menu-row menu-fold" onClick={onFold}>
             {folded ? (
               <PanelLeftOpen size={18} aria-hidden />
@@ -197,7 +202,7 @@ function AccountButton() {
 }
 
 /** Where the menu has no room for its second group: under a finger, or on a short screen. */
-function MoreButton() {
+function MoreButton({ onUpdate }: { onUpdate?: () => void }) {
   const pathname = usePathname()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -216,6 +221,7 @@ function MoreButton() {
       >
         <Ellipsis size={18} aria-hidden />
         <span className="menu-label">More</span>
+        {onUpdate ? <UpdateDot /> : null}
       </button>
       <Layer
         open={open}
@@ -224,6 +230,7 @@ function MoreButton() {
         label="More pages and your account"
         from={button}
       >
+        <UpdateInMore onUpdate={onUpdate} onClose={() => setOpen(false)} />
         <MorePages />
         <Account />
       </Layer>
@@ -232,7 +239,13 @@ function MoreButton() {
 }
 
 /** On a phone: the pages for every day under the thumb, and the rest behind More. */
-export function BottomBar({ inert }: { inert: boolean }) {
+export function BottomBar({
+  inert,
+  onUpdate,
+}: {
+  inert: boolean
+  onUpdate?: () => void
+}) {
   const pathname = usePathname()
   const session = useAgent()
   const [open, setOpen] = useState(false)
@@ -264,6 +277,7 @@ export function BottomBar({ inert }: { inert: boolean }) {
       >
         <Ellipsis size={22} aria-hidden />
         <span className="bar-label">More</span>
+        {onUpdate ? <UpdateDot /> : null}
       </button>
       <Layer
         open={open}
@@ -271,6 +285,7 @@ export function BottomBar({ inert }: { inert: boolean }) {
         kind="menu"
         label="More pages and your account"
       >
+        <UpdateInMore onUpdate={onUpdate} onClose={() => setOpen(false)} />
         <MorePages />
         <button
           type="button"
@@ -286,6 +301,25 @@ export function BottomBar({ inert }: { inert: boolean }) {
         <Account />
       </Layer>
     </nav>
+  )
+}
+
+function UpdateInMore({
+  onUpdate,
+  onClose,
+}: {
+  onUpdate?: () => void
+  onClose: () => void
+}) {
+  if (!onUpdate) return null
+  return (
+    <UpdateButton
+      layer
+      onPress={() => {
+        onClose()
+        onUpdate()
+      }}
+    />
   )
 }
 

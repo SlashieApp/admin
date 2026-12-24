@@ -554,6 +554,36 @@ code,
   color: var(--header-text);
 }
 
+/* A newer version of the panel is out (`NewVersion`). */
+.menu-update {
+  color: var(--header-text);
+}
+
+.menu-update > svg {
+  color: var(--brand);
+}
+
+.layer-row.is-update > svg {
+  color: var(--focus);
+}
+
+/* On the corner of More, when that row is behind it. */
+.update-dot {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 8px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 2px var(--bg-elev);
+}
+
+.menu .update-dot {
+  background: var(--brand);
+  box-shadow: 0 0 0 2px var(--header-bg);
+}
+
 /* More has what the icons leave out: see the two shapes below. */
 .menu-more {
   display: none;
@@ -599,7 +629,8 @@ code,
     }
 
     .menu-second,
-    .menu-me {
+    .menu-me,
+    .menu-update {
       display: none;
     }
 
@@ -669,6 +700,7 @@ code,
   .menu-brand,
   .menu-second,
   .menu-me,
+  .menu-update,
   .menu-fold {
     display: none;
   }
@@ -6579,6 +6611,7 @@ button.agent-ask {
   .map-pin::before,
   .map-key::before,
   .home-legend > span::before,
+  .update-dot,
   .brand-logo {
     forced-color-adjust: none;
   }

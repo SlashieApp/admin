@@ -29,7 +29,7 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 
 **Home | Inbox | Tasks | People**, then **Announcements | AI keys**, and **Ask AI**, which opens the agent beside any page. The entries are in `src/lib/nav.ts`: a new page is one line there. `/` opens Home (an old link to `/` with task filters goes to the same filters on `/tasks`).
 
-- **The menu** has its words where the window is wide, icons where it is not (with the words under them for a finger), and on a phone it is a bar at the foot with the four daily pages and **More**. A wide menu can be folded; the browser remembers it.
+- **The menu** has its words where the window is wide, icons where it is not (with the words under them for a finger), and on a phone it is a bar at the foot with the four daily pages and **More**. A wide menu can be folded; the browser remembers it. When a new version of the panel is out, **Update** is in it (see [The installed app](#the-installed-app)).
 - **Search** (Ctrl K, or ⌘ K) finds people by name, email or id, tasks by title or id, and the pages of the panel. It opens with what was opened last, kept in the tab's memory only (`src/components/QuickSearch.tsx`). Its field and its rows are `FindBox`, which `PersonPicker` also uses, to pick one person instead of opening them.
 - **Inbox** is one list of what waits for a person (see [The Inbox](#the-inbox)). The number beside it is how many reports, right to work checks and feedback messages wait (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute).
 - **Back on a phone** closes what lies over the page first, and leaves the page second (`src/lib/backStep.ts`).
@@ -38,6 +38,15 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 - **A page that breaks** says so in its own place, with Try again, and the menu stays (`src/app/error.tsx`). When what is round the pages breaks, `src/app/global-error.tsx` brings a page of its own. Both give the words of the fault, small, for whoever has to mend it.
 
 `/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/users/[id]` is [one person](#a-person), and `/tasks/[id]` [one task](#a-task). `/announcements` sends a Slashie announcement to chosen people or cohorts (`?to=<user id>` starts with that person). `/ai` is the panel's own AI agent. `/ai-keys` and `/ai/keys` are the two tabs of [AI keys](#ai-keys).
+
+## The installed app
+
+The panel can be installed on a phone or a computer. It then opens like an app, without the bars of a browser. On an iPhone: Share, then Add to Home Screen. On Android and on a computer: Install, in Chrome or Edge. In Safari on a Mac: File, then Add to Dock.
+
+- **Its name, colours and icons** are in `src/app/manifest.ts`. The icons (`public/images/app-icon-*.png`) are `slashie-mark.svg` on the colour of the menu. The mark is smaller in the maskable ones, because Android cuts those to its own shape. The one with `apple` in its name is for an iPhone, which takes no SVG.
+- **Nothing is kept on the phone.** `public/sw.js` does one thing: when a page cannot be opened without a connection it says "You are offline", with Try again. It stores no page, no answer from the API and nothing anyone typed, and its test holds it to that. It runs in the installed app only (`src/lib/offlineWorker.ts`), as a browser has a page of its own for this.
+- **A new version:** an app can stay open for days and has no reload button. So the panel asks `/api/version` which build is live: when it opens, when someone comes back to it after a minute, and every half hour in view (`src/lib/newVersion.ts`). When that is another one, **Update** is in the menu, and on a phone behind **More**, which then has a green dot. It never loads by itself, as someone may be typing, and it asks first.
+- **No push messages** yet.
 
 ## Look
 
