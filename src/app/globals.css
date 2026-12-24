@@ -364,6 +364,11 @@ code,
     scroll-padding-block: 4.75rem calc(4.5rem + env(safe-area-inset-bottom));
   }
 
+  /* The name of what was opened can take three lines there. */
+  html:has(.head.is-record) {
+    scroll-padding-top: 6.25rem;
+  }
+
   /* No menu there, so the page itself keeps clear of the notch. */
   .page {
     --left: max(var(--gut), env(safe-area-inset-left));
@@ -910,12 +915,6 @@ code,
   gap: 16px;
 }
 
-.useful-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .section-head {
   display: flex;
   flex-wrap: wrap;
@@ -1298,6 +1297,37 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
   }
 }
 
+/* A photo is in the middle of any screen, clear of a phone's notch. */
+.layer.is-photo {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.is-photo .layer-panel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-self: center;
+  width: min(44rem, 100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  opacity: 0;
+  translate: 0 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.is-photo[open] .layer-panel {
+  opacity: 1;
+}
+
+.photo-view {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
 /* The search: all of a phone, or a box near the top of the window. */
 .is-search .layer-panel {
   display: flex;
@@ -1495,6 +1525,8 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
     max(20px, env(safe-area-inset-left));
   overflow: hidden auto;
   overscroll-behavior: contain;
+  /* All of a field that gets the focus comes into view, with its edge. */
+  scroll-padding-block: 16px;
 }
 
 .side-body > * {
@@ -1524,6 +1556,11 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
 .side-foot.is-leaving {
   border-color: var(--warn-line);
   background: var(--warn-soft);
+}
+
+/* Two short fields on a line, also with a scrollbar beside them. */
+.side-body .grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
 }
 
 @media (width >= 40em) {
@@ -1571,6 +1608,11 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
       opacity: 1;
       translate: 100% 0;
     }
+  }
+
+  .is-photo[open] .layer-panel {
+    opacity: 0;
+    translate: 0 0;
   }
 }
 
@@ -2308,13 +2350,19 @@ button.chip {
   overflow: clip;
 }
 
+/* A link can open the page at this one. */
+@media (width >= 40em) {
+  .card[tabindex] {
+    scroll-margin-top: 16px;
+  }
+}
+
 .card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  min-height: 3.25rem;
-  padding: 8px 16px;
+  padding: 14px 16px;
 }
 
 .card-head > svg {
@@ -2330,6 +2378,22 @@ button.chip {
 .card-beside {
   margin-left: auto;
   font-size: 0.8125rem;
+}
+
+.card-after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* The name of a part of it. */
+.card-sub {
+  padding: 12px 16px 10px;
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 /* It waits for us. */
@@ -2398,6 +2462,10 @@ button.chip {
 /* Nothing in it. */
 .card-none {
   padding: 14px 16px;
+}
+
+.card-head + .card-none {
+  padding-top: 0;
 }
 
 .card-about {
@@ -2471,6 +2539,7 @@ button.chip {
   font-weight: 500;
   overflow-wrap: anywhere;
   text-align: right;
+  text-wrap: balance;
 }
 
 /* Something to copy, with only the word to press. */
@@ -2594,6 +2663,61 @@ button.chip {
 
 .said-list p {
   overflow-wrap: anywhere;
+}
+
+.card-head + .said-list {
+  border-top: 1px solid var(--hair);
+}
+
+.said-list.is-priced > li {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+
+/* As they were typed, with their lines. */
+.said-words {
+  color: var(--muted);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+/* Someone in a card (`PersonLine`). */
+.person-line {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 0 16px 16px;
+  overflow-wrap: anywhere;
+}
+
+.person-end {
+  display: grid;
+  justify-items: end;
+  font-size: 0.8125rem;
+}
+
+/* A link beside what it is about, so it need not stand out. */
+.quiet-link {
+  color: inherit;
+  font-weight: 400;
+}
+
+@media (any-pointer: coarse) {
+  /* Each of the two links has its own 44, above and below their words. */
+  .person-line:has(.quiet-link) {
+    padding-bottom: 24px;
+  }
+
+  .person-line:has(.quiet-link) .said-who > .inline-link {
+    margin-block: -24px 0;
+    padding-block: 24px 0;
+  }
+
+  .person-line .quiet-link {
+    display: inline-block;
+    margin-block: 0 -24px;
+    padding-block: 0 24px;
+  }
 }
 
 /* What happened, newest first. */
@@ -2750,32 +2874,6 @@ button.chip {
   list-style: none;
 }
 
-/* Rows in a card. */
-.rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rows > li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 0;
-}
-
-.rows > li + li {
-  border-top: 1px solid var(--hair);
-}
-
-.rows > li:first-child {
-  padding-top: 0;
-}
-
-.rows > li:last-child {
-  padding-bottom: 0;
-}
-
 /* Facts: what it is on the left, and what it says on the right. */
 .kv {
   display: grid;
@@ -2805,40 +2903,36 @@ button.chip {
 }
 
 /*
- * Side by side where there is room, except for long ones (`is-rows`). A set
- * number to a line, and never one less in a wider window: the page gets narrower
- * where the menu gets its words, at 80em. 76.5rem is more than a page has before that.
+ * Side by side where there is room. A set number to a line, and never one less
+ * in a wider window: the page gets narrower where the menu gets its words, at
+ * 80em. 76.5rem is more than a page has before that.
  */
 @container main (width >= 40rem) {
-  .kv:not(.is-rows) {
+  .kv {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px 24px;
   }
 
-  .kv:not(.is-rows) > div {
+  .kv > div {
     display: block;
   }
 
   /* A button is taller than the line it stands on, and does not push it apart. */
-  .kv:not(.is-rows) .btn {
+  .kv .btn {
     margin-block: calc((1.25rem - var(--h)) / 2);
   }
 }
 
 @container main (width >= 52rem) {
-  .kv:not(.is-rows) {
+  .kv {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @container main (width >= 76.5rem) {
-  .kv:not(.is-rows) {
+  .kv {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-}
-
-.rows .kv {
-  margin-top: 4px;
 }
 
 /* Status, in words, on a soft colour. */
@@ -2867,13 +2961,6 @@ button.chip {
 .pill-bad {
   background: var(--danger-soft);
   color: var(--danger);
-}
-
-.pills {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
 }
 
 /* Something to know, in its place on the page. */
@@ -2923,6 +3010,16 @@ button.chip {
   margin-left: auto;
 }
 
+/* In a card it is a row of that card, and not one more card. */
+.card > .load-error {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.card > .load-error:first-child {
+  border-width: 0;
+}
+
 /* Buttons side by side, and what came of them on a line of its own. */
 .confirm-actions {
   display: flex;
@@ -2930,8 +3027,7 @@ button.chip {
   gap: 8px;
 }
 
-.confirm-actions > .action-result,
-.useful-links > .action-result {
+.confirm-actions > .action-result {
   flex-basis: 100%;
 }
 
@@ -3725,6 +3821,7 @@ button.chip {
 /* What can be done with it. All of that is in the menu beside it too. */
 .head-wide {
   display: none;
+  flex: none;
   gap: 8px;
 }
 
@@ -3732,6 +3829,220 @@ button.chip {
   .head-wide {
     display: flex;
   }
+}
+
+/* The facts to know first, right under the name (`Strip`). */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  /* The lines between them. */
+  background: var(--hair);
+}
+
+.strip > div {
+  position: relative;
+  min-width: 0;
+  padding: 11px 16px 12px;
+  background: var(--bg-elev);
+}
+
+.strip dt {
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.strip dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* A link in it can be pressed in all of its part. */
+.strip .inline-link {
+  position: static;
+}
+
+.strip .inline-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+@container main (width >= 34rem) {
+  .strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container main (width >= 58rem) {
+  .strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* What someone asked for: all of a title that the head cuts, and their words. */
+.whole-title,
+.asked-words {
+  max-width: calc(68ch + 32px);
+  padding: 0 16px 16px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.whole-title {
+  padding-bottom: 2px;
+  font-weight: 500;
+}
+
+.asked-words {
+  white-space: pre-wrap;
+}
+
+/* Three beside each other on a phone, and more where there is room. */
+.photos {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(9rem, (100% - 16px) / 3), 1fr)
+  );
+  gap: 8px;
+  margin: 0;
+  padding: 0 16px 16px;
+  list-style: none;
+}
+
+.photos button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-muted);
+}
+
+.photos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* So a white photo has an edge. */
+  outline: 1px solid rgb(10, 21, 18, 0.08);
+  outline-offset: -1px;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.photo-none {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 8px;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-align: center;
+}
+
+/* One of them, large. */
+.photo-large {
+  position: relative;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  background: var(--bg-muted);
+}
+
+/* Most of a phone, also for a photo that was taken upright. */
+@media (orientation: portrait) {
+  .photo-large {
+    aspect-ratio: 3 / 4;
+  }
+}
+
+.photo-large > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.photo-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.photo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* How far a booking is, in the four steps of the website. */
+.progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0 16px 14px;
+  list-style: none;
+}
+
+.progress > li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.progress > li::before {
+  content: '';
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.progress > .is-reached {
+  color: var(--text);
+}
+
+.progress > .is-reached::before {
+  background: var(--focus);
+}
+
+.progress > [aria-current] {
+  font-weight: 500;
+}
+
+.booking {
+  padding-bottom: 8px;
+}
+
+.booking > .person-line {
+  padding-bottom: 10px;
+}
+
+/* Their lines are as long as the words over them, not as the card. */
+.booking > .lines {
+  padding-inline: 16px;
+}
+
+.booking > .lines > div {
+  padding-inline: 0;
 }
 
 /* Under the name: what they are here, and how to reach them. */
@@ -4649,11 +4960,6 @@ html:has(.inbox-page[data-open]) {
       display: flex;
     }
   }
-}
-
-.task-description {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 /* Announcements: the form, and what people will see. */
@@ -5751,8 +6057,15 @@ html:has(.inbox-page[data-open]) {
   .card-foot,
   .card-actions,
   .card-more,
-  .lines-copy button {
+  .lines-copy button,
+  .whole-title {
     display: none;
+  }
+
+  /* All of the title, so it is not said again under it. */
+  .head.is-record h1 {
+    display: block;
+    overflow: visible;
   }
 
   .page:has(> .inbox-page) {

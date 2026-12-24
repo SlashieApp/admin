@@ -27,9 +27,9 @@ type Props = {
    * On a phone each of them is a sheet from the bottom, and the `search` and a
    * `side` are all of the screen. On a wider screen a `sheet` still is one, a
    * `menu` and a `form` open under their button, and a `side` comes in from the
-   * right.
+   * right. A `photo` is in the middle of any screen.
    */
-  kind: 'question' | 'menu' | 'form' | 'sheet' | 'side' | 'search'
+  kind: 'question' | 'menu' | 'form' | 'sheet' | 'side' | 'search' | 'photo'
   role?: 'alertdialog'
   /** What it is, when no heading in it says so. */
   label?: string
@@ -40,6 +40,9 @@ type Props = {
   /** `data-autofocus` marks what gets the focus. Else it is the first button. */
   children: ReactNode
 }
+
+/** They do not come from the bottom of a phone, so nothing pulls them down. */
+const WITHOUT_GRIP: readonly Props['kind'][] = ['search', 'side', 'photo']
 
 /** Long enough for the styles to take it away ("Layers" in globals.css). */
 const LEAVE_MS = 260
@@ -177,9 +180,7 @@ export function Layer({
       onSubmit={keepInside}
     >
       <div ref={panel} className="layer-panel">
-        {kind === 'search' || kind === 'side' ? null : (
-          <Grip onClose={onClose} />
-        )}
+        {WITHOUT_GRIP.includes(kind) ? null : <Grip onClose={onClose} />}
         {children}
       </div>
     </dialog>,

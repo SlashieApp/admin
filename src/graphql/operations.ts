@@ -209,6 +209,9 @@ const ADMIN_TASK_DOSSIER = gql`
         kind
         requestedByUserId
         requestedAt
+        proposedSlots {
+          start
+        }
       }
       rescheduleHistory {
         previousStart
@@ -224,6 +227,7 @@ const ADMIN_TASK_DOSSIER = gql`
       body
       createdAt
       actorUserId
+      actorLabel
       visibleToUserIds
       quoteId
       orderId
@@ -251,6 +255,18 @@ export const AdminTask = gql`
   query AdminTask($id: ID!) {
     adminTask(id: $id) {
       ...AdminTaskDossierFields
+    }
+  }
+`
+
+/** By itself: the API asks the file storage for them, which can fail. */
+export const AdminTaskPhotos = gql`
+  query AdminTaskPhotos($id: ID!) {
+    adminTask(id: $id) {
+      task {
+        id
+        images
+      }
     }
   }
 `

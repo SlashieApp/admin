@@ -4,14 +4,13 @@ import { TaskBudgetUnit, TaskPaymentMethod } from '@codegen/schema'
 
 import {
   TASK_BUDGET_UNITS,
-  budgetUnitLabel,
   budgetUnitOptionLabel,
   budgetWords,
   normalizePaymentMethods,
   paymentMethodsLabel,
 } from './taskBudget'
 
-describe('budget unit labels', () => {
+describe('budget units', () => {
   it('offers every unit the API has', () => {
     expect([...TASK_BUDGET_UNITS].sort()).toEqual(
       Object.values(TaskBudgetUnit).sort(),
@@ -22,22 +21,8 @@ describe('budget unit labels', () => {
   })
 
   it('uses the website wording', () => {
-    expect(budgetUnitLabel({ unit: 'TOTAL' })).toBe('Fixed price')
-    expect(budgetUnitLabel({ unit: 'PER_WEEK' })).toBe('Per week')
-    expect(budgetUnitLabel({ unit: 'PER_VISIT' })).toBe('Per visit')
-  })
-
-  it('shows a custom unit as typed', () => {
-    expect(budgetUnitLabel({ unit: 'CUSTOM', customUnit: ' per room ' })).toBe(
-      'per room',
-    )
-    expect(budgetUnitLabel({ unit: 'CUSTOM', customUnit: null })).toBe('Custom')
-  })
-
-  it('is empty with no budget or an unknown unit', () => {
-    expect(budgetUnitLabel(null)).toBe('')
-    expect(budgetUnitLabel(undefined)).toBe('')
-    expect(budgetUnitLabel({ unit: 'PER_MONTH' })).toBe('')
+    expect(budgetUnitOptionLabel(TaskBudgetUnit.Total)).toBe('Fixed price')
+    expect(budgetUnitOptionLabel(TaskBudgetUnit.PerWeek)).toBe('Per week')
   })
 })
 
@@ -79,9 +64,10 @@ describe('payment methods', () => {
 
   it('reads in plain words', () => {
     expect(paymentMethodsLabel(['BANK_TRANSFER', 'CASH', 'CARD'])).toBe(
-      'Cash, Bank transfer, Pay by card',
+      'Cash, bank transfer, pay by card',
     )
-    expect(paymentMethodsLabel([])).toBe('—')
-    expect(paymentMethodsLabel(null)).toBe('—')
+    expect(paymentMethodsLabel(['CARD'])).toBe('Pay by card')
+    expect(paymentMethodsLabel([])).toBe('')
+    expect(paymentMethodsLabel(null)).toBe('')
   })
 })

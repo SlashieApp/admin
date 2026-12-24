@@ -6,12 +6,14 @@ import {
   TaskStatus,
 } from '@codegen/schema'
 
+import { sameValues } from './keepEdits'
 import {
   CUSTOM_UNIT_MAX,
   TASK_BUDGET_UNITS,
   normalizePaymentMethods,
 } from './taskBudget'
 import { taskDescriptionText, taskDescriptionToStore } from './taskDescription'
+import type { FormProblem } from './useFormValues'
 
 export const TASK_STATUSES = Object.values(TaskStatus)
 
@@ -26,6 +28,7 @@ export type TaskEditFormValues = {
   locationAddress: string
   locationLat: string
   locationLng: string
+  /** Empty: the budget stays as it is. */
   budgetAmount: string
   budgetCurrency: Currency
   budgetUnit: TaskBudgetUnit
@@ -95,74 +98,195 @@ export function taskToFormValues(task: TaskEditSource): TaskEditFormValues {
   }
 }
 
-/**
- * What stops the form saving, or null. A task cannot be left with no payment
- * method, but an older one saved without any can still have its other fields
- * edited.
- */
-export function taskEditFormError(
+/** The API's limits for categories. */
+const CATEGORIES_MAX = 10
+const CATEGORY_LENGTH_MAX = 64
+
+/** "Plumbing, Leaky tap" → ["Plumbing", "Leaky tap"]. One said twice counts once, as in the API. */
+export function splitCategories(text: string): string[] {
+  const byKey = new Map<string, string>()
+  for (const part of text.split(',')) {
+    const category = part.trim().replace(/\s+/g, ' ')
+    const key = category.toLocaleLowerCase()
+    if (category && !byKey.has(key)) byKey.set(key, category)
+  }
+  return [...byKey.values()]
+}
+
+/** "£1,250.50" → 1250.5. A comma only parts thousands: "12,50" is no amount. */
+function amountIn(text: string): number | null {
+  const plain = text.replace(/[£$\s]/g, '')
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(plain)) return null
+  return Number(plain.replaceAll(',', '')) || null
+}
+
+/** Whether one of these fields says something else than what is saved. */
+function hasChanged(
   values: TaskEditFormValues,
-  task: TaskEditSource,
-): string | null {
-  const amount = Number.parseFloat(values.budgetAmount)
-  if (
-    Number.isFinite(amount) &&
-    amount > 0 &&
-    values.budgetUnit === TaskBudgetUnit.Custom
-  ) {
-    const custom = values.budgetCustomUnit.trim()
-    if (!custom) return 'Enter the custom unit, for example "per room".'
-    if (custom.length > CUSTOM_UNIT_MAX) {
-      return `Keep the custom unit to ${CUSTOM_UNIT_MAX} characters or fewer.`
+  saved: TaskEditFormValues,
+  fields: readonly (keyof TaskEditFormValues)[],
+): boolean {
+  const pick = (from: TaskEditFormValues) =>
+    fields.map((field) =>
+      typeof from[field] === 'string' ? from[field].trim() : from[field],
+    )
+  return !sameValues(pick(values), pick(saved))
+}
+
+const LOCATION = [
+  'locationName',
+  'locationAddress',
+  'locationLat',
+  'locationLng',
+] as const
+
+function budgetHasChanged(
+  values: TaskEditFormValues,
+  saved: TaskEditFormValues,
+): boolean {
+  const isCustom = values.budgetUnit === TaskBudgetUnit.Custom
+  return hasChanged(values, saved, [
+    'budgetAmount',
+    'budgetCurrency',
+    'budgetUnit',
+    ...(isCustom ? (['budgetCustomUnit'] as const) : []),
+  ])
+}
+
+/**
+ * What stops the form saving, with the field it is about, or null. Only what
+ * was changed is looked at: an older task that lacks something, such as a way to
+ * pay, can still have the rest of it edited.
+ */
+export function taskEditProblem(
+  values: TaskEditFormValues,
+  saved: TaskEditFormValues,
+): FormProblem | null {
+  if (hasChanged(values, saved, ['title']) && !values.title.trim()) {
+    return { field: 'title', text: 'Enter a title.' }
+  }
+  if (hasChanged(values, saved, ['categories'])) {
+    const text = categoriesProblem(splitCategories(values.categories))
+    if (text) return { field: 'categories', text }
+  }
+  if (hasChanged(values, saved, LOCATION)) {
+    if (!values.locationName.trim()) {
+      return { field: 'locationName', text: 'Enter a name for the place.' }
+    }
+    if (!isWithin(values.locationLat, 90)) {
+      return {
+        field: 'locationLat',
+        text: 'Enter a latitude, a number from -90 to 90.',
+      }
+    }
+    if (!isWithin(values.locationLng, 180)) {
+      return {
+        field: 'locationLng',
+        text: 'Enter a longitude, a number from -180 to 180.',
+      }
     }
   }
-  const hadPaymentMethods =
-    normalizePaymentMethods(task.paymentMethods).length > 0
-  if (hadPaymentMethods && values.paymentMethods.length === 0) {
-    return 'Tick at least one payment method.'
+  if (budgetHasChanged(values, saved)) {
+    const problem = budgetProblem(values, saved)
+    if (problem) return problem
+  }
+  if (saved.paymentMethods.length > 0 && values.paymentMethods.length === 0) {
+    return {
+      field: 'paymentMethods',
+      text: 'Tick at least one payment method.',
+    }
   }
   return null
 }
 
-/** "Plumbing, Leaky tap" → ["Plumbing", "Leaky tap"]; the API trims, dedupes and checks 1 to 10. */
-export function splitCategories(text: string): string[] {
-  return text
-    .split(',')
-    .map((category) => category.trim())
-    .filter(Boolean)
+function categoriesProblem(categories: readonly string[]): string | null {
+  if (categories.length === 0) return 'Enter at least one category.'
+  if (categories.some((one) => one.length > CATEGORY_LENGTH_MAX)) {
+    return `Keep each category to ${CATEGORY_LENGTH_MAX} characters or fewer.`
+  }
+  return categories.length > CATEGORIES_MAX
+    ? `Enter ${CATEGORIES_MAX} categories or fewer.`
+    : null
 }
 
-/** `task` is the one being edited, as the API gave it. */
+/** `Number('')` would be 0. */
+function isWithin(text: string, limit: number): boolean {
+  return text.trim() !== '' && Math.abs(Number(text)) <= limit
+}
+
+function budgetProblem(
+  values: TaskEditFormValues,
+  saved: TaskEditFormValues,
+): FormProblem | null {
+  if (!values.budgetAmount.trim()) {
+    // Emptied, it stays as it is. But then nothing else about it can change.
+    const { budgetCurrency, budgetUnit, budgetCustomUnit } = saved
+    const rest = { ...values, budgetCurrency, budgetUnit, budgetCustomUnit }
+    return sameValues(rest, values)
+      ? null
+      : {
+          field: 'budgetAmount',
+          text: 'Enter an amount too. Without one the budget stays as it is.',
+        }
+  }
+  if (!amountIn(values.budgetAmount)) {
+    return {
+      field: 'budgetAmount',
+      text: 'Enter an amount above 0, or leave it empty to keep the budget as it is.',
+    }
+  }
+  if (values.budgetUnit !== TaskBudgetUnit.Custom) return null
+  const custom = values.budgetCustomUnit.trim()
+  if (!custom) {
+    return {
+      field: 'budgetCustomUnit',
+      text: 'Enter the custom unit, for example "per room".',
+    }
+  }
+  return custom.length > CUSTOM_UNIT_MAX
+    ? {
+        field: 'budgetCustomUnit',
+        text: `Keep the custom unit to ${CUSTOM_UNIT_MAX} characters or fewer.`,
+      }
+    : null
+}
+
+/**
+ * Only what was changed: the API leaves the rest as it is. Sending all of it
+ * would put back what the person who posted it changed in the meantime.
+ */
 export function buildAdminUpdateTaskInput(
   values: TaskEditFormValues,
-  task: TaskEditSource,
+  /** As the form had them when nothing was typed yet. */
+  saved: TaskEditFormValues,
 ): AdminUpdateTaskInput {
-  const lat = Number.parseFloat(values.locationLat)
-  const lng = Number.parseFloat(values.locationLng)
-  const amount = Number.parseFloat(values.budgetAmount)
-
-  const input: AdminUpdateTaskInput = {
-    title: values.title.trim(),
-    categories: splitCategories(values.categories),
-    status: values.status,
-  }
+  const input: AdminUpdateTaskInput = {}
+  if (hasChanged(values, saved, ['title'])) input.title = values.title.trim()
 
   // The form holds the words without their formatting. Sent back unchanged,
   // they would take the bold and the lists out of the description.
-  if (values.description.trim() !== taskDescriptionText(task.description)) {
+  if (hasChanged(values, saved, ['description'])) {
     input.description = taskDescriptionToStore(values.description)
   }
+  if (values.status !== saved.status) input.status = values.status
 
-  if (Number.isFinite(lat) && Number.isFinite(lng) && values.locationName.trim()) {
+  const categories = splitCategories(values.categories)
+  if (!sameValues(categories, splitCategories(saved.categories))) {
+    input.categories = categories
+  }
+
+  if (hasChanged(values, saved, LOCATION)) {
+    const name = values.locationName.trim()
     input.location = {
-      lat,
-      lng,
-      name: values.locationName.trim(),
-      address: values.locationAddress.trim() || values.locationName.trim(),
+      lat: Number(values.locationLat),
+      lng: Number(values.locationLng),
+      name,
+      address: values.locationAddress.trim() || name,
     }
   }
 
-  if (Number.isFinite(amount) && amount > 0) {
+  const amount = amountIn(values.budgetAmount)
+  if (amount && budgetHasChanged(values, saved)) {
     input.budget = {
       amount,
       currency: values.budgetCurrency,
@@ -173,9 +297,47 @@ export function buildAdminUpdateTaskInput(
     }
   }
 
-  // An empty list is refused by the API; none ticked leaves the task as it is.
-  const paymentMethods = normalizePaymentMethods(values.paymentMethods)
-  if (paymentMethods.length > 0) input.paymentMethods = paymentMethods
-
+  if (!sameValues(values.paymentMethods, saved.paymentMethods)) {
+    input.paymentMethods = values.paymentMethods
+  }
   return input
+}
+
+/** Why the API did not save it, in words, and which field that is about. */
+const API_PROBLEMS: Record<string, FormProblem> = {
+  TITLE_REQUIRED: { field: 'title', text: 'Enter a title.' },
+  CATEGORY_REQUIRED: {
+    field: 'categories',
+    text: 'Enter at least one category.',
+  },
+  CATEGORY_TOO_LONG: {
+    field: 'categories',
+    text: `Keep each category to ${CATEGORY_LENGTH_MAX} characters or fewer.`,
+  },
+  TOO_MANY_CATEGORIES: {
+    field: 'categories',
+    text: `Enter ${CATEGORIES_MAX} categories or fewer.`,
+  },
+  INVALID_MAP_LOCATION: {
+    field: 'locationName',
+    text: 'The API does not know this place. Check its name, address, latitude and longitude.',
+  },
+  INVALID_BUDGET: { field: 'budgetAmount', text: 'Enter an amount above 0.' },
+  INVALID_BUDGET_UNIT: {
+    field: 'budgetCustomUnit',
+    text: `Enter a custom unit of ${CUSTOM_UNIT_MAX} characters or fewer.`,
+  },
+  // A budget needs a way to pay it.
+  PAYMENT_METHOD_REQUIRED: {
+    field: 'paymentMethods',
+    text: 'Tick at least one payment method.',
+  },
+  INVALID_TASK_STATUS: {
+    field: 'status',
+    text: 'The API does not take this status.',
+  },
+}
+
+export function taskApiProblem(message: string): FormProblem {
+  return API_PROBLEMS[message.trim()] ?? { field: null, text: message }
 }

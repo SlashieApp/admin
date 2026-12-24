@@ -17,112 +17,6 @@ export function displayName(entity: Named | null | undefined): string {
   return entity?.id?.trim() || '—'
 }
 
-export type LinkedWorkerRow = {
-  id: string
-  userId?: string | null
-  workerId?: string | null
-  label: string
-  email?: string | null
-  href?: string | null
-}
-
-type QuoteLike = {
-  id?: string | null
-  worker?: {
-    id?: string | null
-    email?: string | null
-    profile?: { name?: string | null } | null
-    worker?: Named | null
-  } | null
-}
-
-type OrderLike = {
-  id?: string | null
-  workerUserId?: string | null
-  worker?: Named | null
-}
-
-function userHref(userId: string | null | undefined): string | null {
-  return userId ? `/users/${userId}` : null
-}
-
-export function linkedWorkersFromDossier(input: {
-  workers?: Array<Named | null | undefined> | null
-  quotes?: Array<QuoteLike | null | undefined> | null
-  orders?: Array<OrderLike | null | undefined> | null
-}): LinkedWorkerRow[] {
-  const rows: LinkedWorkerRow[] = []
-  const seen = new Set<string>()
-
-  function push(row: LinkedWorkerRow) {
-    const key = row.workerId || row.userId || row.id
-    if (!key || seen.has(key)) return
-    seen.add(key)
-    if (row.workerId) seen.add(row.workerId)
-    if (row.userId) seen.add(row.userId)
-    rows.push({ ...row, href: row.href ?? userHref(row.userId) })
-  }
-
-  for (const worker of input.workers ?? []) {
-    if (!worker?.id) continue
-    const userId = worker.userId || worker.user?.id || null
-    push({
-      id: worker.id,
-      workerId: worker.id,
-      userId,
-      label: displayName(worker),
-      email: worker.email || worker.user?.email,
-    })
-  }
-
-  for (const quote of input.quotes ?? []) {
-    const nested = quote?.worker?.worker
-    const userId = quote?.worker?.id || nested?.userId || nested?.user?.id || null
-    if (nested?.id) {
-      push({
-        id: nested.id,
-        workerId: nested.id,
-        userId,
-        label: displayName(nested),
-        email: quote?.worker?.email,
-      })
-      continue
-    }
-    if (quote?.worker?.id) {
-      push({
-        id: quote.worker.id,
-        userId: quote.worker.id,
-        label: displayName(quote.worker),
-        email: quote.worker.email,
-      })
-    }
-  }
-
-  for (const order of input.orders ?? []) {
-    const userId =
-      order?.workerUserId || order?.worker?.userId || order?.worker?.user?.id || null
-    if (order?.worker?.id) {
-      push({
-        id: order.worker.id,
-        workerId: order.worker.id,
-        userId,
-        label: displayName(order.worker),
-        email: order.worker.email || order.worker.user?.email,
-      })
-      continue
-    }
-    if (userId) {
-      push({
-        id: userId,
-        userId,
-        label: userId,
-      })
-    }
-  }
-
-  return rows
-}
-
 /**
  * Newest first: the tasks of a person, and the bookings of a task. A reopened
  * task (BE-108) keeps the old cancelled booking next to the new one.
@@ -134,12 +28,19 @@ export function newestFirst<T extends { createdAt?: unknown }>(
   return [...(rows ?? [])].sort((a, b) => time(b) - time(a))
 }
 
+/** Someone the log is about. It has their id, and the page has most names. */
+export type LogPerson = { id: string | null; name: string }
+
 export type ActivityRow = {
   id: string
   title: string
   body: string
   at: string
   kind: 'flash' | 'timeline'
+  /** Who did it, when the log says so. */
+  by: LogPerson | null
+  /** Who got it in Messages. */
+  to: LogPerson[]
 }
 
 /** `AdminTaskActivity`: Messages flashes plus task timeline events (no chat messages). */
@@ -150,6 +51,8 @@ type ActivityLike = {
   body?: string | null
   createdAt?: string | null
   actorUserId?: string | null
+  /** Set when it was done with an AI key: which one, and whose it is. */
+  actorLabel?: string | null
   visibleToUserIds?: string[] | null
 }
 
@@ -164,58 +67,109 @@ export function timelineTitle(type: string | null | undefined): string {
   return inWords(type) || 'Activity'
 }
 
-/** `TaskSuspensionReason` values on `TASK_SUSPENDED` / `TASK_UNSUSPENDED` rows (BE-108), in words. */
+/** `TaskSuspensionReason` values (BE-108) in words, on a `TASK_SUSPENDED` row. */
 const SUSPENSION_REASONS: Record<string, string> = {
   SLASHIE: 'suspended by Slashie',
-  POSTER_SUSPENDED: "poster's account suspended",
+  POSTER_SUSPENDED: "the poster's account is disabled",
 }
 
+/** On a `TASK_UNSUSPENDED` row they say which suspension was lifted. */
+const LIFTED_SUSPENSIONS: Record<string, string> = {
+  SLASHIE: 'It was suspended by Slashie',
+  POSTER_SUSPENDED: "It was suspended because the poster's account was disabled",
+}
+
+/** `CONTACT_METHOD` and `contactMethod` → "contact method". */
 function lowerWords(value: unknown): string {
-  return String(value).toLowerCase().replace(/_/g, ' ')
+  return String(value)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+}
+
+/** Names of fields that do not read as words by themselves. */
+const FIELD_WORDS: Record<string, string> = {
+  datetime: 'date and time',
+  // The API changes the older field along with `paymentMethods`.
+  'payment method': 'payment methods',
+}
+
+type LogData = { fields?: unknown; reason?: unknown; admin?: unknown }
+
+/** What the log keeps beside an event. Null when it is no JSON. */
+function logData(body: string | null | undefined): LogData | null {
+  try {
+    const data: unknown = JSON.parse(body ?? '')
+    return data && typeof data === 'object' ? data : null
+  } catch {
+    return null
+  }
 }
 
 /**
  * Timeline `body` JSON in words:
- * `{"fields":["BUDGET","DATETIME"]}` → "Changed: budget, datetime";
- * `{"reason":"SLASHIE"}` → "Reason: suspended by Slashie" (or "Reason: poster's account suspended");
+ * `{"fields":["BUDGET","DATETIME"]}` → "Changed: budget, date and time";
+ * `{"reason":"SLASHIE"}` → "Reason: suspended by Slashie" (or "Reason: the poster's account is disabled");
  * other JSON as is.
  */
-export function timelineBody(body: string | null | undefined): string {
+export function timelineBody(
+  body: string | null | undefined,
+  type?: string | null,
+): string {
   const raw = body?.trim()
-  if (!raw) return ''
-  try {
-    const data = JSON.parse(raw) as { fields?: unknown; reason?: unknown }
-    const parts: string[] = []
-    if (Array.isArray(data.fields) && data.fields.length > 0) {
-      parts.push(`Changed: ${data.fields.map(lowerWords).join(', ')}`)
-    }
-    if (typeof data.reason === 'string' && data.reason.trim()) {
-      const reason = data.reason.trim()
-      parts.push(`Reason: ${SUSPENSION_REASONS[reason] ?? lowerWords(reason)}`)
-    }
-    if (parts.length > 0) return parts.join(' · ')
-  } catch {
-    // Not JSON: show it as sent.
+  if (!raw || raw === '{}') return ''
+  const data = logData(raw)
+  const parts: string[] = []
+  if (Array.isArray(data?.fields) && data.fields.length > 0) {
+    const fields = data.fields.map((field) => {
+      const words = lowerWords(field)
+      return FIELD_WORDS[words] ?? words
+    })
+    parts.push(`Changed: ${[...new Set(fields)].join(', ')}`)
   }
-  return raw
+  if (typeof data?.reason === 'string' && data.reason.trim()) {
+    const reason = data.reason.trim()
+    const lifted =
+      type === 'TASK_UNSUSPENDED' ? LIFTED_SUSPENSIONS[reason] : undefined
+    parts.push(
+      lifted ?? `Reason: ${SUSPENSION_REASONS[reason] ?? lowerWords(reason)}`,
+    )
+  }
+  return parts.length > 0 ? parts.join(' · ') : raw
 }
 
+type Names = ReadonlyMap<string, { name: string }>
+
+/** Someone the page has no name for, such as when their account is gone. */
+const UNKNOWN_PERSON = 'an unknown person'
+
+/**
+ * Who did something on a task. Only an admin suspends one, and an admin's edit
+ * says that it is one. They are not on the task, so the page has no name.
+ */
+function doneBy(item: ActivityLike, names: Names): LogPerson | null {
+  const id = item.actorUserId || null
+  const label = item.actorLabel?.trim()
+  if (label) return { id, name: label }
+  if (!id) return null
+  const isAdmin =
+    item.type === 'TASK_SUSPENDED' ||
+    item.type === 'TASK_UNSUSPENDED' ||
+    logData(item.body)?.admin === true
+  const name = names.get(id)?.name ?? (isAdmin ? 'an admin' : UNKNOWN_PERSON)
+  return { id, name }
+}
+
+/** What happened on a task, newest first. `names`: who is on it, by user id. */
 export function activityFromDossier(
   activity: Array<ActivityLike | null | undefined> | null | undefined,
+  names: Names,
 ): ActivityRow[] {
   const rows: ActivityRow[] = []
   for (const item of activity ?? []) {
     if (!item) continue
     const kind: ActivityRow['kind'] =
       String(item.source || '').toUpperCase() === 'FLASH' ? 'flash' : 'timeline'
-    const meta = [
-      item.actorUserId ? `Actor: ${item.actorUserId}` : '',
-      item.visibleToUserIds?.length
-        ? `Visible to: ${item.visibleToUserIds.join(', ')}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
     const timeline = kind === 'timeline'
     rows.push({
       id: `${kind}-${item.type}-${item.createdAt}-${rows.length}`,
@@ -224,11 +178,16 @@ export function activityFromDossier(
       title: timeline
         ? timelineTitle(item.type)
         : item.title?.trim() || timelineTitle(item.type),
-      body: [timeline ? timelineBody(item.body) : item.body?.trim(), meta]
-        .filter(Boolean)
-        .join(' · '),
+      body:
+        (timeline ? timelineBody(item.body, item.type) : item.body?.trim()) ??
+        '',
       at: String(item.createdAt ?? ''),
       kind,
+      by: doneBy(item, names),
+      to: (item.visibleToUserIds ?? []).map((id) => ({
+        id,
+        name: names.get(id)?.name ?? UNKNOWN_PERSON,
+      })),
     })
   }
   return rows.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
@@ -342,16 +301,8 @@ export function moneyWords(
     }).format(amount)
   } catch {
     // Not a currency that the browser knows.
-    return formatMoney(amount, currency)
+    return `${currency} ${amount}`
   }
-}
-
-export function formatMoney(
-  amount?: number | null,
-  currency?: string | null,
-): string {
-  if (amount == null || Number.isNaN(amount)) return '—'
-  return `${currency ?? ''} ${amount}`.trim()
 }
 
 /** "1 task", "10 tasks", "17 people". */

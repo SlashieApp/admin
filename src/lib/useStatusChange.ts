@@ -32,7 +32,19 @@ export function useNotice() {
     [],
   )
   const closeNotice = useCallback(() => setNotice(null), [])
-  return { notice, say, closeNotice }
+  /** For a menu, which is gone by the time it could say so. */
+  const copy = useCallback(
+    async (value: string, what: string) => {
+      try {
+        await navigator.clipboard.writeText(value)
+        say({ tone: 'ok', text: `Copied the ${what}.` })
+      } catch {
+        say({ tone: 'error', text: `Could not copy the ${what}.` })
+      }
+    },
+    [say],
+  )
+  return { notice, say, closeNotice, copy }
 }
 
 /** `undo`: Undo was pressed. `back`: something settled or seen is to wait again. */

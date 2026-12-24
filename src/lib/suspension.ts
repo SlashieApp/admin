@@ -12,7 +12,8 @@ export type TaskSuspensionState = {
 
 export type TaskSuspensionLike = TaskSuspensionState | null | undefined
 
-export const ACCOUNT_SUSPENDED_LABEL = 'Account suspended'
+/** A task is suspended. An account is disabled, which suspends its tasks too. */
+export const ACCOUNT_DISABLED_LABEL = 'Account disabled'
 
 export function isTaskSuspended(suspension: TaskSuspensionLike): boolean {
   return Boolean(suspension?.bySlashie || suspension?.posterSuspended)
@@ -23,32 +24,21 @@ export function isSuspendedBySlashie(suspension: TaskSuspensionLike): boolean {
   return Boolean(suspension?.bySlashie)
 }
 
-/**
- * Short reason that reads after the word "Suspended": "by Slashie",
- * "because the poster's account is suspended", or both. Empty when not suspended.
- */
-export function suspensionReason(suspension: TaskSuspensionLike): string {
+/** Why a task is suspended, in one sentence. Empty when it is not. */
+export function suspensionSentence(suspension: TaskSuspensionLike): string {
   if (suspension?.bySlashie && suspension.posterSuspended) {
-    return "by Slashie and because the poster's account is suspended"
+    return "Slashie suspended this task, and the poster's account is disabled too."
   }
-  if (suspension?.bySlashie) return 'by Slashie'
+  if (suspension?.bySlashie) return 'Slashie suspended this task.'
   if (suspension?.posterSuspended) {
-    return "because the poster's account is suspended"
+    return "This task is suspended because the poster's account is disabled."
   }
   return ''
 }
 
-/** One sentence for the dossier banner. Empty when the task is not suspended. */
-export function suspensionSentence(suspension: TaskSuspensionLike): string {
-  if (suspension?.bySlashie && suspension.posterSuspended) {
-    return "Slashie suspended this task, and the poster's account is suspended too."
-  }
-  if (suspension?.bySlashie) return 'Slashie suspended this task.'
-  if (suspension?.posterSuspended) {
-    return "This task is suspended because the poster's account is suspended."
-  }
-  return ''
-}
+/** What that means for the task, on its own page. */
+export const SUSPENDED_TASK_NOTICE =
+  'It is not in search, and its quotes and bookings are frozen.'
 
 const SUSPEND_TASK_CONFIRM =
   'Suspend this task? It disappears from search, and its quotes and bookings are frozen until you unsuspend it.'
@@ -59,14 +49,14 @@ const UNSUSPEND_TASK_CONFIRM =
 /** Confirm text for the Suspend task button. */
 export function suspendTaskConfirm(suspension: TaskSuspensionLike): string {
   return suspension?.posterSuspended
-    ? `${SUSPEND_TASK_CONFIRM} The poster's account is already suspended, so this keeps the task suspended after that account is re-enabled.`
+    ? `${SUSPEND_TASK_CONFIRM} The poster's account is already disabled, so this keeps the task suspended after that account is re-enabled.`
     : SUSPEND_TASK_CONFIRM
 }
 
 /** Confirm text for the Unsuspend task button. */
 export function unsuspendTaskConfirm(suspension: TaskSuspensionLike): string {
   return suspension?.posterSuspended
-    ? `${UNSUSPEND_TASK_CONFIRM} The poster's account is also suspended, so the task stays suspended until that account is re-enabled.`
+    ? `${UNSUSPEND_TASK_CONFIRM} The poster's account is also disabled, so the task stays suspended until that account is re-enabled.`
     : UNSUSPEND_TASK_CONFIRM
 }
 
@@ -77,7 +67,7 @@ export function taskSuspensionResult(
 ): string {
   if (requested) return 'Task suspended.'
   return after?.posterSuspended
-    ? "Suspension by Slashie lifted. The task stays suspended because the poster's account is suspended."
+    ? "Suspension by Slashie lifted. The task stays suspended because the poster's account is disabled."
     : 'Task unsuspended.'
 }
 

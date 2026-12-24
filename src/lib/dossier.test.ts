@@ -9,7 +9,6 @@ import {
   formatAgo,
   formatWhen,
   inWords,
-  linkedWorkersFromDossier,
   moneyWords,
   newestFirst,
   shortDay,
@@ -130,98 +129,80 @@ describe('countWords', () => {
   })
 })
 
-describe('linkedWorkersFromDossier', () => {
-  it('prefers dossier.workers then unique quote/order workers', () => {
-    const rows = linkedWorkersFromDossier({
-      workers: [{ id: 'w1', userId: 'u2', profile: { name: 'Pat' } }],
-      quotes: [
-        {
-          id: 'q1',
-          worker: {
-            id: 'u2',
-            email: 'pat@x.com',
-            worker: { id: 'w1', profile: { name: 'Pat' } },
-          },
-        },
-        {
-          id: 'q2',
-          worker: {
-            id: 'u3',
-            email: 'sam@x.com',
-            worker: { id: 'w2', legalName: 'Sam Pro' },
-          },
-        },
-      ],
-      orders: [
-        {
-          id: 'o1',
-          worker: { id: 'w2', legalName: 'Sam Pro' },
-        },
-      ],
-    })
-
-    expect(rows.map((row) => row.id)).toEqual(['w1', 'w2'])
-    expect(rows[0]?.href).toBe('/users/u2')
-    expect(rows[1]?.href).toBe('/users/u3')
-  })
-
-  it('falls back to quote user when no worker profile exists', () => {
-    const rows = linkedWorkersFromDossier({
-      quotes: [
-        {
-          id: 'q1',
-          worker: { id: 'u9', email: 'solo@x.com', profile: { name: 'Solo' } },
-        },
-      ],
-    })
-    expect(rows).toEqual([
-      {
-        id: 'u9',
-        userId: 'u9',
-        label: 'Solo',
-        email: 'solo@x.com',
-        href: '/users/u9',
-      },
-    ])
-  })
-})
+/** Who is on the task, as `peopleOnTask` gives them. */
+const NAMES = new Map([
+  ['u1', { name: 'Jordan' }],
+  ['w1', { name: 'Robin' }],
+])
 
 describe('activityFromDossier', () => {
-  it('maps FLASH and TIMELINE rows newest first', () => {
-    const rows = activityFromDossier([
-      {
-        source: 'FLASH',
-        type: 'QUOTE_RECEIVED',
-        title: 'New quote',
-        body: '£80',
-        visibleToUserIds: ['u1'],
-        createdAt: '2026-09-14T12:00:00.000Z',
-      },
-      {
-        source: 'TIMELINE',
-        type: 'TASK_UPDATED',
-        title: 'TASK_UPDATED',
-        body: '{"fields":["BUDGET","DATETIME"]}',
-        actorUserId: 'u1',
-        createdAt: '2026-09-14T13:00:00.000Z',
-      },
-    ])
+  it('maps FLASH and TIMELINE rows newest first, with names', () => {
+    const rows = activityFromDossier(
+      [
+        {
+          source: 'FLASH',
+          type: 'QUOTE_RECEIVED',
+          title: 'New quote',
+          body: '£80',
+          actorUserId: 'w1',
+          visibleToUserIds: ['u1', 'gone'],
+          createdAt: '2026-09-14T12:00:00.000Z',
+        },
+        {
+          source: 'TIMELINE',
+          type: 'TASK_UPDATED',
+          title: 'TASK_UPDATED',
+          body: '{"fields":["BUDGET","DATETIME"]}',
+          actorUserId: 'u1',
+          createdAt: '2026-09-14T13:00:00.000Z',
+        },
+      ],
+      NAMES,
+    )
     expect(rows).toEqual([
       {
         id: 'timeline-TASK_UPDATED-2026-09-14T13:00:00.000Z-1',
         title: 'Task updated',
-        body: 'Changed: budget, datetime · Actor: u1',
+        body: 'Changed: budget, date and time',
         at: '2026-09-14T13:00:00.000Z',
         kind: 'timeline',
+        by: { id: 'u1', name: 'Jordan' },
+        to: [],
       },
       {
         id: 'flash-QUOTE_RECEIVED-2026-09-14T12:00:00.000Z-0',
         title: 'New quote',
-        body: '£80 · Visible to: u1',
+        body: '£80',
         at: '2026-09-14T12:00:00.000Z',
         kind: 'flash',
+        by: { id: 'w1', name: 'Robin' },
+        // Someone whose account is gone: nobody reads an id as a name.
+        to: [
+          { id: 'u1', name: 'Jordan' },
+          { id: 'gone', name: 'an unknown person' },
+        ],
       },
     ])
+  })
+
+  it('says that an admin did it, who is not on the task, or which AI key', () => {
+    const by = (row: Parameters<typeof activityFromDossier>[0] & object) =>
+      activityFromDossier(row, NAMES)[0].by
+    const edit = {
+      source: 'TIMELINE',
+      type: 'TASK_UPDATED',
+      body: '{"fields":["title"],"admin":true}',
+      actorUserId: 'a1',
+      createdAt: '2026-09-14T13:00:00.000Z',
+    }
+    expect(by([edit])).toEqual({ id: 'a1', name: 'an admin' })
+    const label = 'AI key Cloud sessions, made by admin@example.test'
+    expect(by([{ ...edit, actorLabel: label }])).toEqual({ id: 'a1', name: label })
+    expect(by([{ ...edit, body: '{"fields":["title"]}' }])).toEqual({
+      id: 'a1',
+      name: 'an unknown person',
+    })
+    expect(by([{ ...edit, actorUserId: null }])).toBeNull()
   })
 })
 
@@ -230,20 +211,40 @@ describe('timeline labels', () => {
     expect(timelineTitle('RESCHEDULE_WITHDRAWN')).toBe('Reschedule withdrawn')
     expect(timelineTitle(null)).toBe('Activity')
     expect(timelineBody('{"fields":["CONTACT_METHOD"]}')).toBe('Changed: contact method')
-    expect(timelineBody('{}')).toBe('{}')
+    expect(timelineBody('{}')).toBe('')
     expect(timelineBody('not json')).toBe('not json')
     expect(timelineBody(null)).toBe('')
+  })
+
+  it('reads the names of fields as the API stores them, each once', () => {
+    expect(
+      timelineBody(
+        '{"fields":["contactMethod","paymentMethods","paymentMethod"],"admin":true}',
+      ),
+    ).toBe('Changed: contact method, payment methods')
   })
 
   it('turns a suspension reason into words', () => {
     expect(timelineBody('{"reason":"SLASHIE"}')).toBe('Reason: suspended by Slashie')
     expect(timelineBody('{"reason":"POSTER_SUSPENDED"}')).toBe(
-      "Reason: poster's account suspended",
+      "Reason: the poster's account is disabled",
     )
     // A reason the panel does not know yet still reads as words, not JSON.
     expect(timelineBody('{"reason":"SOMETHING_NEW"}')).toBe('Reason: something new')
     // Not a string reason: shown as sent.
     expect(timelineBody('{"reason":7}')).toBe('{"reason":7}')
+  })
+
+  it('says which suspension was lifted, not that there is one', () => {
+    expect(timelineBody('{"reason":"SLASHIE"}', 'TASK_UNSUSPENDED')).toBe(
+      'It was suspended by Slashie',
+    )
+    expect(
+      timelineBody('{"reason":"POSTER_SUSPENDED"}', 'TASK_UNSUSPENDED'),
+    ).toBe("It was suspended because the poster's account was disabled")
+    expect(timelineBody('{"reason":"SOMETHING_NEW"}', 'TASK_UNSUSPENDED')).toBe(
+      'Reason: something new',
+    )
   })
 
   it('keeps the changed fields when a row carries both', () => {
@@ -255,99 +256,116 @@ describe('timeline labels', () => {
 
 describe('activityFromDossier on the way rows (BE-180)', () => {
   it("shows the API's own words, with the time the customer was told", () => {
-    const [row] = activityFromDossier([
-      {
-        source: 'FLASH',
-        type: 'WORKER_ON_THE_WAY',
-        title: 'On the way',
-        body: 'The worker is on the way to "Put up a shelf". Due about 13:40.',
-        visibleToUserIds: ['c1', 'w1'],
-        createdAt: '2026-12-23T13:22:00.000Z',
-      },
-    ])
+    const [row] = activityFromDossier(
+      [
+        {
+          source: 'FLASH',
+          type: 'WORKER_ON_THE_WAY',
+          title: 'On the way',
+          body: 'The worker is on the way to "Put up a shelf". Due about 13:40.',
+          visibleToUserIds: ['u1', 'w1'],
+          createdAt: '2026-12-23T13:22:00.000Z',
+        },
+      ],
+      NAMES,
+    )
     expect([row.title, row.body]).toEqual([
       'On the way',
-      'The worker is on the way to "Put up a shelf". Due about 13:40. · Visible to: c1, w1',
+      'The worker is on the way to "Put up a shelf". Due about 13:40.',
     ])
+    expect(row.to.map((person) => person.name)).toEqual(['Jordan', 'Robin'])
   })
 
   it('reads as words when only the activity log has it', () => {
-    const [row] = activityFromDossier([
-      {
-        source: 'TIMELINE',
-        type: 'WORKER_ON_THE_WAY',
-        title: 'WORKER_ON_THE_WAY',
-        body: null,
-        actorUserId: 'w1',
-        createdAt: '2026-12-23T13:22:00.000Z',
-      },
+    const [row] = activityFromDossier(
+      [
+        {
+          source: 'TIMELINE',
+          type: 'WORKER_ON_THE_WAY',
+          title: 'WORKER_ON_THE_WAY',
+          body: null,
+          actorUserId: 'w1',
+          createdAt: '2026-12-23T13:22:00.000Z',
+        },
+      ],
+      NAMES,
+    )
+    expect([row.title, row.body, row.by?.name]).toEqual([
+      'Worker on the way',
+      '',
+      'Robin',
     ])
-    expect([row.title, row.body]).toEqual(['Worker on the way', 'Actor: w1'])
   })
 })
 
 describe('activityFromDossier suspension and reopen rows (BE-108)', () => {
   it('reads suspended, unsuspended and reopened timeline rows', () => {
-    const rows = activityFromDossier([
-      {
-        source: 'TIMELINE',
-        type: 'TASK_SUSPENDED',
-        title: 'TASK_SUSPENDED',
-        body: '{"reason":"SLASHIE"}',
-        actorUserId: 'admin1',
-        createdAt: '2026-10-01T09:00:00.000Z',
-      },
-      {
-        source: 'TIMELINE',
-        type: 'TASK_SUSPENDED',
-        body: '{"reason":"POSTER_SUSPENDED"}',
-        createdAt: '2026-10-02T09:00:00.000Z',
-      },
-      {
-        source: 'TIMELINE',
-        type: 'TASK_UNSUSPENDED',
-        body: '{"reason":"SLASHIE"}',
-        actorUserId: 'admin1',
-        createdAt: '2026-10-03T09:00:00.000Z',
-      },
-      {
-        source: 'TIMELINE',
-        type: 'TASK_REOPENED',
-        body: '{}',
-        actorUserId: 'u1',
-        createdAt: '2026-10-04T09:00:00.000Z',
-      },
-    ])
-    expect(rows.map((row) => [row.title, row.body])).toEqual([
-      ['Task reopened', '{} · Actor: u1'],
-      ['Task unsuspended', 'Reason: suspended by Slashie · Actor: admin1'],
-      ['Task suspended', "Reason: poster's account suspended"],
-      ['Task suspended', 'Reason: suspended by Slashie · Actor: admin1'],
+    const rows = activityFromDossier(
+      [
+        {
+          source: 'TIMELINE',
+          type: 'TASK_SUSPENDED',
+          title: 'TASK_SUSPENDED',
+          body: '{"reason":"SLASHIE"}',
+          actorUserId: 'admin1',
+          createdAt: '2026-10-01T09:00:00.000Z',
+        },
+        {
+          source: 'TIMELINE',
+          type: 'TASK_SUSPENDED',
+          body: '{"reason":"POSTER_SUSPENDED"}',
+          createdAt: '2026-10-02T09:00:00.000Z',
+        },
+        {
+          source: 'TIMELINE',
+          type: 'TASK_UNSUSPENDED',
+          body: '{"reason":"SLASHIE"}',
+          actorUserId: 'admin1',
+          createdAt: '2026-10-03T09:00:00.000Z',
+        },
+        {
+          source: 'TIMELINE',
+          type: 'TASK_REOPENED',
+          body: '{}',
+          actorUserId: 'u1',
+          createdAt: '2026-10-04T09:00:00.000Z',
+        },
+      ],
+      NAMES,
+    )
+    expect(rows.map((row) => [row.title, row.body, row.by?.name])).toEqual([
+      ['Task reopened', '', 'Jordan'],
+      ['Task unsuspended', 'It was suspended by Slashie', 'an admin'],
+      ['Task suspended', "Reason: the poster's account is disabled", undefined],
+      ['Task suspended', 'Reason: suspended by Slashie', 'an admin'],
     ])
   })
 
   it('reads the TASK_CANCELLED and TASK_REOPENED flashes, with or without a title', () => {
-    const rows = activityFromDossier([
-      {
-        source: 'FLASH',
-        type: 'TASK_CANCELLED',
-        title: 'Task cancelled',
-        body: 'The owner cancelled the task.',
-        visibleToUserIds: ['w1'],
-        createdAt: '2026-10-05T09:00:00.000Z',
-      },
-      {
-        source: 'FLASH',
-        type: 'TASK_REOPENED',
-        title: null,
-        body: null,
-        visibleToUserIds: ['w1', 'w2'],
-        createdAt: '2026-10-06T09:00:00.000Z',
-      },
-    ])
+    const rows = activityFromDossier(
+      [
+        {
+          source: 'FLASH',
+          type: 'TASK_CANCELLED',
+          title: 'Task cancelled',
+          body: 'The owner cancelled the task.',
+          visibleToUserIds: ['w1'],
+          createdAt: '2026-10-05T09:00:00.000Z',
+        },
+        {
+          source: 'FLASH',
+          type: 'TASK_REOPENED',
+          title: null,
+          body: null,
+          visibleToUserIds: ['w1', 'w2'],
+          createdAt: '2026-10-06T09:00:00.000Z',
+        },
+      ],
+      NAMES,
+    )
     expect(rows.map((row) => [row.kind, row.title, row.body])).toEqual([
-      ['flash', 'Task reopened', 'Visible to: w1, w2'],
-      ['flash', 'Task cancelled', 'The owner cancelled the task. · Visible to: w1'],
+      ['flash', 'Task reopened', ''],
+      ['flash', 'Task cancelled', 'The owner cancelled the task.'],
     ])
   })
 })
@@ -371,17 +389,6 @@ describe('orders after a reopen', () => {
       { id: 'b', createdAt: null },
     ]
     expect(newestFirst(orders).map((order) => order.id)).toEqual(['a', 'b'])
-  })
-
-  it('links one worker once when both orders are theirs', () => {
-    const rows = linkedWorkersFromDossier({
-      orders: [
-        { id: 'new', workerUserId: 'u7' },
-        { id: 'old', workerUserId: 'u7' },
-        { id: 'older', workerUserId: 'u8' },
-      ],
-    })
-    expect(rows.map((row) => row.id)).toEqual(['u7', 'u8'])
   })
 })
 

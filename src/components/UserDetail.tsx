@@ -12,7 +12,7 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 
 import { AccountPills } from '@/components/AccountPills'
 import type { MenuAction } from '@/components/ActionMenu'
@@ -26,6 +26,7 @@ import { LoadError } from '@/components/LoadError'
 import { MoreMenu } from '@/components/MoreMenu'
 import { PersonTabs } from '@/components/PersonTabs'
 import { useOpened } from '@/components/QuickSearch'
+import { RecordPart } from '@/components/RecordPart'
 import { SideSheet } from '@/components/SideSheet'
 import { StateWord } from '@/components/StateWord'
 import { UndoNotice } from '@/components/UndoNotice'
@@ -65,7 +66,6 @@ import {
   userDisabledResult,
 } from '@/lib/suspension'
 import { useSheetValues } from '@/lib/useFormValues'
-import { useKeptFocus } from '@/lib/useKeptFocus'
 import { useOpenRow } from '@/lib/useOpenRow'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { accountState } from '@/lib/userList'
@@ -134,7 +134,7 @@ function PersonPage({
   const leaving = deletionNotice(firstName(person), person.deletionScheduledFor)
   const session = useAgent()
   const { refresh } = useWaiting()
-  const { notice, say, closeNotice } = useNotice()
+  const { notice, say, closeNotice, copy } = useNotice()
   const [sheet, setSheet] = useState<'edit' | 'pro' | null>(null)
   const [asks, setAsks] = useState<'disable' | 'end-pro' | null>(null)
   const [doing, setDoing] = useState<'disable' | 'end-pro' | null>(null)
@@ -162,15 +162,6 @@ function PersonPage({
       onChanged()
       return 'Slashie Pro ended.'
     })
-
-  async function copy(value: string, what: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      say({ tone: 'ok', text: `Copied the ${what}.` })
-    } catch {
-      say({ tone: 'error', text: `Could not copy the ${what}.` })
-    }
-  }
 
   function onRecorded(text: string) {
     say({ tone: 'ok', text })
@@ -273,7 +264,7 @@ function PersonPage({
       <Who person={person} name={name} />
 
       <div className="record">
-        <Part className="record-main">
+        <RecordPart className="record-main">
           {isDisabled ? (
             <PageNote
               tone="danger"
@@ -290,8 +281,8 @@ function PersonPage({
           ) : null}
           <WaitingCheck person={person} onRecorded={onRecorded} />
           <PersonTabs person={person} />
-        </Part>
-        <Part className="record-beside">
+        </RecordPart>
+        <RecordPart className="record-beside">
           {worker ? (
             <RightToWorkCard
               person={person}
@@ -300,9 +291,9 @@ function PersonPage({
             />
           ) : null}
           <AccountCard person={person} />
-        </Part>
+        </RecordPart>
         {worker ? (
-          <Part className="record-more">
+          <RecordPart className="record-more">
             <WorkerCard worker={worker} />
             <ProCard
               worker={worker}
@@ -310,7 +301,7 @@ function PersonPage({
               onGive={() => setSheet('pro')}
               onEnd={() => setAsks('end-pro')}
             />
-          </Part>
+          </RecordPart>
         ) : null}
       </div>
 
@@ -358,22 +349,6 @@ function PersonPage({
       />
       <UndoNotice notice={notice} onClose={closeNotice} />
     </section>
-  )
-}
-
-/** Cards under each other. Some of their buttons go away once they are pressed. */
-function Part({
-  className,
-  children,
-}: {
-  className: string
-  children: ReactNode
-}) {
-  const part = useKeptFocus<HTMLDivElement>()
-  return (
-    <div ref={part} tabIndex={-1} className={className}>
-      {children}
-    </div>
   )
 }
 

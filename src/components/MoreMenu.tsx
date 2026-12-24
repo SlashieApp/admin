@@ -11,11 +11,14 @@ export function MoreMenu({
   label,
   actions,
   className,
+  autoFocus,
 }: {
   /** What it is more of, for a screen reader. */
   label: string
   actions: readonly MenuAction[]
   className?: string
+  /** The page opens with something from this menu, which gives the focus back. */
+  autoFocus?: boolean
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -28,6 +31,7 @@ export function MoreMenu({
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
+        autoFocus={autoFocus}
         onClick={() => setOpen(true)}
       >
         <Ellipsis size={18} aria-hidden />

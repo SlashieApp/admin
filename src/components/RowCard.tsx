@@ -5,15 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useFirstRows } from '@/lib/useFirstRows'
 
-/** A card of rows. `children` draws what is in one. */
-export function RowCard<T extends { id: string }>({
-  label,
-  rows,
-  none,
-  note,
-  className,
-  children,
-}: {
+type RowsProps<T> = {
   /** What the rows are, for a screen reader. */
   label: string
   rows: readonly T[]
@@ -23,18 +15,22 @@ export function RowCard<T extends { id: string }>({
   note?: string
   className: string
   children: (row: T) => ReactNode
-}) {
+}
+
+/** Rows in a card. `children` draws what is in one. */
+export function Rows<T extends { id: string }>({
+  label,
+  rows,
+  none,
+  note,
+  className,
+  children,
+}: RowsProps<T>) {
   const { list, shown, hasMore, showAll } = useFirstRows<T, HTMLUListElement>(rows)
-  if (rows.length === 0) {
-    return (
-      <div className="card">
-        <p className="card-none">{none}</p>
-      </div>
-    )
-  }
+  if (rows.length === 0) return <p className="card-none">{none}</p>
 
   return (
-    <div className="card">
+    <>
       <ul ref={list} className={className} aria-label={label}>
         {shown.map((row) => (
           <li key={row.id}>{children(row)}</li>
@@ -46,6 +42,15 @@ export function RowCard<T extends { id: string }>({
         </button>
       ) : null}
       {note ? <p className="card-note">{note}</p> : null}
+    </>
+  )
+}
+
+/** The same as a card of its own, where a tab already says what they are. */
+export function RowCard<T extends { id: string }>(props: RowsProps<T>) {
+  return (
+    <div className="card">
+      <Rows {...props} />
     </div>
   )
 }

@@ -1,10 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 
-import { ActionResult, type Result } from '@/components/ActionResult'
-import { AdminUpdateTask } from '@/graphql/operations'
-import { apolloClient } from '@/lib/apollo'
+import { FormField, TextField } from '@/components/FormField'
+import { SideSheet } from '@/components/SideSheet'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import {
   CUSTOM_UNIT_MAX,
@@ -14,288 +13,275 @@ import {
   normalizePaymentMethods,
   paymentMethodLabel,
 } from '@/lib/taskBudget'
+import { saveTask, type Task } from '@/lib/taskData'
 import { hasFormatting } from '@/lib/taskDescription'
 import {
   TASK_STATUSES,
   buildAdminUpdateTaskInput,
-  taskEditFormError,
+  taskApiProblem,
+  taskEditProblem,
   taskToFormValues,
   type TaskEditFormValues,
 } from '@/lib/taskInput'
 import { taskStatusLabel } from '@/lib/taskList'
-import { useFormValues } from '@/lib/useFormValues'
+import { useSheetValues } from '@/lib/useFormValues'
 import { Currency, TaskBudgetUnit } from '@codegen/schema'
-import type {
-  AdminUpdateTaskMutation,
-  TaskPaymentMethod,
-} from '@codegen/schema'
 
-type Task = NonNullable<AdminUpdateTaskMutation['adminUpdateTask']>
+/** The fields that hold a line of text. */
+type TextName = {
+  [Name in keyof TaskEditFormValues]: string extends TaskEditFormValues[Name]
+    ? Name
+    : never
+}[keyof TaskEditFormValues]
 
 /** `task` is as the page has it. When that loads again, what was typed stays. */
 export function TaskEditForm({
+  open,
   task,
+  onClose,
   onSaved,
 }: {
+  open: boolean
   task: Task
+  onClose: () => void
   onSaved: (task: Task) => void
 }) {
-  const { values, setValues, onLoaded } = useFormValues<TaskEditFormValues>()
+  const saved = taskToFormValues(task)
+  const { values, change, isDirty, problem, fail } = useSheetValues(open, saved)
   const [saving, setSaving] = useState(false)
-  const [result, setResult] = useState<Result | null>(null)
+  const wrong = (name: keyof TaskEditFormValues) =>
+    problem?.field === name ? problem.text : null
 
-  useEffect(() => {
-    onLoaded(taskToFormValues(task))
-  }, [task, onLoaded])
-
-  function patch<K extends keyof TaskEditFormValues>(
-    key: K,
-    value: TaskEditFormValues[K],
-  ) {
-    setValues((current) => (current ? { ...current, [key]: value } : current))
-    setResult(null)
-  }
-
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!values || saving) return
-    const formError = taskEditFormError(values, task)
-    if (formError) {
-      setResult({ tone: 'error', text: formError })
+  async function save() {
+    const input = buildAdminUpdateTaskInput(values, saved)
+    const found = taskEditProblem(values, saved)
+    if (found) {
+      fail(found.text, found.field)
+      return
+    }
+    // Nothing that counts was changed.
+    if (Object.keys(input).length === 0) {
+      onClose()
       return
     }
     setSaving(true)
-    setResult(null)
     try {
-      const answer = await apolloClient.mutate<AdminUpdateTaskMutation>({
-        mutation: AdminUpdateTask,
-        variables: {
-          id: task.id,
-          input: buildAdminUpdateTaskInput(values, task),
-        },
-      })
-      const updated = answer.data?.adminUpdateTask
-      if (!updated) throw new Error('The API did not send the task back.')
-      setValues(taskToFormValues(updated))
-      onSaved(updated)
-      setResult({ tone: 'ok', text: 'Saved.' })
-    } catch (error) {
-      setResult({ tone: 'error', text: graphqlErrorMessage(error) })
+      onSaved(await saveTask(task.id, input))
+    } catch (err) {
+      const { text, field } = taskApiProblem(graphqlErrorMessage(err))
+      fail(text, field)
     } finally {
       setSaving(false)
     }
   }
 
-  if (!values) return null
+  function text(
+    name: TextName,
+    label: string,
+    more?: Pick<
+      ComponentProps<typeof TextField>,
+      'hint' | 'inputMode' | 'maxLength' | 'placeholder'
+    >,
+  ) {
+    return (
+      <TextField
+        name={name}
+        label={label}
+        autoComplete="off"
+        value={values[name]}
+        error={wrong(name)}
+        onChange={(value) => change({ [name]: value })}
+        {...more}
+      />
+    )
+  }
 
   return (
-    <form className="section form" onSubmit={(e) => void onSubmit(e)}>
-      <h2>Edit task</h2>
-
-      <label className="field">
-        Title
-        <input
-          className="input"
-          value={values.title}
-          onChange={(e) => patch('title', e.target.value)}
-          required
-        />
-      </label>
-
-      <label className="field">
-        Description
-        <textarea
-          className="textarea"
-          value={values.description}
-          onChange={(e) => patch('description', e.target.value)}
-          rows={6}
-        />
-        <span className="field-hint">
-          It can be empty.
-          {hasFormatting(task.description)
-            ? ' This one has bold words or a list. They stay as they are unless you change the text here, which makes all of it plain.'
-            : ''}
-        </span>
-      </label>
-
-      <div className="grid-2">
-        <label className="field">
-          Status
-          <select
-            className="input"
-            value={values.status}
-            onChange={(e) =>
-              patch('status', e.target.value as TaskEditFormValues['status'])
-            }
-          >
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {taskStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Categories
-          <input
-            className="input"
-            value={values.categories}
-            onChange={(e) => patch('categories', e.target.value)}
-            placeholder="Plumbing, Leaky tap"
+    <SideSheet
+      open={open}
+      title="Edit task"
+      isDirty={isDirty}
+      busy={saving}
+      action="Save changes"
+      problem={problem}
+      onSubmit={() => void save()}
+      onClose={onClose}
+    >
+      {text('title', 'Title')}
+      <FormField
+        label="Description"
+        hint={
+          <>
+            It can be empty.
+            {hasFormatting(task.description)
+              ? ' This one has bold words or a list. They stay as they are unless you change the text here, which makes all of it plain.'
+              : ''}
+          </>
+        }
+      >
+        {(ties) => (
+          <textarea
+            {...ties}
+            name="description"
+            className="textarea"
+            rows={6}
+            value={values.description}
+            onChange={(event) => change({ description: event.target.value })}
           />
-          <span className="field-hint">Comma-separated, 1 to 10.</span>
-        </label>
+        )}
+      </FormField>
+      <div className="grid-2">
+        <FormField
+          label="Status"
+          error={wrong('status')}
+          hint={
+            values.status === saved.status
+              ? undefined
+              : 'Its quotes and bookings stay as they are, and nobody is told.'
+          }
+        >
+          {(ties) => (
+            <select
+              {...ties}
+              name="status"
+              className="input"
+              value={values.status}
+              onChange={(event) =>
+                change({
+                  status: event.target.value as TaskEditFormValues['status'],
+                })
+              }
+            >
+              {TASK_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {taskStatusLabel(status)}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+        {text('categories', 'Categories', {
+          hint: 'Comma-separated, 1 to 10.',
+          placeholder: 'Plumbing, Leaky tap',
+        })}
       </div>
 
       <fieldset className="fieldset">
         <legend>Location</legend>
-        <label className="field">
-          Name
-          <input
-            className="input"
-            value={values.locationName}
-            onChange={(e) => patch('locationName', e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Address
-          <input
-            className="input"
-            value={values.locationAddress}
-            onChange={(e) => patch('locationAddress', e.target.value)}
-          />
-        </label>
+        {text('locationName', 'Name')}
+        {text('locationAddress', 'Address')}
+        {/* No number keys: those of an iPhone have no minus. */}
         <div className="grid-2">
-          <label className="field">
-            Lat
-            <input
-              className="input"
-              value={values.locationLat}
-              onChange={(e) => patch('locationLat', e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Lng
-            <input
-              className="input"
-              value={values.locationLng}
-              onChange={(e) => patch('locationLng', e.target.value)}
-            />
-          </label>
+          {text('locationLat', 'Lat')}
+          {text('locationLng', 'Lng')}
         </div>
       </fieldset>
 
       <fieldset className="fieldset">
         <legend>Budget</legend>
         <div className="grid-2">
-          <label className="field">
-            Amount
-            <input
-              className="input"
-              type="number"
-              min={0}
-              step="0.01"
-              value={values.budgetAmount}
-              onChange={(e) => patch('budgetAmount', e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Currency
-            <select
-              className="input"
-              value={values.budgetCurrency}
-              onChange={(e) =>
-                patch('budgetCurrency', e.target.value as Currency)
-              }
-            >
-              <option value={Currency.Gbp}>GBP</option>
-              <option value={Currency.Usd}>USD</option>
-            </select>
-          </label>
-        </div>
-        <div className="grid-2">
-          <label className="field">
-            Unit
-            <select
-              className="input"
-              value={values.budgetUnit}
-              onChange={(e) =>
-                patch('budgetUnit', e.target.value as TaskBudgetUnit)
-              }
-            >
-              {TASK_BUDGET_UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {budgetUnitOptionLabel(unit)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {values.budgetUnit === TaskBudgetUnit.Custom ? (
-            <label className="field">
-              Custom unit
-              <input
+          {text('budgetAmount', 'Amount', { inputMode: 'decimal' })}
+          <FormField label="Currency">
+            {(ties) => (
+              <select
+                {...ties}
+                name="budgetCurrency"
                 className="input"
-                value={values.budgetCustomUnit}
-                maxLength={CUSTOM_UNIT_MAX}
-                placeholder="per room"
-                onChange={(e) => patch('budgetCustomUnit', e.target.value)}
-              />
-            </label>
-          ) : null}
+                value={values.budgetCurrency}
+                onChange={(event) =>
+                  change({ budgetCurrency: event.target.value as Currency })
+                }
+              >
+                <option value={Currency.Gbp}>GBP</option>
+                <option value={Currency.Usd}>USD</option>
+              </select>
+            )}
+          </FormField>
+          <FormField label="Unit">
+            {(ties) => (
+              <select
+                {...ties}
+                name="budgetUnit"
+                className="input"
+                value={values.budgetUnit}
+                onChange={(event) =>
+                  change({ budgetUnit: event.target.value as TaskBudgetUnit })
+                }
+              >
+                {TASK_BUDGET_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {budgetUnitOptionLabel(unit)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+          {values.budgetUnit === TaskBudgetUnit.Custom
+            ? text('budgetCustomUnit', 'Custom unit', {
+                maxLength: CUSTOM_UNIT_MAX,
+                placeholder: 'per room',
+              })
+            : null}
         </div>
         <p className="field-hint">
-          Leave the amount empty to keep the budget as it is. An open budget
-          has no amount.
+          Leave the amount empty to keep the budget as it is. An open budget has
+          no amount.
         </p>
       </fieldset>
 
-      <fieldset className="fieldset">
-        <legend>Payment methods</legend>
-        {TASK_PAYMENT_METHODS.map((method) => (
-          <label className="check" key={method}>
-            <input
-              type="checkbox"
-              checked={values.paymentMethods.includes(method)}
-              onChange={(e) =>
-                patch(
-                  'paymentMethods',
-                  togglePaymentMethod(
-                    values.paymentMethods,
-                    method,
-                    e.target.checked,
-                  ),
-                )
-              }
-            />
-            {paymentMethodLabel(method)}
-          </label>
-        ))}
-        <p className="field-hint">
-          The customer pays the worker directly. Tick every method the task
-          accepts.
-        </p>
-      </fieldset>
-
-      <div className="confirm-actions">
-        <button
-          className="btn btn-primary"
-          type="submit"
-          aria-disabled={saving}
-        >
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-        <ActionResult result={result} />
-      </div>
-    </form>
+      <PaymentMethods
+        value={values.paymentMethods}
+        error={wrong('paymentMethods')}
+        onChange={(paymentMethods) => change({ paymentMethods })}
+      />
+    </SideSheet>
   )
 }
 
-function togglePaymentMethod(
-  current: readonly TaskPaymentMethod[],
-  method: TaskPaymentMethod,
-  on: boolean,
-): TaskPaymentMethod[] {
-  return normalizePaymentMethods(
-    on ? [...current, method] : current.filter((value) => value !== method),
+function PaymentMethods({
+  value,
+  error,
+  onChange,
+}: {
+  value: TaskEditFormValues['paymentMethods']
+  error: string | null
+  onChange: (value: TaskEditFormValues['paymentMethods']) => void
+}) {
+  return (
+    <fieldset
+      className="fieldset"
+      aria-describedby={error ? 'payment-error' : undefined}
+    >
+      <legend>Payment methods</legend>
+      {TASK_PAYMENT_METHODS.map((method) => (
+        <label className="check" key={method}>
+          <input
+            type="checkbox"
+            name="paymentMethods"
+            aria-invalid={error ? true : undefined}
+            checked={value.includes(method)}
+            onChange={(event) =>
+              onChange(
+                normalizePaymentMethods(
+                  event.target.checked
+                    ? [...value, method]
+                    : value.filter((one) => one !== method),
+                ),
+              )
+            }
+          />
+          {paymentMethodLabel(method)}
+        </label>
+      ))}
+      {error ? (
+        <p id="payment-error" className="field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <p className="field-hint">
+        The customer pays the worker directly. Tick every method the task
+        accepts.
+      </p>
+    </fieldset>
   )
 }

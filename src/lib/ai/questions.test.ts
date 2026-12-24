@@ -7,6 +7,7 @@ import {
   analyseFeedback,
   analyseReport,
   analysePerson,
+  analyseTask,
   analyseWorkerApplication,
   type AgentQuestion,
 } from './questions'
@@ -74,6 +75,20 @@ describe('analysePerson', () => {
     expect(question.label).toBe('Look into Wren Example')
     expect(question.text).toContain('u1')
     expect(question.text).not.toContain('Wren')
+  })
+
+  it('names only tools that exist, and none that changes anything', () => {
+    expectLookUpsOnly(question, 4)
+  })
+})
+
+describe('analyseTask', () => {
+  const question = analyseTask({ id: 't1', title: 'Hang an example door' })
+
+  it('works from the id, and leaves the title out', () => {
+    expect(question.label).toBe('Look into Hang an example door')
+    expect(question.text).toContain('t1')
+    expect(question.text).not.toContain('door')
   })
 
   it('names only tools that exist, and none that changes anything', () => {

@@ -242,21 +242,22 @@ describe('words for a task', () => {
     expect(taskStatusLabel('ON_HOLD')).toBe('On hold')
   })
 
-  it('says when the job is as the website does', () => {
-    expect(taskWhen({ type: 'EXACT', date: '2026-12-20' })).toBe('20 Dec 2026')
-    expect(taskWhen({ type: 'EXACT', date: '2026-12-20', time: '14:00' })).toBe(
-      '20 Dec 2026, 14:00',
+  it('says the time of the job on its own page', () => {
+    const now = Date.parse('2026-12-23T12:00:00.000Z')
+    const when = (what: Parameters<typeof taskWhen>[0]) => taskWhen(what, now)
+    expect(when({ type: 'EXACT', date: '2026-12-28' })).toBe('Mon 28 Dec')
+    expect(when({ type: 'EXACT', date: '2026-12-28', time: '14:00' })).toBe(
+      'Mon 28 Dec, 14:00',
     )
-    expect(taskWhen({ type: 'BEFORE', date: '2026-12-20' })).toBe(
-      'Before 20 Dec 2026',
+    // Only an exact day has a time.
+    expect(when({ type: 'BEFORE', date: '2026-12-28', time: '14:00' })).toBe(
+      'Before 28 Dec',
     )
-    expect(taskWhen({ type: 'FLEXIBLE', date: null })).toBe('Flexible')
-    expect(taskWhen({ type: 'BEFORE', date: null })).toBe('Flexible')
-    expect(taskWhen(null)).toBe('—')
-    expect(taskWhen({ date: 'next week' })).toBe('next week')
+    expect(when({ type: 'FLEXIBLE', date: null, time: '14:00' })).toBe('Flexible')
+    expect(when(null)).toBe('')
   })
 
-  it('says it short in a list, with the weekday', () => {
+  it('says the day in a list, with the weekday', () => {
     const now = Date.parse('2026-12-23T12:00:00.000Z')
     const day = (when: Parameters<typeof taskJobDay>[0]) => taskJobDay(when, now)
     expect(day({ type: 'EXACT', date: '2026-12-28' })).toBe('Mon 28 Dec')

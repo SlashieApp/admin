@@ -5,8 +5,8 @@ import {
   isSuspendedBySlashie,
   isTaskSuspended,
   suspendTaskConfirm,
-  suspensionReason,
   suspensionSentence,
+  SUSPENDED_TASK_NOTICE,
   taskSuspensionResult,
   unsuspendTaskConfirm,
   userDisabledConfirm,
@@ -34,19 +34,13 @@ describe('task suspension state', () => {
     expect(isSuspendedBySlashie(null)).toBe(false)
   })
 
-  it('says which reason applies', () => {
-    expect(suspensionReason(slashie)).toBe('by Slashie')
-    expect(suspensionReason(poster)).toBe("because the poster's account is suspended")
-    expect(suspensionReason(both)).toBe(
-      "by Slashie and because the poster's account is suspended",
-    )
-    expect(suspensionReason(null)).toBe('')
+  it('says which reason applies: an account is disabled, a task is suspended', () => {
     expect(suspensionSentence(slashie)).toBe('Slashie suspended this task.')
     expect(suspensionSentence(poster)).toBe(
-      "This task is suspended because the poster's account is suspended.",
+      "This task is suspended because the poster's account is disabled.",
     )
     expect(suspensionSentence(both)).toBe(
-      "Slashie suspended this task, and the poster's account is suspended too.",
+      "Slashie suspended this task, and the poster's account is disabled too.",
     )
     expect(suspensionSentence(null)).toBe('')
   })
@@ -59,8 +53,8 @@ describe('suspend task copy', () => {
     )
   })
 
-  it('warns when the poster is already suspended', () => {
-    expect(suspendTaskConfirm(poster)).toContain('already suspended')
+  it("warns when the poster's account is already disabled", () => {
+    expect(suspendTaskConfirm(poster)).toContain('already disabled')
     expect(unsuspendTaskConfirm(both)).toContain(
       'stays suspended until that account is re-enabled',
     )
@@ -71,7 +65,7 @@ describe('suspend task copy', () => {
     expect(taskSuspensionResult(true, slashie)).toBe('Task suspended.')
     expect(taskSuspensionResult(false, null)).toBe('Task unsuspended.')
     expect(taskSuspensionResult(false, poster)).toContain(
-      "stays suspended because the poster's account is suspended",
+      "stays suspended because the poster's account is disabled",
     )
   })
 })
@@ -110,7 +104,7 @@ describe('copy has no em dashes', () => {
       disabledNotice('Wren'),
       taskSuspensionResult(false, both),
       suspensionSentence(both),
-      suspensionReason(both),
+      SUSPENDED_TASK_NOTICE,
     ]
     for (const text of copy) expect(text).not.toContain('\u2014')
   })

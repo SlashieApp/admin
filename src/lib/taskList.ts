@@ -132,28 +132,7 @@ type TaskWhen = {
   time?: string | null
 }
 
-/** When the job is, as the website says it: "20 Dec 2026", "Before 20 Dec 2026", "Flexible". */
-export function taskWhen(when: TaskWhen | null | undefined): string {
-  const day = when?.date?.trim()
-  if (when?.type === 'FLEXIBLE' || (when?.type === 'BEFORE' && !day)) {
-    return 'Flexible'
-  }
-  if (!day) return '—'
-  const date = new Date(day)
-  const words = Number.isNaN(date.getTime())
-    ? day
-    : date.toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-  if (when?.type === 'BEFORE') return `Before ${words}`
-  const time = when?.time?.trim()
-  return time ? `${words}, ${time}` : words
-}
-
-/** The same, short enough for a list: "Mon 28 Dec". Empty when it is not known. */
+/** The day of a job: "Mon 28 Dec", "Before 8 Jan". Empty when it is not known. */
 export function taskJobDay(
   when: TaskWhen | null | undefined,
   now: number = Date.now(),
@@ -164,6 +143,17 @@ export function taskJobDay(
   if (!day) return ''
   const words = shortDay(day, { now, weekday: !before, timeZone: 'UTC' }) || day
   return before ? `Before ${words}` : words
+}
+
+/** The same with the time of day, when there is one: "Mon 28 Dec, 14:00". */
+export function taskWhen(
+  when: TaskWhen | null | undefined,
+  now: number = Date.now(),
+): string {
+  const day = taskJobDay(when, now)
+  const time = when?.time?.trim()
+  const isExact = when?.type !== 'BEFORE' && when?.type !== 'FLEXIBLE'
+  return day && time && isExact ? `${day}, ${time}` : day
 }
 
 export type TaskListRow = {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import { AgentButton } from '@/components/ai/AgentButton'
 import { BackLink } from '@/components/BackLink'
@@ -12,12 +12,15 @@ import { SearchButton } from '@/components/QuickSearch'
  */
 export function Header({
   title,
+  titleRef,
   back,
   hasSearch = false,
   actions,
   children,
 }: {
   title: string
+  /** For a page that has to know whether all of the title is seen (`useIsCut`). */
+  titleRef?: Ref<HTMLHeadingElement>
   /** For what was opened from a list: where Back goes, and its name. */
   back?: { href: string; label: string; onBack?: () => void }
   /** The page has a search field of its own. */
@@ -30,7 +33,7 @@ export function Header({
     <>
       <header className={back ? 'head is-record' : 'head'}>
         {back ? <BackLink {...back} /> : null}
-        <h1>{title}</h1>
+        <h1 ref={titleRef}>{title}</h1>
         {actions}
         <div className="head-tools">
           {back || hasSearch ? null : <SearchButton compact />}

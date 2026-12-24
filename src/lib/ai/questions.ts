@@ -82,6 +82,39 @@ One clear step for the admin, and why. "Nothing to do" is a good answer.`,
   }
 }
 
+export function analyseTask({
+  id,
+  title,
+}: {
+  id: string
+  title: string
+}): AgentQuestion {
+  return {
+    label: `Look into ${title}`,
+    text: `Look into the task with id ${id}. Only look things up. Do not change anything.
+
+Look up:
+1. get_task for what was asked, its quotes and bookings, and what happened on it.
+2. get_user for the person who posted it.
+3. list_reports with about set to that person's id, for reports about them and their tasks.
+4. get_worker_history with the user id of the worker who is booked, when there is one.
+
+Then answer with these headings, in this order:
+
+## In short
+One or two sentences: what is asked, and how far it is.
+
+## Quotes and bookings
+How many quotes it has and how they compare with the budget, who is booked, and whether anything waits for one of the two.
+
+## Anything odd
+Bullets, each with the fact behind it. Look for contact details or adverts in the text, a budget that does not fit the job, quotes with the same text, a booking that was cancelled or moved often, and open reports. If there is nothing, say so in one line.
+
+## Recommended next step
+One clear step for the admin, and why. "Nothing to do" is a good answer.`,
+  }
+}
+
 export function analyseReport({
   id,
   targetType,

@@ -52,18 +52,6 @@ export function budgetUnitOptionLabel(unit: TaskBudgetUnit): string {
   return UNIT_LABELS[unit]
 }
 
-/**
- * What a budget's amount is for. A custom unit reads as the poster typed it.
- * Empty when there is no budget, and for a unit this panel does not know.
- */
-export function budgetUnitLabel(budget: BudgetUnitSource | undefined): string {
-  if (!budget?.unit) return ''
-  if (budget.unit === TaskBudgetUnit.Custom) {
-    return budget.customUnit?.trim() || UNIT_LABELS[TaskBudgetUnit.Custom]
-  }
-  return UNIT_LABELS[budget.unit as TaskBudgetUnit] ?? ''
-}
-
 /** The same units as they read after an amount: "£55 an hour". */
 const UNITS_AFTER_AMOUNT: Record<TaskBudgetUnit, string> = {
   [TaskBudgetUnit.Total]: 'fixed',
@@ -104,10 +92,12 @@ export function normalizePaymentMethods(
   return TASK_PAYMENT_METHODS.filter((method) => chosen.has(method))
 }
 
-/** "Cash, Bank transfer", or a dash for a task saved without a method. */
+/** "Cash, bank transfer". Empty for an older task saved without one. */
 export function paymentMethodsLabel(
   values: readonly (string | null | undefined)[] | null | undefined,
 ): string {
-  const methods = normalizePaymentMethods(values)
-  return methods.length > 0 ? methods.map(paymentMethodLabel).join(', ') : '—'
+  return normalizePaymentMethods(values)
+    .map(paymentMethodLabel)
+    .map((words, index) => (index ? words[0].toLowerCase() + words.slice(1) : words))
+    .join(', ')
 }

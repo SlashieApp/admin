@@ -83,8 +83,13 @@ export function SideSheet({
 
   useLayoutEffect(() => {
     if (!problem?.field) return
-    const wrong = form.current?.elements.namedItem(problem.field)
-    if (wrong instanceof HTMLElement) wrong.focus()
+    const named = form.current?.elements.namedItem(problem.field)
+    // Ticks that share a name come as a list.
+    const wrong = named instanceof RadioNodeList ? named[0] : named
+    if (!(wrong instanceof HTMLElement)) return
+    wrong.focus()
+    // Also what is said under it, or under all of the ticks.
+    wrong.closest('.field, .fieldset')?.scrollIntoView({ block: 'nearest' })
   }, [problem])
 
   /** Closing it once more while it asks means to stay. */
