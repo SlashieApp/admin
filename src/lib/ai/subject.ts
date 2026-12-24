@@ -58,7 +58,7 @@ export function readyQuestion(subject: AgentSubject): AgentQuestion {
     case 'task':
       return analyseTask({ id, title: name })
     case 'report':
-      return analyseReport({ id, targetType: subject.targetType, title: name })
+      return analyseReport({ id, title: name })
     case 'feedback':
       return analyseFeedback({ id, category: subject.category, name })
   }

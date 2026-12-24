@@ -81,11 +81,7 @@ describe('analyseTask', () => {
 })
 
 describe('the questions about something in the Inbox', () => {
-  const report = analyseReport({
-    id: 'r1',
-    targetType: 'WORKER',
-    title: 'Wren Example',
-  })
+  const report = analyseReport({ id: 'r1', title: 'Wren Example' })
   const feedback = analyseFeedback({
     id: 'f1',
     category: 'BUG',
@@ -95,12 +91,16 @@ describe('the questions about something in the Inbox', () => {
   it('work from the id, and leave the name out', () => {
     expect(report.label).toBe('Look into the report about Wren Example')
     expect(report.text).toContain('r1')
-    expect(report.text).toContain('WORKER')
     expect(report.text).not.toContain('Wren')
     expect(feedback.label).toBe('Look into the feedback from Mika Example')
     expect(feedback.text).toContain('f1')
     expect(feedback.text).toContain('BUG')
     expect(feedback.text).not.toContain('Mika')
+  })
+
+  it('read that one, however old it is', () => {
+    expect(report.text).toContain('1. list_reports with id set to it')
+    expect(feedback.text).toContain('1. list_feedback with id set to it')
   })
 
   it('name only tools that exist, and none that changes anything', () => {

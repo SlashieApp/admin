@@ -148,6 +148,11 @@ export function submitterLabel(row: FeedbackRow): string {
   return row.userId?.trim() || 'Guest'
 }
 
+/** A message in one line: who wrote it, and how it starts. */
+export function feedbackWords(row: FeedbackRow): string {
+  return `${submitterLabel(row)}: “${feedbackPreview(row.message)}”`
+}
+
 export function submitterHref(row: FeedbackRow): string | null {
   const id = row.userId?.trim()
   return id ? `/users/${id}` : null

@@ -23,7 +23,7 @@ export function LookupLine({
   return (
     <ToolLine
       isDone={!result.isError}
-      words={lookupWords(call.name)}
+      words={lookupWords(call)}
       pill={result.isError ? 'Failed' : null}
     >
       <Rows

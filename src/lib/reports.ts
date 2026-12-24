@@ -1,3 +1,5 @@
+import { feedbackPreview } from './feedback'
+
 export type ReportReason =
   | 'SPAM'
   | 'HARASSMENT'
@@ -123,12 +125,6 @@ export function toAdminReportsVariables(input: {
   return vars
 }
 
-export function reportTargetHref(report: ReportRow): string | null {
-  if (report.targetType === 'TASK') return `/tasks/${report.targetId}`
-  if (report.targetType === 'USER') return `/users/${report.targetId}`
-  return null
-}
-
 export function reporterLabel(report: ReportRow): string {
   const name = report.reporter?.profile?.name?.trim()
   if (name) return name
@@ -149,6 +145,15 @@ export function taskTitle(report: ReportRow): string {
   const title = report.targetLabel?.trim().replace('(1 stars)', '(1 star)')
   if (title) return title
   return `${reportTypeLabel(report.targetType)} ${report.targetId}`
+}
+
+/** A report in one line: what it is about, why, and who sent it. */
+export function reportWords(report: ReportRow): string {
+  // A reported message can be long, and it is what someone wrote.
+  const title = feedbackPreview(taskTitle(report))
+  const isQuote = report.targetType === 'MESSAGE' && report.targetLabel?.trim()
+  const reason = reportReasonLabel(report.reason)
+  return `${isQuote ? `“${title}”` : title}, reported as “${reason}” by ${reporterLabel(report)}`
 }
 
 /** The heading of a report. What was reported in a message is under it. */

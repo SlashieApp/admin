@@ -24,6 +24,7 @@ import {
   FEEDBACK_STATUSES,
   feedbackFromApi,
   toAdminFeedbacksVariables,
+  type AdminFeedbacksVariables,
   type FeedbackApiPayload,
   type FeedbackCategory,
   type FeedbackRow,
@@ -42,6 +43,7 @@ import {
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
   toAdminReportsVariables,
+  type AdminReportsVariables,
   type ReportPage,
   type ReportRow,
   type ReportStatusFilter,
@@ -363,8 +365,12 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'list_reports',
     title: 'List reports',
     description:
-      'Trust-and-safety inbox (adminReports). Every type is listed by default (TASK, WORKER, USER, REVIEW, MESSAGE), matching the panel. Pass one targetType to narrow it. about is a user id: only reports about that person, which means their account, their worker profile, the tasks they posted, and the reviews and messages they wrote. When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
+      'Trust-and-safety inbox (adminReports). Every type is listed by default (TASK, WORKER, USER, REVIEW, MESSAGE), matching the panel. Pass one targetType to narrow it. id reads one report. about is a user id: only reports about that person, which means their account, their worker profile, the tasks they posted, and the reviews and messages they wrote. When status is omitted, open reports are listed first, as in the inbox. Setting a status here does not happen in this tool.',
     inputSchema: schema({
+      id: {
+        type: 'string',
+        description: 'Report id. Reads that one, and leaves the other arguments aside.',
+      },
       status: { type: 'string', enum: [...REPORT_STATUSES, 'ALL'] },
       targetType: { type: 'string', enum: [...REPORT_TARGET_TYPES, 'ALL'] },
       about: { type: 'string', description: 'User id. Only reports about this person.' },
@@ -385,8 +391,12 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'list_feedback',
     title: 'List feedback',
     description:
-      'Product-feedback inbox (adminFeedbacks). When status is omitted, open items are listed first. This does not send a reply.',
+      'Product-feedback inbox (adminFeedbacks). id reads one message. When status is omitted, open items are listed first. This does not send a reply.',
     inputSchema: schema({
+      id: {
+        type: 'string',
+        description: 'Feedback id. Reads that one, and leaves the other arguments aside.',
+      },
       status: { type: 'string', enum: [...FEEDBACK_STATUSES, 'ALL'] },
       category: { type: 'string', enum: [...FEEDBACK_CATEGORIES, 'ALL'] },
       email: { type: 'string', description: 'Only feedback left with this email address.' },
@@ -916,7 +926,14 @@ async function getWorkerHistory(client: AdminMcpClient, args: unknown) {
 }
 
 async function listReports(client: AdminMcpClient, args: unknown) {
-  const record = argsOf(args, ['status', 'targetType', 'about', 'first', 'after'])
+  const record = argsOf(args, ['id', 'status', 'targetType', 'about', 'first', 'after'])
+  const read = async (variables: AdminReportsVariables): Promise<ReportPage> => {
+    const data = await client.graphql<{ adminReports?: ReportPage }>(AdminReports, variables)
+    return data.adminReports ?? { items: [] }
+  }
+  const id = optString(record, 'id')
+  if (id) return { id, items: (await read({ id, first: 1 })).items, nextCursor: null }
+
   const status =
     optEnum<ReportStatusFilter>(record, 'status', [...REPORT_STATUSES, 'ALL']) ??
     'ALL'
@@ -927,13 +944,7 @@ async function listReports(client: AdminMcpClient, args: unknown) {
     ]) ?? 'ALL'
   const about = optString(record, 'about') || null
   const page = await openFirstPage<ReportRow, ReportStatusFilter>(
-    async (input) => {
-      const data = await client.graphql<{ adminReports?: ReportPage }>(
-        AdminReports,
-        toAdminReportsVariables({ ...input, targetType, about }),
-      )
-      return data.adminReports ?? { items: [] }
-    },
+    (input) => read(toAdminReportsVariables({ ...input, targetType, about })),
     { status, after: optString(record, 'after'), first: pageSize(record) },
   )
   return { status, targetType, ...page }
@@ -951,7 +962,22 @@ async function feedbackSummary(client: AdminMcpClient, args: unknown) {
 }
 
 async function listFeedback(client: AdminMcpClient, args: unknown) {
-  const record = argsOf(args, ['status', 'category', 'email', 'first', 'after'])
+  const record = argsOf(args, ['id', 'status', 'category', 'email', 'first', 'after'])
+  const read = async (variables: AdminFeedbacksVariables) => {
+    const data = await client.graphql<{
+      adminFeedbacks?: {
+        items: FeedbackApiPayload[]
+        nextCursor?: string | null
+      }
+    }>(AdminFeedbacks, variables)
+    return {
+      items: (data.adminFeedbacks?.items ?? []).map(feedbackFromApi),
+      nextCursor: data.adminFeedbacks?.nextCursor,
+    }
+  }
+  const id = optString(record, 'id')
+  if (id) return { id, items: (await read({ id, first: 1 })).items, nextCursor: null }
+
   const status =
     optEnum<FeedbackStatusFilter>(record, 'status', [
       ...FEEDBACK_STATUSES,
@@ -964,21 +990,7 @@ async function listFeedback(client: AdminMcpClient, args: unknown) {
     ]) ?? 'ALL'
   const email = optString(record, 'email') || null
   const page = await openFirstPage<FeedbackRow, FeedbackStatusFilter>(
-    async (input) => {
-      const data = await client.graphql<{
-        adminFeedbacks?: {
-          items: FeedbackApiPayload[]
-          nextCursor?: string | null
-        }
-      }>(
-        AdminFeedbacks,
-        toAdminFeedbacksVariables({ ...input, category, email }),
-      )
-      return {
-        items: (data.adminFeedbacks?.items ?? []).map(feedbackFromApi),
-        nextCursor: data.adminFeedbacks?.nextCursor,
-      }
-    },
+    (input) => read(toAdminFeedbacksVariables({ ...input, category, email })),
     { status, after: optString(record, 'after'), first: pageSize(record) },
   )
   return { status, category, ...page }

@@ -6,6 +6,7 @@ import {
   FEEDBACK_STATUSES,
   feedbackFromApi,
   feedbackPreview,
+  feedbackWords,
   type FeedbackRow,
   feedbackStatusLabel,
   parseFeedbackCategory,
@@ -114,6 +115,11 @@ describe('labels and links', () => {
     expect(feedbackPreview('Short note')).toBe('Short note')
     expect(feedbackPreview('x'.repeat(160)).length).toBeLessThanOrEqual(121)
     expect(feedbackPreview('x'.repeat(160)).endsWith('…')).toBe(true)
+  })
+
+  it('says in one line who wrote, and how it starts', () => {
+    const row = feedback({ id: '1', name: 'Pat Lee', message: 'x'.repeat(160) })
+    expect(feedbackWords(row)).toMatch(/^Pat Lee: “x{119}…”$/)
   })
 })
 

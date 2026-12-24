@@ -58,9 +58,9 @@ Read:
 | `list_users` | Users table. Workers are `isWorker: true`. `rightToWorkWaiting: true` is the waiting list for a right to work check, longest wait first; `pendingMethod` says which kind waits. |
 | `get_user` | User page, including worker profile, Slashie Pro, and tasks posted. For a worker it adds how finished the profile is (`publishState`, `profileGaps`) and the checks: the right to work `status`, `method` and `pendingMethod`, tax details, and what is `missing`. |
 | `get_worker_history` | No panel control. A worker's quotes (every status, each with its task), finished jobs and public reviews, newest first (`worker.adminQuotes`, `completedJobs`, `reviews`). `first` is how many of each. |
-| `list_reports` | Reports inbox. Lists every type unless you pass one `targetType`. `about` is a user id: only reports about that person and what they posted or wrote. |
+| `list_reports` | Reports inbox. Lists every type unless you pass one `targetType`. `id` reads one report. `about` is a user id: only reports about that person and what they posted or wrote. |
 | `feedback_summary` | Feedback counts. |
-| `list_feedback` | Feedback inbox. `email` narrows it to one address. |
+| `list_feedback` | Feedback inbox. `id` reads one message. `email` narrows it to one address. |
 | `feedback_draft_reply` | Draft reply text. Does not send it. |
 | `task_analytics` | Task page Analytics (PostHog). |
 | `user_analytics` | User page Analytics (PostHog). Pass the email too when you have it. |

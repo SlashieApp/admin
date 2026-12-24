@@ -353,6 +353,25 @@ describe('admin MCP tools', () => {
     ])
   })
 
+  it('reads one report or one message by its id, whatever else is asked', async () => {
+    const report = { id: 'r1', reason: 'SCAM', status: 'DISMISSED' }
+    const { client, calls } = fakeClient({
+      AdminReports: { adminReports: { items: [report], nextCursor: null } },
+      AdminFeedbacks: { adminFeedbacks: { items: [], nextCursor: null } },
+    })
+    const one = JSON.parse(
+      text(await callTool(client, 'list_reports', { id: 'r1', status: 'OPEN' })),
+    )
+    const none = JSON.parse(text(await callTool(client, 'list_feedback', { id: 'f9' })))
+
+    expect(one).toEqual({ id: 'r1', items: [report], nextCursor: null })
+    expect(none).toEqual({ id: 'f9', items: [], nextCursor: null })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { id: 'r1', first: 1 },
+      { id: 'f9', first: 1 },
+    ])
+  })
+
   it('lists the reports about one person', async () => {
     const { client, calls } = fakeClient({
       AdminReports: { adminReports: { items: [], nextCursor: null } },

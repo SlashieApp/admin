@@ -237,22 +237,22 @@ describe('describeWaiting: what the confirmation card shows', () => {
       reporter: { id: 'u2', email: 'mika@example.com', profile: { name: 'Mika Example' } },
       createdAt: '2026-12-01T10:00:00Z',
     }
-    const { client } = fakeClient({ AdminReports: { adminReports: { items: [report] } } })
-    const card = (id: string) =>
-      describeWaiting(client, {
-        id: 'c1',
-        name: 'update_report_status',
-        args: { id, status: 'DISMISSED' },
-      })
-    expect((await card('r1')).targets).toEqual([
-      { label: 'Fix a tap, reported as “Scam” by Mika Example', href: '/tasks/t1' },
-    ])
-    expect((await card('r9')).targets).toEqual([
+    const { client, calls } = fakeClient({
+      AdminReports: { adminReports: { items: [report] } },
+    })
+    const card = await describeWaiting(client, {
+      id: 'c1',
+      name: 'update_report_status',
+      args: { id: 'r1', status: 'DISMISSED' },
+    })
+    expect(card.targets).toEqual([
       {
-        label: 'The report r9 is not among the newest 100. Check it before you confirm.',
-        href: null,
+        label: 'Fix a tap, reported as “Scam” by Mika Example',
+        href: '/reports?id=r1',
       },
     ])
+    // That one, however old it is.
+    expect(calls).toEqual([{ name: 'AdminReports', variables: { id: 'r1', first: 1 } }])
   })
 
   it('names the feedback', async () => {
@@ -265,7 +265,9 @@ describe('describeWaiting: what the confirmation card shows', () => {
       status: 'OPEN',
       createdAt: '2026-12-01T10:00:00Z',
     }
-    const { client } = fakeClient({ AdminFeedbacks: { adminFeedbacks: { items: [row] } } })
+    const { client, calls } = fakeClient({
+      AdminFeedbacks: { adminFeedbacks: { items: [row] } },
+    })
     const card = await describeWaiting(client, {
       id: 'c1',
       name: 'update_feedback_status',
@@ -274,6 +276,26 @@ describe('describeWaiting: what the confirmation card shows', () => {
     expect(card.targets).toEqual([
       { label: 'Wren Example: “The map does not load.”', href: '/feedback?id=f1' },
     ])
+    expect(calls).toEqual([{ name: 'AdminFeedbacks', variables: { id: 'f1', first: 1 } }])
+  })
+
+  it.each([
+    ['update_report_status', { id: 'r9' }, 'No report found for the id r9. Do not confirm this.'],
+    ['update_feedback_status', { id: 'f9' }, 'No feedback found for the id f9. Do not confirm this.'],
+    // Then the look-up lists the newest, and none of them is meant.
+    ['update_report_status', {}, 'No report found for the id undefined. Do not confirm this.'],
+  ])('%s says when there is none with the id %o', async (name, args, label) => {
+    const newest = [{ id: 'other' }]
+    const { client } = fakeClient({
+      AdminReports: { adminReports: { items: 'id' in args ? [] : newest } },
+      AdminFeedbacks: { adminFeedbacks: { items: [] } },
+    })
+    const card = await describeWaiting(client, {
+      id: 'c1',
+      name,
+      args: { ...args, status: 'REVIEWED' },
+    })
+    expect(card.targets).toEqual([{ label, href: null }])
   })
 
   it('never shows or keeps a confirm the model sent', async () => {

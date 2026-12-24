@@ -9,8 +9,8 @@ import {
   reporterHref,
   reporterLabel,
   reportStatusLabel,
-  reportTargetHref,
   reportTypeLabel,
+  reportWords,
   taskTitle,
   toAdminReportsVariables,
   type ReportRow,
@@ -91,21 +91,6 @@ describe('toAdminReportsVariables', () => {
 })
 
 describe('report links and labels', () => {
-  it('links tasks and users inside the admin panel', () => {
-    expect(
-      reportTargetHref(report({ id: '1', targetType: 'TASK', targetId: 'abc' })),
-    ).toBe('/tasks/abc')
-    expect(
-      reportTargetHref(report({ id: '2', targetType: 'USER', targetId: 'u9' })),
-    ).toBe('/users/u9')
-    expect(
-      reportTargetHref(report({ id: '3', targetType: 'WORKER', targetId: 'w1' })),
-    ).toBeNull()
-    expect(
-      reportTargetHref(report({ id: '4', targetType: 'MESSAGE', targetId: 'm1' })),
-    ).toBeNull()
-  })
-
   it('prefers reporter name then email then id', () => {
     expect(
       reporterLabel(
@@ -164,6 +149,21 @@ describe('report links and labels', () => {
       taskTitle(report({ id: '1', targetType: 'REVIEW', targetLabel }))
     expect(review('Review (1 stars)')).toBe('Review (1 star)')
     expect(review('Review (4 stars)')).toBe('Review (4 stars)')
+  })
+})
+
+describe('reportWords', () => {
+  it('says in one line what it is about, why, and who sent it', () => {
+    const row = report({ id: '1', targetLabel: 'Leaky tap', reporterEmail: 'pat@example.com' })
+    expect(reportWords(row)).toBe('Leaky tap, reported as “Spam” by pat@example.com')
+  })
+
+  it('quotes the start of a message', () => {
+    const message = (targetLabel: string | null) =>
+      reportWords(report({ id: '1', targetType: 'MESSAGE', targetId: 'm1', targetLabel }))
+    expect(message('Send me cash.')).toMatch(/^“Send me cash\.”, reported as “Spam” by /)
+    expect(message('x'.repeat(2000))).toMatch(/^“x{119}…”, reported as “Spam” by /)
+    expect(message(null)).toMatch(/^Message m1, reported as “Spam” by /)
   })
 })
 

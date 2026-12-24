@@ -117,11 +117,9 @@ One clear step for the admin, and why. "Nothing to do" is a good answer.`,
 
 export function analyseReport({
   id,
-  targetType,
   title,
 }: {
   id: string
-  targetType: string
   title: string
 }): AgentQuestion {
   return {
@@ -129,7 +127,7 @@ export function analyseReport({
     text: `Look into the report with id ${id}. Only look things up. Do not change anything.
 
 Look up:
-1. list_reports with targetType set to ${targetType}, and find the one with that id. Go on to the next page if it is not on the first.
+1. list_reports with id set to it, for the report itself.
 2. What was reported, by the report's targetId: get_user for a USER, list_users with search set to the id for a WORKER, get_task for a TASK. A REVIEW and a MESSAGE have no look-up, so go by what the report itself says.
 3. list_reports with about set to the user id of the person behind it, for other reports about them.
 4. get_worker_history with that user id, when they are a worker.
@@ -164,8 +162,8 @@ export function analyseFeedback({
     text: `Look into the feedback message with id ${id}. Only look things up. Do not change anything.
 
 Look up:
-1. list_feedback with category set to ${category}, and find the one with that id. Go on to the next page if it is not on the first.
-2. The other messages in that list that are about the same thing.
+1. list_feedback with id set to it, for the message itself.
+2. list_feedback with category set to ${category}, for other messages about the same thing.
 3. get_user with its userId, when it has one.
 
 Then answer with these headings, in this order:

@@ -2,13 +2,17 @@ import { countWords, displayName, inWords, type Named } from '@/lib/dossier'
 import {
   categoryLabel,
   feedbackStatusLabel,
+  feedbackWords,
   type FeedbackCategory,
+  type FeedbackRow,
   type FeedbackStatus,
 } from '@/lib/feedback'
 import { periodLabel, type AdminOpsRange } from '@/lib/opsRange'
 import {
   reportStatusLabel,
   reportTypeLabel,
+  reportWords,
+  type ReportRow,
   type ReportStatus,
   type ReportTargetType,
 } from '@/lib/reports'
@@ -24,6 +28,8 @@ import type { ToolCall, WaitingCall } from './chat'
 
 /** As much of the tools' answers as is said in words. */
 type Answer = {
+  /** Of the one row a list was asked for. */
+  id?: string
   items?: unknown[]
   nextCursor?: string | null
   range?: AdminOpsRange
@@ -46,8 +52,15 @@ type Answer = {
   recipientCount?: number
 }
 
+type Lookup = {
+  did: string
+  found: (answer: Answer) => string
+  /** The same for one row of a list, by its id. */
+  one?: { did: string; found: (row: unknown) => string }
+}
+
 /** Tools that only read: a line of what was done, and what came of it. */
-const LOOKUPS: Record<string, { did: string; found: (answer: Answer) => string }> = {
+const LOOKUPS: Record<string, Lookup> = {
   ops_summary: {
     did: 'Read the numbers on Home',
     found({ range = 'LAST_7_DAYS', opsError, product }) {
@@ -83,13 +96,24 @@ const LOOKUPS: Record<string, { did: string; found: (answer: Answer) => string }
         countWords(reviewsCount, 'review'),
       ].join(', '),
   },
-  list_reports: { did: 'Searched the reports', found: page('report') },
+  list_reports: {
+    did: 'Searched the reports',
+    found: page('report'),
+    one: { did: 'Read a report', found: (row) => reportWords(row as ReportRow) },
+  },
   feedback_summary: {
     did: 'Read the feedback counts',
     found: ({ summary }) =>
       `${summary?.open ?? 0} open, of ${countWords(summary?.total ?? 0, 'message')}`,
   },
-  list_feedback: { did: 'Searched the feedback', found: page('message') },
+  list_feedback: {
+    did: 'Searched the feedback',
+    found: page('message'),
+    one: {
+      did: 'Read a feedback message',
+      found: (row) => feedbackWords(row as FeedbackRow),
+    },
+  },
   feedback_draft_reply: {
     did: 'Read a draft reply. Nothing was sent',
     found: ({ draft }) => (draft ? `“${draft.subject}”` : 'No draft'),
@@ -237,8 +261,10 @@ export const TOOL_NAMES = {
   changes: Object.keys(CHANGES),
 }
 
-export function lookupWords(name: string): string {
-  return Object.hasOwn(LOOKUPS, name) ? LOOKUPS[name].did : name
+export function lookupWords({ name, args }: Pick<ToolCall, 'name' | 'args'>): string {
+  if (!Object.hasOwn(LOOKUPS, name)) return name
+  const { did, one } = LOOKUPS[name]
+  return one && args.id ? one.did : did
 }
 
 /** A tool that has no words yet shows its own title. */
@@ -257,7 +283,11 @@ export function changeWords({
  */
 export function answerWords(name: string, answer: unknown): string | undefined {
   const all = (answer ?? {}) as Answer
-  if (Object.hasOwn(LOOKUPS, name)) return LOOKUPS[name].found(all)
+  if (Object.hasOwn(LOOKUPS, name)) {
+    const { found, one } = LOOKUPS[name]
+    if (!one || !all.id) return found(all)
+    return all.items?.length ? one.found(all.items[0]) : 'Nothing with this id'
+  }
   if (name !== 'send_announcement') return all.message
   // The tool's own message tells an assistant how to send it for real.
   const people = countWords(all.recipientCount ?? 0, 'person', 'people')

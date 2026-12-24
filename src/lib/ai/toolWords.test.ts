@@ -30,8 +30,21 @@ describe('words for the tools', () => {
   })
 
   it('says what was looked at, and shows a new tool’s name until it has words', () => {
-    expect(lookupWords('get_user')).toBe('Read a person’s account')
-    expect(lookupWords('brand_new_tool')).toBe('brand_new_tool')
+    expect(lookupWords({ name: 'get_user', args: { id: 'u1' } })).toBe(
+      'Read a person’s account',
+    )
+    expect(lookupWords({ name: 'brand_new_tool', args: {} })).toBe('brand_new_tool')
+  })
+
+  it('says when one report or one message was read', () => {
+    expect(lookupWords({ name: 'list_reports', args: {} })).toBe('Searched the reports')
+    expect(lookupWords({ name: 'list_reports', args: { id: 'r1' } })).toBe('Read a report')
+    expect(lookupWords({ name: 'list_feedback', args: { status: 'OPEN' } })).toBe(
+      'Searched the feedback',
+    )
+    expect(lookupWords({ name: 'list_feedback', args: { id: 'f1' } })).toBe(
+      'Read a feedback message',
+    )
   })
 
   it.each([
@@ -93,6 +106,18 @@ describe('what came of it, in words', () => {
     ['list_users', { items: [1, 2, 3], nextCursor: null }, '3 people'],
     ['list_tasks', { items: [1], nextCursor: 't1' }, '1 task, and there are more'],
     ['list_reports', { items: [] }, 'No reports'],
+    [
+      'list_reports',
+      { id: 'r1', items: [{ targetLabel: 'Fix a tap', reason: 'SCAM', reporterEmail: 'mika@example.com' }] },
+      'Fix a tap, reported as “Scam” by mika@example.com',
+    ],
+    ['list_reports', { id: 'r9', items: [] }, 'Nothing with this id'],
+    [
+      'list_feedback',
+      { id: 'f1', items: [{ name: 'Wren Example', message: 'The map does not load.' }] },
+      'Wren Example: “The map does not load.”',
+    ],
+    ['list_feedback', { id: 'f9', items: [] }, 'Nothing with this id'],
     ['list_task_categories', { categories: ['a'] }, '1 category'],
     ['get_task', { dossier: { task: { title: 'Fix a tap' } } }, 'Fix a tap'],
     [
@@ -139,6 +164,7 @@ describe('askedWords: what a look-up asked for', () => {
     ['list_reports', { targetType: 'USER', status: 'ACTIONED' }, 'kind: person, status: resolved'],
     ['list_feedback', { category: 'FEATURE_REQUEST', status: 'ALL' }, 'category: feature request, status: all'],
     ['list_tasks', { search: 'IKEA', category: 'Removals', status: 'OPEN' }, 'search: IKEA, category: Removals, status: open'],
+    ['list_reports', { id: '64f1a2b3c4d5e6f708192a3b' }, 'id: 64f1a2b3c4d5e6f708192a3b'],
     ['ops_summary', { range: 'LAST_7_DAYS' }, 'period: last 7 days'],
     ['list_users', { first: 25, after: 'abc' }, '25 at most, the next page'],
     // What the model made up is shown as it came.
