@@ -16,7 +16,6 @@ import { apolloClient } from '@/lib/apollo'
 import { useAuth } from '@/lib/auth'
 import { googleClientId, isGoogleAuthConfigured } from '@/lib/env'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
-import { ADMIN_HOME } from '@/lib/nav'
 
 /** Apollo `loginWithMethod` error codes that need a readable next step. */
 const LOGIN_ERROR_MESSAGES: Record<string, string> = {
@@ -75,9 +74,8 @@ function SignIn() {
           'Google sign-in succeeded but no session token was returned.',
         )
       }
+      // `AuthGate` opens the page then. Until that is there, this stays busy.
       await loginWithApolloToken(token)
-      // It stays busy until the page is there.
-      router.push(ADMIN_HOME)
     } catch (err) {
       if (err instanceof Error && err.message === 'NOT_ADMIN') {
         router.push('/forbidden')

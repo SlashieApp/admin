@@ -20,6 +20,8 @@ Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-
 4. Apollo still enforces `@admin` + Admin collection + `@slashie.app`.
 5. Apollo links a Google login to an existing account only when that account's email is already verified. On `OAUTH_LINK_REQUIRES_VERIFIED_EMAIL` the login screen tells the admin to sign in on slashie.app with their password and verify the email once.
 6. Google's button is as wide as the words above it (`src/components/GoogleSignIn.tsx` measures them; Google draws it 200 to 400 pixels wide). It is a script from Google: when that cannot be loaded, the page says so, with Try again.
+7. When the panel opens it asks the API who is signed in (`src/lib/auth.tsx`). Only a refusal forgets the session (`isSessionOver` in `src/lib/session.ts`). After any other fault, such as no connection for a moment, the panel says that it could not check, with Try again.
+8. Signing in opens the page that was opened first (`src/components/AuthGate.tsx`). It is kept in the tab's memory and never read from the address, so a link cannot choose where signing in leads. After logging out it is Home.
 
 Add this app’s origin (local + Vercel) to the Google OAuth client’s **Authorized JavaScript origins**. Reusing the web client ID is fine.
 

@@ -14,8 +14,10 @@ import { Me } from '@/graphql/operations'
 import { isSlashieAdminEmail } from '@/lib/adminEmail'
 import { apolloClient } from '@/lib/apollo'
 import { clearAuthToken, getAuthToken, setAuthToken } from '@/lib/authCookie'
+import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { inboxDrafts } from '@/lib/inboxDrafts'
 import { listMemory } from '@/lib/listMemory'
+import { isSessionOver } from '@/lib/session'
 
 export type AdminUser = {
   id: string
@@ -26,9 +28,12 @@ export type AdminUser = {
 type AuthContextValue = {
   user: AdminUser | null
   loading: boolean
+  /** Why it could not be asked who is there. The session is kept, so it can be asked again. */
+  fault: string | null
   loginWithApolloToken: (token: string) => Promise<AdminUser>
   logout: () => void
-  refresh: () => Promise<AdminUser | null>
+  /** Asks who is there. */
+  refresh: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -62,40 +67,32 @@ async function fetchMe(): Promise<AdminUser | null> {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [fault, setFault] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     await Promise.resolve()
-    if (!getAuthToken()) {
-      setUser(null)
-      setLoading(false)
-      return null
+    let next: AdminUser | null = null
+    let problem: string | null = null
+    if (getAuthToken()) {
+      setLoading(true)
+      try {
+        next = await fetchMe()
+        if (!next) await forgetSession()
+      } catch (err) {
+        if (isSessionOver(err)) await forgetSession()
+        else problem = graphqlErrorMessage(err)
+      }
     }
-    setLoading(true)
-    try {
-      const next = await fetchMe()
-      if (!next) await forgetSession()
-      setUser(next)
-      return next
-    } catch {
-      await forgetSession()
-      setUser(null)
-      return null
-    } finally {
-      setLoading(false)
-    }
+    setUser(next)
+    setFault(problem)
+    setLoading(false)
   }, [])
 
   useEffect(() => {
-    let cancelled = false
     async function boot() {
-      const next = await refresh()
-      if (cancelled) return
-      void next
+      await refresh()
     }
     void boot()
-    return () => {
-      cancelled = true
-    }
   }, [refresh])
 
   const loginWithApolloToken = useCallback(async (token: string) => {
@@ -106,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('NOT_ADMIN')
     }
     setUser(next)
+    setFault(null)
     setLoading(false)
     return next
   }, [])
@@ -113,11 +111,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     void forgetSession()
     setUser(null)
+    setFault(null)
   }, [])
 
   const value = useMemo(
-    () => ({ user, loading, loginWithApolloToken, logout, refresh }),
-    [user, loading, loginWithApolloToken, logout, refresh],
+    () => ({ user, loading, fault, loginWithApolloToken, logout, refresh }),
+    [user, loading, fault, loginWithApolloToken, logout, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
