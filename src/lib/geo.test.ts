@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  bboxToParam,
-  bboxesEqual,
-  parseBBoxParam,
-  pointInBBox,
-  taskCoordinates,
-} from './geo'
+import { bboxToParam, parseBBoxParam, taskCoordinates } from './geo'
 
 describe('parseBBoxParam', () => {
   it('reads swLat,swLng,neLat,neLng', () => {
@@ -25,23 +19,12 @@ describe('parseBBoxParam', () => {
   })
 })
 
-describe('bboxToParam / bboxesEqual', () => {
-  it('round-trips and compares at 5 decimal places', () => {
-    const bbox = parseBBoxParam('51.50123,-0.12789,51.61,0.1')
+describe('bboxToParam', () => {
+  it('round-trips at 5 decimal places', () => {
+    const bbox = parseBBoxParam('51.501234,-0.12789,51.61,0.1')
     expect(bbox).not.toBeNull()
     expect(bboxToParam(bbox!)).toBe('51.50123,-0.12789,51.61,0.1')
-    expect(bboxesEqual(bbox, parseBBoxParam(bboxToParam(bbox!)))).toBe(true)
-    expect(bboxesEqual(bbox, null)).toBe(false)
-    expect(bboxesEqual(null, null)).toBe(true)
-  })
-})
-
-describe('pointInBBox', () => {
-  const london = parseBBoxParam('51.4,-0.2,51.6,0.1')!
-
-  it('includes points inside the viewport', () => {
-    expect(pointInBBox({ lat: 51.5, lng: -0.1 }, london)).toBe(true)
-    expect(pointInBBox({ lat: 52, lng: -0.1 }, london)).toBe(false)
+    expect(parseBBoxParam(bboxToParam(bbox!))).toEqual(bbox)
   })
 })
 

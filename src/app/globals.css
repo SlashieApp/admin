@@ -47,7 +47,6 @@
   /* Status: text, soft fill, border */
   --ok: #05683f;
   --ok-soft: #e7fbf0;
-  --ok-line: #c6f6dd;
   --warn: #8a5a00;
   --warn-soft: #fef6e7;
   --warn-line: #fbe3b4;
@@ -2880,8 +2879,9 @@ button.chip {
   flex: none;
 }
 
+/* Beside the icon always, and beside the button where there is room for that too. */
 .load-error > p {
-  flex: 1 1 14rem;
+  flex: 1 1 min(14rem, 100% - 30px);
   min-width: 0;
 }
 
@@ -5611,12 +5611,35 @@ path.visits-now {
 }
 
 .oauth-wrap {
+  display: grid;
+  gap: 12px;
   margin-top: 8px;
 }
 
-.oauth-wrap.is-busy {
-  opacity: 0.7;
-  pointer-events: none;
+/* Google's button, or in its place that it was pressed. The height is Google's. */
+.oauth-place {
+  display: grid;
+  align-items: center;
+  min-height: 40px;
+}
+
+.oauth-place > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.oauth-button[inert] {
+  visibility: hidden;
+}
+
+/* Where the button will be, until Google has drawn it. */
+.oauth-button > div:empty {
+  border-radius: 999px;
+  background: var(--bg-muted);
+}
+
+.error-words code {
+  overflow-wrap: anywhere;
 }
 
 /* AI keys: the two kinds, and what the open one is. */
@@ -6547,11 +6570,28 @@ button.agent-ask {
     outline-offset: -2px;
   }
 
+  /* The line round the open page says it, and this would cut into that. */
+  .menu-row[aria-current]::before {
+    content: none;
+  }
+
   .state::before,
   .map-pin::before,
   .map-key::before,
-  .home-legend > span::before {
+  .home-legend > span::before,
+  .brand-logo {
     forced-color-adjust: none;
+  }
+
+  /* The name in the logo is drawn for one ground, so it brings that ground. */
+  .brand-logo {
+    background: #fff;
+    box-shadow: 0 0 0 4px #fff;
+  }
+
+  .menu .brand-logo {
+    background: var(--header-bg);
+    box-shadow: 0 0 0 4px var(--header-bg);
   }
 
   .visits-chart text {

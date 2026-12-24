@@ -84,7 +84,6 @@ export function NoticeBar({
       ) : null}
       <button
         type="button"
-        className="notice-close"
         aria-label="Close this message"
         onClick={onClose}
       >

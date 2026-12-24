@@ -1,18 +1,12 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
 
 import { AuthGate } from '@/components/AuthGate'
+import { FONT_NAMES } from '@/app/fonts'
 import { Providers } from '@/app/providers'
 import { slashieFaviconSrc } from '@/lib/brand'
 import { PAGE_TITLES } from '@/lib/pageTitle'
 
 import './globals.css'
-
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
-const geistMono = Geist_Mono({
-  subsets: ['latin'],
-  variable: '--font-geist-mono',
-})
 
 export const metadata: Metadata = {
   title: PAGE_TITLES,
@@ -42,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={FONT_NAMES}>
       <body>
         <Providers>
           <AuthGate>{children}</AuthGate>

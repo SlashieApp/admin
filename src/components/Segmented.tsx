@@ -66,7 +66,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(option.value)}
         >
           {option.icon ? <option.icon size={16} aria-hidden /> : null}
-          <span className="tab-label">{option.label}</span>
+          <span>{option.label}</span>
           {option.count}
         </button>
       ))}

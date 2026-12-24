@@ -57,6 +57,13 @@ describe('what the page reads', () => {
     expect(await loadWorkerWork('gone')).toBeNull()
   })
 
+  it('is null for an id that is cut short, but not for a fault', async () => {
+    query.mockRejectedValueOnce(new Error('USER_NOT_FOUND'))
+    expect(await loadPerson('64f0')).toBeNull()
+    query.mockRejectedValueOnce(new Error('The database is busy'))
+    await expect(loadPerson('64f0')).rejects.toThrow('The database is busy')
+  })
+
   it('has the reports in every state', async () => {
     query.mockResolvedValue(answer({ adminReports: { items: [] } }))
     await loadReportsAbout('u1')

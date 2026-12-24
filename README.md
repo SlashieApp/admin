@@ -19,6 +19,7 @@ Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-
 3. Allowed emails (primary: `admin@slashie.app`) call `loginWithMethod`, store the Apollo JWT in the `auth` cookie, and send `Authorization: Bearer <token>` on GraphQL requests.
 4. Apollo still enforces `@admin` + Admin collection + `@slashie.app`.
 5. Apollo links a Google login to an existing account only when that account's email is already verified. On `OAUTH_LINK_REQUIRES_VERIFIED_EMAIL` the login screen tells the admin to sign in on slashie.app with their password and verify the email once.
+6. Google's button is as wide as the words above it (`src/components/GoogleSignIn.tsx` measures them; Google draws it 200 to 400 pixels wide). It is a script from Google: when that cannot be loaded, the page says so, with Try again.
 
 Add this app’s origin (local + Vercel) to the Google OAuth client’s **Authorized JavaScript origins**. Reusing the web client ID is fine.
 
@@ -31,6 +32,8 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 - **Inbox** is one list of what waits for a person (see [The Inbox](#the-inbox)). The number beside it is how many reports, right to work checks and feedback messages wait (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute).
 - **Back on a phone** closes what lies over the page first, and leaves the page second (`src/lib/backStep.ts`).
 - **Back from a task or a person** leads to where it was opened from: the Inbox, another task or person, or Home (`src/components/BackLink.tsx`). A list is as it was left: its filters, its order, its page and its place, with the opened row marked. The rows show at once and are read again. They are in the tab's memory only (`src/lib/listMemory.ts`), and logging out forgets them. After a link in a message, Back leads to the list.
+- **An address with no page** says so, with a way to Home (`src/app/not-found.tsx`).
+- **A page that breaks** says so in its own place, with Try again, and the menu stays (`src/app/error.tsx`). When what is round the pages breaks, `src/app/global-error.tsx` brings a page of its own. Both give the words of the fault, small, for whoever has to mend it.
 
 `/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/users/[id]` is [one person](#a-person), and `/tasks/[id]` [one task](#a-task). `/announcements` sends a Slashie announcement to chosen people or cohorts (`?to=<user id>` starts with that person). `/ai` is the panel's own AI agent. `/ai-keys` and `/ai/keys` are the two tabs of [AI keys](#ai-keys).
 
@@ -54,6 +57,7 @@ How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
 - **The top of a page** is `Header`, on every page.
 - **A list** is `DataTable` ([FE-723](https://linear.app/slashie/issue/FE-723)): one table in three shapes, by the width of the list. Two lines a row under 46rem, a table with the main columns from there, and with every column from 59rem. The styles move the same cells, and the parts have their table roles written out, because a table laid out as a grid is no table to some browsers. The whole row is the link.
 - **A status** is a dot and a word (`StateWord`). The word always says it; the colours are in `src/lib/stateTone.ts`, the same for the pins on the map.
+- **In high contrast** (`forced-colors`) the browser picks the colours. Whatever is marked by a colour, or drawn for one ground like the logo, has its own rule at the end of `globals.css`.
 
 ## Home
 

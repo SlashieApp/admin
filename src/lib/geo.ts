@@ -61,26 +61,6 @@ export function bboxToParam(bbox: GeoBBox): string {
   return `${rounded.swLat},${rounded.swLng},${rounded.neLat},${rounded.neLng}`
 }
 
-export function bboxesEqual(
-  left: GeoBBox | null | undefined,
-  right: GeoBBox | null | undefined,
-): boolean {
-  if (!left && !right) return true
-  if (!left || !right) return false
-  return bboxToParam(left) === bboxToParam(right)
-}
-
-export function pointInBBox(point: GeoPoint, bbox: GeoBBox): boolean {
-  const west = Math.min(bbox.swLng, bbox.neLng)
-  const east = Math.max(bbox.swLng, bbox.neLng)
-  return (
-    point.lat >= bbox.swLat &&
-    point.lat <= bbox.neLat &&
-    point.lng >= west &&
-    point.lng <= east
-  )
-}
-
 /** Skip missing/zero-zero placeholders that are not real marketplace pins. */
 export function taskCoordinates(
   location:

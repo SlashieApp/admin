@@ -7,6 +7,7 @@ import {
   AdminWorkerWork,
 } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
+import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { readReports } from '@/lib/reportInbox'
 import { toAdminReportsVariables, type ReportPage } from '@/lib/reports'
 import {
@@ -26,14 +27,20 @@ export type Person = AdminUserDetailQuery['adminUsers']['items'][number]
 
 export type PersonWorker = NonNullable<Person['worker']>
 
-/** Everything about one person that their page shows at once. */
+/** Everything about one person that their page shows at once. Null: there is no such person. */
 export async function loadPerson(id: string): Promise<Person | null> {
-  const result = await apolloClient.query<AdminUserDetailQuery>({
-    query: AdminUserDetail,
-    variables: { id },
-    fetchPolicy: 'network-only',
-  })
-  return result.data?.adminUsers.items[0] ?? null
+  try {
+    const result = await apolloClient.query<AdminUserDetailQuery>({
+      query: AdminUserDetail,
+      variables: { id },
+      fetchPolicy: 'network-only',
+    })
+    return result.data?.adminUsers.items[0] ?? null
+  } catch (err) {
+    // What it says of an id that is cut short.
+    if (graphqlErrorMessage(err) === 'USER_NOT_FOUND') return null
+    throw err
+  }
 }
 
 /** The most quotes the API gives. It has no next page of them. */
