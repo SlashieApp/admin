@@ -72,7 +72,7 @@ Write:
 | --- | --- | --- |
 | `update_task` | Task edit (`adminUpdateTask`). Fields you omit stay as they are. No `hidden`. `budget` takes `amount`, `currency` and `unit` (`TOTAL`, `PER_HOUR`, `PER_DAY`, `PER_WEEK`, `PER_VISIT`, `PER_ITEM`, `CUSTOM`), plus `customUnit` with `CUSTOM`. `paymentMethods` replaces the whole list a task accepts (`CASH`, `BANK_TRANSFER`, `CARD`; at least one). The older `budget.type` and `budget.paymentMethod` are refused. | No |
 | `set_task_suspended` | Suspend task / Unsuspend task. Freezes quotes and bookings; does not delete the task. Unsuspend lifts only Slashie’s suspension. | `confirm: true` |
-| `update_user` | User edit (`adminUpdateUser`): name, contact number, email verified, phone verified. | No |
+| `update_user` | User edit (`adminUpdateUser`): name, contact number, email verified, phone verified. Fields you omit stay as they are. An empty name or contact number clears it. Another number, or an empty one, is no longer verified. | No |
 | `set_user_disabled` | Disable user / Re-enable user. Disabling suspends every task they posted and freezes their quotes and bookings. Does not delete the account. | `confirm: true` |
 | `set_worker_pro` | Give Slashie Pro (`adminSetWorkerPro`). Lengths match the user page: `1m`, `3m`, `6m`, `1y`, `date`, `never`. Stripe is not touched. Pass the user id. | `confirm: true` |
 | `end_worker_pro` | End Slashie Pro now. Stripe is not touched. | `confirm: true` |

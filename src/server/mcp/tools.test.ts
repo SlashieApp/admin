@@ -106,6 +106,25 @@ describe('admin MCP tools', () => {
     expect(calls).toEqual([])
   })
 
+  it('edits only the fields of a user it is given, and an empty one clears', async () => {
+    const { client, calls } = fakeClient({ AdminUpdateUser: { adminUpdateUser: { id: 'user-1' } } })
+    await callTool(client, 'update_user', { id: 'user-1', name: '', contactNumber: ' ' })
+    await callTool(client, 'update_user', { id: 'user-1', name: ' Alex ', emailVerified: true })
+    expect(calls.map((call) => call.variables)).toEqual([
+      { id: 'user-1', input: { name: '', contactNumber: '' } },
+      { id: 'user-1', input: { name: 'Alex', emailVerified: true } },
+    ])
+  })
+
+  it('does not take null for "clear it", and says what is missing', async () => {
+    const { client, calls } = fakeClient()
+    const wrong = await callTool(client, 'update_user', { id: 'user-1', name: null })
+    const nothing = await callTool(client, 'update_user', { id: 'user-1' })
+    expect(text(wrong)).toContain('name must be a string.')
+    expect(text(nothing)).toContain('Provide a field to change.')
+    expect(calls).toEqual([])
+  })
+
   it('disables a user only after confirm, through adminSetUserDisabled', async () => {
     const { client, calls } = fakeClient({
       AdminSetUserDisabled: { adminSetUserDisabled: { id: 'user-1', disabled: true } },

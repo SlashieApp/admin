@@ -524,7 +524,11 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
       {
         id: { type: 'string', description: 'User id.' },
         name: { type: 'string', description: 'Display name. Empty clears it.' },
-        contactNumber: { type: 'string', description: 'Empty clears it.' },
+        contactNumber: {
+          type: 'string',
+          description:
+            'A UK number, or one of another country with its +. Another number, or an empty one, is no longer verified. Empty clears it.',
+        },
         emailVerified: { type: 'boolean' },
         phoneVerified: { type: 'boolean' },
       },
@@ -1197,14 +1201,15 @@ async function updateUser(client: AdminMcpClient, args: unknown) {
   ])
   const id = requireId(record)
   const input: {
-    name?: string | null
-    contactNumber?: string | null
+    name?: string
+    contactNumber?: string
     emailVerified?: boolean
     phoneVerified?: boolean
   } = {}
-  if ('name' in record) input.name = optString(record, 'name') || null
+  // An empty text clears. Null would not, the API passes over it.
+  if ('name' in record) input.name = optString(record, 'name')
   if ('contactNumber' in record) {
-    input.contactNumber = optString(record, 'contactNumber') || null
+    input.contactNumber = optString(record, 'contactNumber')
   }
   const emailVerified = optBoolean(record, 'emailVerified')
   const phoneVerified = optBoolean(record, 'phoneVerified')
