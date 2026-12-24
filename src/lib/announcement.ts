@@ -7,9 +7,11 @@
  * real send is offered only while what is typed still matches that check.
  */
 
+import type { FormProblem } from '@/lib/useFormValues'
+
 export const ANNOUNCEMENT_TITLE_MAX = 120
 export const ANNOUNCEMENT_BODY_MAX = 500
-/** API cap on typed user ids (`ADMIN_FLASH_MAX_USER_IDS`). */
+/** API cap on people named one by one (`ADMIN_FLASH_MAX_USER_IDS`). */
 export const ANNOUNCEMENT_USER_IDS_MAX = 200
 
 export type AnnouncementCohortKey = 'founding_workers' | 'geo_watford_bushey'
@@ -22,10 +24,20 @@ export const ANNOUNCEMENT_COHORTS: {
   { key: 'geo_watford_bushey', label: 'Watford and Bushey' },
 ]
 
+/** Someone it goes to, picked by name. */
+export type Recipient = {
+  id: string
+  /** Null until it is looked up, and when there is no such account. */
+  name: string | null
+  email?: string
+}
+
 export type AnnouncementFormValues = {
   title: string
   body: string
   imageUrl: string
+  people: Recipient[]
+  /** Ids that were pasted, beside the people who were picked. */
   userIdsText: string
   cohortKeys: AnnouncementCohortKey[]
 }
@@ -34,8 +46,30 @@ export const ANNOUNCEMENT_DEFAULTS: AnnouncementFormValues = {
   title: '',
   body: '',
   imageUrl: '',
+  people: [],
   userIdsText: '',
   cohortKeys: [],
+}
+
+/** What the form starts with. A link can say who it is for (`?to=<user id>`). */
+export function announcementFor(to: string): AnnouncementFormValues {
+  const ids = parseUserIds(to)
+  if (ids.length !== 1) return { ...ANNOUNCEMENT_DEFAULTS, userIdsText: to }
+  return { ...ANNOUNCEMENT_DEFAULTS, people: [{ id: ids[0], name: null }] }
+}
+
+/** What someone who was picked is called. Two of one name have their email too. */
+export function recipientWords(
+  person: Recipient,
+  people: readonly Recipient[],
+): string {
+  if (!person.name) return person.id
+  const isShared = people.some(
+    (other) => other.id !== person.id && other.name === person.name,
+  )
+  return isShared && person.email
+    ? `${person.name}, ${person.email}`
+    : person.name
 }
 
 export type AnnouncementDraft = {
@@ -46,21 +80,33 @@ export type AnnouncementDraft = {
   cohortKeys: AnnouncementCohortKey[]
 }
 
-export type AnnouncementField =
-  | 'title'
-  | 'body'
-  | 'imageUrl'
-  | 'userIdsText'
-  | 'audience'
+/** In the order they have on the page. `audience` is everyone it goes to. */
+const ANNOUNCEMENT_FIELDS = [
+  'audience',
+  'userIdsText',
+  'title',
+  'body',
+  'imageUrl',
+] as const
+
+export type AnnouncementField = (typeof ANNOUNCEMENT_FIELDS)[number]
+
+export type AnnouncementErrors = Partial<Record<AnnouncementField, string>>
 
 export type AnnouncementParseResult =
   | { ok: true; draft: AnnouncementDraft }
-  | { ok: false; errors: Partial<Record<AnnouncementField, string>> }
+  | { ok: false; errors: AnnouncementErrors }
+
+/** The one to put right first. */
+export function firstProblem(errors: AnnouncementErrors): FormProblem | null {
+  const field = ANNOUNCEMENT_FIELDS.find((name) => errors[name])
+  return field ? { text: errors[field] ?? '', field } : null
+}
 
 /** The API only accepts https images (`INVALID_FLASH_URL` otherwise). */
-function isHttpsUrl(value: string): boolean {
+export function isHttpsUrl(value: string): boolean {
   try {
-    return new URL(value).protocol === 'https:'
+    return new URL(value.trim()).protocol === 'https:'
   } catch {
     return false
   }
@@ -85,9 +131,10 @@ export function parseAnnouncement(
   const title = values.title.trim()
   const body = values.body.trim()
   const imageUrl = values.imageUrl.trim()
-  const userIds = parseUserIds(values.userIdsText)
+  const picked = values.people.map((person) => person.id)
+  const userIds = parseUserIds([...picked, values.userIdsText].join('\n'))
   const cohortKeys = [...values.cohortKeys]
-  const errors: Partial<Record<AnnouncementField, string>> = {}
+  const errors: AnnouncementErrors = {}
 
   if (!title) errors.title = 'Enter a title.'
   else if (title.length > ANNOUNCEMENT_TITLE_MAX) {
@@ -177,27 +224,36 @@ export function peopleCount(count: number): string {
   return count === 1 ? '1 person' : `${count.toLocaleString('en-GB')} people`
 }
 
-export function recipientLine(count: number): string {
-  if (count <= 0) return 'No one matches that audience.'
-  return `${peopleCount(count)} will receive this.`
-}
-
 /** The question asked before the real send. */
 export function sendQuestion(count: number): string {
   return `Send to ${peopleCount(count)}? It goes out straight away with a push and cannot be taken back.`
 }
 
-/** Why Send is not offered yet, or null when it is. */
-export function sendHint(
+/** What the last check says about what is typed now. Null before there is one. */
+export function checkLine(
   check: RecipientCheck | null,
   draft: AnnouncementDraft | null,
-): string | null {
-  if (!check) return 'Check recipients before sending.'
+): { tone: 'ok' | 'warn'; text: string; auditId?: string } | null {
+  if (!check) return null
   if (!checkMatches(check, draft)) {
-    return 'The announcement changed since the last check. Check recipients again.'
+    return {
+      tone: 'warn',
+      text: 'The announcement changed since the last check. Check recipients again.',
+    }
   }
-  if (check.recipientCount <= 0) return 'There is no one to send this to.'
-  return null
+  const { recipientCount, auditId } = check
+  if (recipientCount <= 0) {
+    return {
+      tone: 'warn',
+      text: 'No one matches that audience. There is no one to send this to.',
+      auditId,
+    }
+  }
+  return {
+    tone: 'ok',
+    text: `${peopleCount(recipientCount)} will receive this.`,
+    auditId,
+  }
 }
 
 const API_ERRORS: Record<string, string> = {
@@ -209,13 +265,54 @@ const API_ERRORS: Record<string, string> = {
   FLASH_USER_IDS_CAP: `Enter ${ANNOUNCEMENT_USER_IDS_MAX} user IDs or fewer.`,
   FLASH_RECIPIENT_CAP:
     'That audience is over the limit of 1,000 people for one announcement.',
+  INVALID_ID: 'One or more of those is not a user ID.',
   USER_NOT_FOUND: 'One or more of those user IDs does not match an account.',
   UNKNOWN_COHORT_KEY: 'The API does not know one of those cohorts.',
   ADMIN_FLASH_RATE_LIMITED:
     'Too many checks or sends in the last hour. Try again later.',
+  UNAUTHENTICATED: 'Your session has ended. Sign in again.',
 }
 
 /** Plain words for the API's announcement error codes; other messages pass through. */
 export function announcementErrorMessage(message: string): string {
   return API_ERRORS[message.trim()] ?? message
+}
+
+/**
+ * Refused before anything was sent. Any other error can come from halfway, as
+ * the API sends to one person after another: then some of them have it already.
+ */
+export function isRefusal(message: string): boolean {
+  return Object.hasOwn(API_ERRORS, message.trim())
+}
+
+/** What to say of a send that was not refused, and that no one can be sure of. */
+export function unsureSendMessage(message: string, answered: boolean): string {
+  return answered
+    ? 'The send broke off. Some people may have it already, so check before sending again.'
+    : `The send could not be confirmed (${message}). It may or may not have gone out, so check before sending again.`
+}
+
+const API_ERROR_FIELDS: Partial<Record<string, AnnouncementField>> = {
+  FLASH_TITLE_REQUIRED: 'title',
+  FLASH_BODY_REQUIRED: 'body',
+  INVALID_FLASH_URL: 'imageUrl',
+  FLASH_TARGET_REQUIRED: 'audience',
+  FLASH_USER_IDS_CAP: 'userIdsText',
+  INVALID_ID: 'userIdsText',
+  USER_NOT_FOUND: 'userIdsText',
+}
+
+/** What the API would not take, and the field it is about. */
+export function announcementProblem(
+  message: string,
+  values: Pick<AnnouncementFormValues, 'userIdsText'>,
+): FormProblem {
+  const field = API_ERROR_FIELDS[message.trim()] ?? null
+  // With nothing pasted it is about someone in a link, and that has no field.
+  const isPasted = values.userIdsText.trim() !== ''
+  return {
+    text: announcementErrorMessage(message),
+    field: field === 'userIdsText' && !isPasted ? null : field,
+  }
 }

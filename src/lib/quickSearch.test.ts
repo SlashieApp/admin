@@ -31,6 +31,7 @@ describe('a person in the search', () => {
   it('has their name, their email and what stands out', () => {
     expect(personHit(PERSON)).toEqual({
       kind: 'person',
+      id: 'u1',
       href: '/users/u1',
       title: 'Person One',
       detail: 'one@example.com',
@@ -53,6 +54,7 @@ describe('a task in the search', () => {
   it('has its title, its category, who posted it and its status', () => {
     expect(taskHit(TASK)).toEqual({
       kind: 'task',
+      id: 't1',
       href: '/tasks/t1',
       title: 'A task',
       detail: 'Cleaning · Person One',

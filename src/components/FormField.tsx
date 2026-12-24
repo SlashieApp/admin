@@ -62,7 +62,13 @@ export function TextField({
   onChange: (value: string) => void
 } & Pick<
   ComponentProps<'input'>,
-  'type' | 'inputMode' | 'maxLength' | 'placeholder' | 'autoComplete'
+  | 'type'
+  | 'inputMode'
+  | 'maxLength'
+  | 'placeholder'
+  | 'autoComplete'
+  | 'disabled'
+  | 'onBlur'
 >) {
   return (
     <FormField label={label} hint={hint} error={error}>

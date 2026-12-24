@@ -625,6 +625,43 @@ describe('admin MCP tools', () => {
     expect(none.calls).toHaveLength(1)
   })
 
+  it('says that a send which broke off may have reached some people', async () => {
+    const { client } = fakeClient({
+      AdminSendSystemFlash: {
+        adminSendSystemFlash: {
+          dryRun: true,
+          recipientCount: 2,
+          audit: { id: 'audit-4' },
+        },
+      },
+    })
+    const sendWith = async (message: string) => {
+      const breaks: typeof client = {
+        ...client,
+        graphql: (document, variables) =>
+          inputOf({ variables }).dryRun
+            ? client.graphql(document, variables)
+            : Promise.reject(new Error(message)),
+      }
+      return callTool(breaks, 'send_announcement', {
+        title: 'Hello',
+        body: 'A short note.',
+        userIds: ['user-1', 'user-2'],
+        dryRun: false,
+        confirm: true,
+      })
+    }
+    const broke = await sendWith('Something went wrong. Try again.')
+    expect(broke.isError).toBe(true)
+    expect(text(broke)).toBe(
+      'The send broke off. Some people may have it already, so check before sending again.',
+    )
+    // Refused before anything was sent.
+    expect(text(await sendWith('ADMIN_FLASH_RATE_LIMITED'))).toBe(
+      'Too many checks or sends in the last hour. Try again later.',
+    )
+  })
+
   it('keeps dashboard product numbers when the ops query fails', async () => {
     const { client } = fakeClient({ throwOps: true })
     const result = await callTool(client, 'ops_summary', { range: 'LAST_30_DAYS' })

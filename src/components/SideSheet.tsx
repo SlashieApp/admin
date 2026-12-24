@@ -11,7 +11,7 @@ import {
 
 import { Layer } from '@/components/Layer'
 import { dropSecondPress } from '@/lib/doublePress'
-import type { FormProblem } from '@/lib/useFormValues'
+import { useProblemFocus, type FormProblem } from '@/lib/useFormValues'
 
 /**
  * A form beside the page it changes: at the right of a wide screen, and all of
@@ -81,16 +81,7 @@ export function SideSheet({
     asked.current = asks
   }, [open, asks])
 
-  useLayoutEffect(() => {
-    if (!problem?.field) return
-    const named = form.current?.elements.namedItem(problem.field)
-    // Ticks that share a name come as a list.
-    const wrong = named instanceof RadioNodeList ? named[0] : named
-    if (!(wrong instanceof HTMLElement)) return
-    wrong.focus()
-    // Also what is said under it, or under all of the ticks.
-    wrong.closest('.field, .fieldset')?.scrollIntoView({ block: 'nearest' })
-  }, [problem])
+  useProblemFocus(form, problem)
 
   /** Closing it once more while it asks means to stay. */
   function leave() {

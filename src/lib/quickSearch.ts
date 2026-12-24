@@ -13,6 +13,8 @@ import { TASKS_PATH, taskStatusLabel } from '@/lib/taskList'
 /** Something the search can open. */
 export type Hit = {
   kind: 'person' | 'task' | 'page'
+  /** Of the person or the task. A page has none. */
+  id?: string
   href: string
   title: string
   detail?: string
@@ -40,6 +42,7 @@ export function personHit(
   const title = displayName(user)
   return {
     kind: 'person',
+    id: user.id,
     href: `/users/${user.id}`,
     title,
     detail: title === user.email ? undefined : user.email,
@@ -56,6 +59,7 @@ export function taskHit(
   const who = task.poster ? displayName(task.poster) : ''
   return {
     kind: 'task',
+    id: task.id,
     href: `${TASKS_PATH}/${task.id}`,
     title: task.title,
     detail:

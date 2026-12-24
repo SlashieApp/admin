@@ -1415,6 +1415,15 @@ html:has(.layer.is-side[open]):not(:has(.layer.is-sheet[open])) {
   border-radius: 10px;
 }
 
+/* Where it is picked and not opened, it is a button. */
+button.find-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+
 .find-row[aria-selected='true'] {
   background: var(--bg-muted);
 }
@@ -4962,28 +4971,188 @@ html:has(.inbox-page[data-open]) {
   }
 }
 
-/* Announcements: the form, and what people will see. */
-.announcement-layout {
+/* An announcement (`AnnouncementComposer`): the form, and beside it what people see. */
+.compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  gap: 24px;
+  padding: 16px;
 }
 
-@container main (width >= 48rem) {
-  .announcement-layout {
-    grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 0.8fr);
+.compose > .fieldset {
+  gap: 8px;
+  margin: 0;
+}
+
+.compose .check + .check {
+  margin-top: -8px;
+}
+
+/* The way to paste ids belongs to the names over it. */
+.compose .disclosure {
+  margin-top: -8px;
+}
+
+/* Who it goes to, one by one. */
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.token {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 2rem;
+  padding-left: 12px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  font-size: 0.8125rem;
+}
+
+.token > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token > button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .token > button:hover {
+    color: var(--text);
   }
 }
 
-.announcement-preview-title {
-  font-weight: 500;
+/* Small to look at, and 44 for a finger: they are 12 apart. */
+@media (any-pointer: coarse) {
+  .tokens {
+    gap: 12px;
+  }
+
+  .token > button::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+.compose-foot {
+  display: grid;
+  scroll-margin-bottom: 24px;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+
+/* Always on the page, so what appears in it is read out. Empty, it takes no room. */
+.compose-foot > :empty {
+  position: absolute;
+}
+
+.compose-line {
+  display: flex;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
-.announcement-preview-body {
+.compose-line > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.compose-line.is-ok > svg {
+  color: var(--ok);
+}
+
+.compose-line.is-warn {
+  color: var(--warn);
+}
+
+.compose-line.is-bad {
+  color: var(--danger);
+}
+
+.compose-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+/* The card as Messages draws it: at most 420 wide, its picture at most 200 high. */
+.thread {
+  margin: 0 16px 16px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+}
+
+.thread-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.thread-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-width: 26.25rem;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+}
+
+.thread-card > img {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.thread-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.thread-title > strong {
+  min-width: 0;
+}
+
+.thread-title > .meta {
+  flex: none;
+}
+
+.thread-body {
+  color: var(--muted);
+  white-space: pre-line;
 }
 
 /*

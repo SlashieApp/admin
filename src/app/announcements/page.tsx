@@ -11,5 +11,7 @@ export default async function AnnouncementsPage({
   searchParams: Promise<{ to?: string | string[] }>
 }) {
   const { to } = await searchParams
-  return <AnnouncementComposer to={typeof to === 'string' ? to : ''} />
+  const ids = typeof to === 'string' ? to : ''
+  // A link for someone else starts another announcement.
+  return <AnnouncementComposer key={ids} to={ids} />
 }

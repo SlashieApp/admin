@@ -9,15 +9,21 @@ import {
   ANNOUNCEMENT_TITLE_MAX,
   ANNOUNCEMENT_USER_IDS_MAX,
   announcementErrorMessage,
+  announcementFor,
   announcementKey,
+  announcementProblem,
   canSendAnnouncement,
+  checkLine,
   checkMatches,
+  firstProblem,
+  isRefusal,
   parseAnnouncement,
   parseUserIds,
-  recipientLine,
-  sendHint,
+  peopleCount,
+  recipientWords,
   sendQuestion,
   toAnnouncementInput,
+  unsureSendMessage,
   type AnnouncementDraft,
   type AnnouncementFormValues,
 } from './announcement'
@@ -69,6 +75,43 @@ describe('parseUserIds', () => {
   })
 })
 
+describe('who it starts with', () => {
+  it('is no one, or the person a link names', () => {
+    expect(announcementFor('')).toEqual(ANNOUNCEMENT_DEFAULTS)
+    expect(announcementFor(' u1 ')).toEqual({
+      ...ANNOUNCEMENT_DEFAULTS,
+      people: [{ id: 'u1', name: null }],
+    })
+  })
+
+  it('keeps several ids of a link as they came', () => {
+    expect(announcementFor('u1,u2')).toEqual({
+      ...ANNOUNCEMENT_DEFAULTS,
+      userIdsText: 'u1,u2',
+    })
+  })
+})
+
+describe('someone who was picked', () => {
+  const one = { id: 'u1', name: 'Person One', email: 'one@example.com' }
+  const other = { id: 'u2', name: 'Person Two', email: 'two@example.com' }
+
+  it('is called by their name, and by their id while that is not known', () => {
+    expect(recipientWords(one, [one, other])).toBe('Person One')
+    expect(recipientWords({ id: 'u3', name: null }, [one])).toBe('u3')
+  })
+
+  it('has the email too when two have the same name', () => {
+    const namesake = { ...other, name: 'Person One' }
+    expect(recipientWords(one, [one, namesake])).toBe(
+      'Person One, one@example.com',
+    )
+    expect(recipientWords(namesake, [one, namesake])).toBe(
+      'Person One, two@example.com',
+    )
+  })
+})
+
 describe('parseAnnouncement', () => {
   it('trims the copy and keeps the audience', () => {
     expect(
@@ -98,6 +141,19 @@ describe('parseAnnouncement', () => {
       parseAnnouncement(values({ userIdsText: '', cohortKeys: ['geo_watford_bushey'] })).ok,
     ).toBe(true)
     expect(parseAnnouncement(values({ userIdsText: 'u1', cohortKeys: [] })).ok).toBe(true)
+  })
+
+  it('takes the people who were picked and the ids that were pasted, each once', () => {
+    const people = [
+      { id: 'u1', name: 'Person One' },
+      { id: 'u2', name: null },
+    ]
+    expect(draftOf({ people, userIdsText: 'u2, u3' }).userIds).toEqual([
+      'u1',
+      'u2',
+      'u3',
+    ])
+    expect(draftOf({ people, userIdsText: '' }).userIds).toEqual(['u1', 'u2'])
   })
 
   it('rejects an empty audience: there is no send-to-everyone', () => {
@@ -148,7 +204,7 @@ describe('parseAnnouncement', () => {
     expect(parseAnnouncement(values({ imageUrl: '' })).ok).toBe(true)
   })
 
-  it('caps typed user ids at the API limit', () => {
+  it('caps the people it names at the API limit, picked and pasted together', () => {
     const ids = (count: number) =>
       Array.from({ length: count }, (_, index) => `u${index}`).join('\n')
     expect(parseAnnouncement(values({ userIdsText: ids(ANNOUNCEMENT_USER_IDS_MAX) })).ok).toBe(true)
@@ -157,6 +213,30 @@ describe('parseAnnouncement', () => {
     )
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(Object.keys(parsed.errors)).toEqual(['userIdsText'])
+    const oneMore = parseAnnouncement(
+      values({
+        people: [{ id: 'picked', name: 'Person One' }],
+        userIdsText: ids(ANNOUNCEMENT_USER_IDS_MAX),
+      }),
+    )
+    expect(oneMore.ok).toBe(false)
+  })
+})
+
+describe('firstProblem', () => {
+  it('is the first of them on the page, whatever order they were found in', () => {
+    const parsed = parseAnnouncement(ANNOUNCEMENT_DEFAULTS)
+    if (parsed.ok) throw new Error('expected errors')
+    expect(Object.keys(parsed.errors)).toHaveLength(3)
+    expect(firstProblem(parsed.errors)).toEqual({
+      field: 'audience',
+      text: parsed.errors.audience,
+    })
+    expect(firstProblem({ imageUrl: 'No.', body: 'Not this.' })).toEqual({
+      field: 'body',
+      text: 'Not this.',
+    })
+    expect(firstProblem({})).toBeNull()
   })
 })
 
@@ -180,6 +260,17 @@ describe('announcementKey', () => {
     expect(announcementKey(draftOf({ imageUrl: 'https://example.com/a.png' }))).not.toBe(base)
     expect(announcementKey(draftOf({ userIdsText: 'u1 u2' }))).not.toBe(base)
     expect(announcementKey(draftOf({ cohortKeys: ['founding_workers'] }))).not.toBe(base)
+    const people = [{ id: 'u2', name: null }]
+    expect(announcementKey(draftOf({ people }))).not.toBe(base)
+  })
+
+  it('stays when a name is looked up, or an id is both picked and pasted', () => {
+    const base = announcementKey(draftOf())
+    for (const name of [null, 'Person One']) {
+      const people = [{ id: 'u1', name }]
+      expect(announcementKey(draftOf({ people }))).toBe(base)
+      expect(announcementKey(draftOf({ people, userIdsText: '' }))).toBe(base)
+    }
   })
 })
 
@@ -209,38 +300,49 @@ describe('the recipient check gates Send', () => {
     auditId: 'audit-1',
   })
 
-  it('cannot send before a check', () => {
+  it('cannot send before a check, and there is nothing to say yet', () => {
     expect(canSendAnnouncement(null, draft)).toBe(false)
-    expect(sendHint(null, draft)).toBe('Check recipients before sending.')
+    expect(checkLine(null, draft)).toBeNull()
   })
 
   it('can send once the check matches and found someone', () => {
     expect(checkMatches(check(3), draft)).toBe(true)
     expect(canSendAnnouncement(check(3), draft)).toBe(true)
-    expect(sendHint(check(3), draft)).toBeNull()
+    expect(checkLine(check(3), draft)).toEqual({
+      tone: 'ok',
+      text: '3 people will receive this.',
+      auditId: 'audit-1',
+    })
+    expect(checkLine(check(1), draft)?.text).toBe('1 person will receive this.')
   })
 
   it('cannot send when the check found no one', () => {
     expect(canSendAnnouncement(check(0), draft)).toBe(false)
-    expect(sendHint(check(0), draft)).toBe('There is no one to send this to.')
+    expect(checkLine(check(0), draft)).toEqual({
+      tone: 'warn',
+      text: 'No one matches that audience. There is no one to send this to.',
+      auditId: 'audit-1',
+    })
   })
 
   it('cannot send after anything changes, or while the form is invalid', () => {
+    const stale = {
+      tone: 'warn',
+      text: 'The announcement changed since the last check. Check recipients again.',
+    }
     const edited = draftOf({ title: 'Hello again' })
     expect(canSendAnnouncement(check(3), edited)).toBe(false)
-    expect(sendHint(check(3), edited)).toBe(
-      'The announcement changed since the last check. Check recipients again.',
-    )
+    expect(checkLine(check(3), edited)).toEqual(stale)
     expect(canSendAnnouncement(check(3), null)).toBe(false)
+    expect(checkLine(check(3), null)).toEqual(stale)
   })
 })
 
 describe('copy', () => {
   it('counts people', () => {
-    expect(recipientLine(0)).toBe('No one matches that audience.')
-    expect(recipientLine(1)).toBe('1 person will receive this.')
-    expect(recipientLine(12)).toBe('12 people will receive this.')
-    expect(recipientLine(1000)).toBe('1,000 people will receive this.')
+    expect(peopleCount(1)).toBe('1 person')
+    expect(peopleCount(12)).toBe('12 people')
+    expect(peopleCount(1000)).toBe('1,000 people')
   })
 
   it('asks before sending, with the count', () => {
@@ -254,5 +356,68 @@ describe('copy', () => {
     )
     expect(announcementErrorMessage('FLASH_RECIPIENT_CAP')).toMatch(/1,000 people/)
     expect(announcementErrorMessage('Network error')).toBe('Network error')
+  })
+})
+
+describe('a send that fails', () => {
+  it('sent nothing when the API refused it', () => {
+    expect(isRefusal('ADMIN_FLASH_RATE_LIMITED')).toBe(true)
+    expect(isRefusal(' USER_NOT_FOUND ')).toBe(true)
+    expect(isRefusal('UNAUTHENTICATED')).toBe(true)
+  })
+
+  it('may have reached some when it broke off, whatever the error looks like', () => {
+    for (const message of [
+      'Something went wrong. Try again.',
+      'THREAD_UPSERT_FAILED',
+      'constructor',
+      '',
+    ]) {
+      expect(isRefusal(message)).toBe(false)
+    }
+    expect(unsureSendMessage('Something went wrong. Try again.', true)).toBe(
+      'The send broke off. Some people may have it already, so check before sending again.',
+    )
+  })
+
+  it('says that it is not known when there was no answer', () => {
+    expect(unsureSendMessage('Failed to fetch', false)).toBe(
+      'The send could not be confirmed (Failed to fetch). It may or may not have gone out, so check before sending again.',
+    )
+  })
+})
+
+describe('what the API would not take', () => {
+  const pasted = { userIdsText: 'u1' }
+
+  it('is said at the field it is about', () => {
+    for (const [code, field] of [
+      ['FLASH_TITLE_REQUIRED', 'title'],
+      ['FLASH_BODY_REQUIRED', 'body'],
+      ['INVALID_FLASH_URL', 'imageUrl'],
+      ['FLASH_TARGET_REQUIRED', 'audience'],
+      ['FLASH_USER_IDS_CAP', 'userIdsText'],
+      ['INVALID_ID', 'userIdsText'],
+      ['USER_NOT_FOUND', 'userIdsText'],
+    ]) {
+      const problem = announcementProblem(code, pasted)
+      expect(problem.field).toBe(field)
+      expect(problem.text).not.toContain(code)
+    }
+  })
+
+  it('is about no field when it is about the whole of it', () => {
+    expect(announcementProblem('FLASH_RECIPIENT_CAP', pasted).field).toBeNull()
+    expect(announcementProblem('Failed to fetch', pasted)).toEqual({
+      text: 'Failed to fetch',
+      field: null,
+    })
+    // Nothing was pasted, so there is no field with ids to look at.
+    expect(
+      announcementProblem('USER_NOT_FOUND', { userIdsText: '' }),
+    ).toEqual({
+      text: 'One or more of those user IDs does not match an account.',
+      field: null,
+    })
   })
 })

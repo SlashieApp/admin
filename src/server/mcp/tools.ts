@@ -9,11 +9,14 @@ import {
 import {
   ANNOUNCEMENT_BODY_MAX,
   ANNOUNCEMENT_COHORTS,
+  ANNOUNCEMENT_DEFAULTS,
   ANNOUNCEMENT_TITLE_MAX,
   ANNOUNCEMENT_USER_IDS_MAX,
   announcementErrorMessage,
+  isRefusal,
   parseAnnouncement,
   toAnnouncementInput,
+  unsureSendMessage,
   type AnnouncementCohortKey,
 } from '@/lib/announcement'
 import {
@@ -1369,6 +1372,7 @@ async function sendAnnouncementInner(client: AdminMcpClient, args: unknown) {
   if (!dryRun) requireConfirm(record, SEND_BECAUSE)
   const cohortKeys = readCohorts(record.cohortKeys)
   const parsed = parseAnnouncement({
+    ...ANNOUNCEMENT_DEFAULTS,
     title: optString(record, 'title'),
     body: optString(record, 'body'),
     imageUrl: optString(record, 'imageUrl'),
@@ -1398,7 +1402,13 @@ async function sendAnnouncementInner(client: AdminMcpClient, args: unknown) {
   if (checked.recipientCount <= 0) {
     throw new ToolInputError('There is no one to send this to. Nothing was sent.')
   }
-  const sent = await flash(client, parsed.draft, false)
+  const sent = await flash(client, parsed.draft, false).catch((error) => {
+    const message = error instanceof Error ? error.message : ''
+    // It may have gone out, so never the API's own "Try again.".
+    throw isRefusal(message)
+      ? error
+      : new Error(unsureSendMessage(message, true))
+  })
   return {
     dryRun: sent.dryRun,
     recipientCount: sent.recipientCount,

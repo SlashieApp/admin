@@ -1,11 +1,28 @@
 'use client'
 
-import { useState } from 'react'
+import { useLayoutEffect, useState, type RefObject } from 'react'
 
 import { keepEdits, sameValues } from '@/lib/keepEdits'
 
 /** Why a form was not saved. `field` names the field it is about, if it is one. */
 export type FormProblem = { text: string; field: string | null }
+
+/** The field that a problem is about gets the focus, with what is said under it. */
+export function useProblemFocus(
+  form: RefObject<HTMLFormElement | null>,
+  problem: FormProblem | null,
+) {
+  useLayoutEffect(() => {
+    if (!problem?.field) return
+    const named = form.current?.elements.namedItem(problem.field)
+    // Ticks that share a name come as a list.
+    const wrong = named instanceof RadioNodeList ? named[0] : named
+    if (!(wrong instanceof HTMLElement)) return
+    wrong.focus()
+    // Also what is said under it, or under all of the ticks.
+    wrong.closest('.field, .fieldset')?.scrollIntoView({ block: 'nearest' })
+  }, [form, problem])
+}
 
 /**
  * The values of a form in a `SideSheet`. Each time it opens it starts from what
