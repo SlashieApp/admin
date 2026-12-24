@@ -5,6 +5,10 @@ const OTHER_FILTERS = ['q', 'worker', 'disabled', 'from', 'to', 'check']
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Next would write notes of its own into AGENTS.md each time `next dev` starts,
+  // and stop an agent's first run to talk about updates. That file is ours.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   transpilePackages: ['mapbox-gl'],
   async redirects() {
     return [
