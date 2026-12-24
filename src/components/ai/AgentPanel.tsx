@@ -14,6 +14,7 @@ import { CHAT_NOTICES, chatItems, type ChatItem } from '@/lib/ai/chatView'
 import { PROVIDER_KEYS_PATH } from '@/lib/ai/context'
 import { PROVIDER_SEES } from '@/lib/ai/llmKeys'
 import { STARTERS } from '@/lib/ai/questions'
+import { dropSecondPress } from '@/lib/doublePress'
 import { useKeptFocus } from '@/lib/useKeptFocus'
 
 /** The chat itself, the same in the drawer and on the agent's own page. */
@@ -226,14 +227,26 @@ function Composer() {
   const state = useAgentState()
   const chat = useAgentChat()
   const id = useId()
+  const form = useKeptFocus<HTMLFormElement>()
   const canSend = isReady(state) && !chat.busy && state.draft.trim() !== ''
 
+  // Send and Stop take each other's place, so the second press of a double click
+  // would do the opposite of the first.
   function send() {
-    if (canSend) void session.ask(state.draft)
+    if (!canSend) return
+    dropSecondPress(performance.now())
+    void session.ask(state.draft)
+  }
+
+  function stop() {
+    dropSecondPress(performance.now())
+    session.chat.stop()
   }
 
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       className="agent-composer"
       onSubmit={(event) => {
         event.preventDefault()
@@ -257,17 +270,21 @@ function Composer() {
           send()
         }}
       />
+      {/* The keys keep React from making one button into the other: Stop would
+          be the submit button before its own press is over, and send the draft. */}
       {chat.busy === 'thinking' ? (
         <button
+          key="stop"
           type="button"
           className="btn agent-send"
           aria-label="Stop the agent"
-          onClick={session.chat.stop}
+          onClick={stop}
         >
           <Square size={16} aria-hidden />
         </button>
       ) : (
         <button
+          key="send"
           type="submit"
           className="btn btn-primary agent-send"
           aria-label="Send"
