@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  disabledNotice,
   isSuspendedBySlashie,
   isTaskSuspended,
   suspendTaskConfirm,
@@ -82,6 +83,9 @@ describe('disable user copy', () => {
     expect(text).toContain('freezes their quotes and bookings')
     expect(text).toContain('not tasks Slashie suspended directly')
     expect(userDisabledResult(true)).toContain('quotes and bookings are frozen')
+    expect(disabledNotice('Wren')).toBe(
+      'Wren cannot use Slashie. The tasks they posted are suspended, and their quotes and bookings are frozen.',
+    )
   })
 
   it('says re-enabling keeps tasks Slashie suspended directly', () => {
@@ -103,6 +107,7 @@ describe('copy has no em dashes', () => {
       userDisabledConfirm(false),
       userDisabledResult(true),
       userDisabledResult(false),
+      disabledNotice('Wren'),
       taskSuspensionResult(false, both),
       suspensionSentence(both),
       suspensionReason(both),

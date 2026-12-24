@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ActionResult, type Result } from '@/components/ActionResult'
+import { Card } from '@/components/Card'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { CopyButton } from '@/components/CopyButton'
 import { Header } from '@/components/Header'
-import { PostHogAnalytics } from '@/components/PostHogAnalytics'
+import { taskDidPath, WhatTheyDid } from '@/components/PostHogAnalytics'
 import { useOpened } from '@/components/QuickSearch'
 import { TaskEditForm } from '@/components/TaskEditForm'
 import { AdminSetTaskSuspended, AdminTask } from '@/graphql/operations'
@@ -22,7 +23,7 @@ import {
   formatWhen,
   inWords,
   linkedWorkersFromDossier,
-  ordersNewestFirst,
+  newestFirst,
 } from '@/lib/dossier'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
 import { publicTaskUrl } from '@/lib/publicLinks'
@@ -270,7 +271,9 @@ export function TaskDossier({ taskId }: { taskId: string }) {
           className="stack"
         >
           <ActivityPanel activity={activity} />
-          <PostHogAnalytics kind="task" taskId={taskId} />
+          <Card title="What people did">
+            <WhatTheyDid path={taskDidPath(taskId)} />
+          </Card>
         </div>
       ) : null}
 
@@ -423,7 +426,7 @@ function QuotesPanel({
   orders: Dossier['orders']
   workers: ReturnType<typeof linkedWorkersFromDossier>
 }) {
-  const sortedOrders = ordersNewestFirst(orders)
+  const sortedOrders = newestFirst(orders)
   return (
     <>
       <article className="section">

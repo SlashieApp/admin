@@ -120,7 +120,7 @@ describe('admin MCP tools', () => {
       name: 'AdminSetUserDisabled',
       variables: { id: 'user-1', disabled: true },
     })
-    expect(text(result)).toContain('User disabled')
+    expect(text(result)).toContain('Account disabled')
   })
 
   it('rejects the deprecated hidden flag and sends only the fields given', async () => {

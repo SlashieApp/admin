@@ -421,6 +421,62 @@ export const AdminUserDetail = gql`
         profile {
           dateOfBirth
         }
+        tasksPosted {
+          id
+          createdAt
+          suspension {
+            bySlashie
+            posterSuspended
+          }
+          datetime {
+            date
+            time
+            type
+          }
+          budget {
+            amount
+            currency
+            unit
+            customUnit
+          }
+        }
+      }
+    }
+  }
+`
+
+/** What a worker's page lists: the quotes they sent, and the reviews people see. */
+export const AdminWorkerWork = gql`
+  query AdminWorkerWork($id: ID!, $quotes: Int!) {
+    adminUsers(id: $id, first: 1) {
+      items {
+        id
+        worker {
+          id
+          adminQuotes(first: $quotes) {
+            id
+            status
+            createdAt
+            price {
+              amount
+              currency
+            }
+            task {
+              id
+              title
+              status
+            }
+          }
+          reviews {
+            id
+            authorUserId
+            authorFirstName
+            authorLastInitial
+            stars
+            comment
+            createdAt
+          }
+        }
       }
     }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { keepEdits } from './keepEdits'
+import { keepEdits, sameValues } from './keepEdits'
 
 describe('keepEdits: a form that loads again while someone types', () => {
   const loaded = { name: 'Wren', verified: false, methods: ['CASH'] }
@@ -23,5 +23,14 @@ describe('keepEdits: a form that loads again while someone types', () => {
   it('keeps a list that was changed', () => {
     const typed = { ...loaded, methods: ['CASH', 'CARD'] }
     expect(keepEdits(typed, loaded, loaded)).toEqual(typed)
+  })
+})
+
+describe('sameValues: whether something in a form is not saved', () => {
+  it('compares what is said, not which object says it', () => {
+    const saved = { name: 'Wren', methods: ['CASH'] }
+    expect(sameValues(saved, { name: 'Wren', methods: ['CASH'] })).toBe(true)
+    expect(sameValues(saved, { name: 'Wren', methods: ['CARD'] })).toBe(false)
+    expect(sameValues(saved, { name: 'Wren ', methods: ['CASH'] })).toBe(false)
   })
 })

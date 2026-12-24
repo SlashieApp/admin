@@ -1,31 +1,21 @@
 'use client'
 
-import { ExternalLink, Mail, Phone, ShieldCheck } from 'lucide-react'
+import { Mail } from 'lucide-react'
 import Link from 'next/link'
-import { useContext, useState } from 'react'
+import { useContext } from 'react'
 
-import type { MenuAction } from '@/components/ActionMenu'
-import { CopyButton } from '@/components/CopyButton'
+import { Facts } from '@/components/Card'
+import { CheckSteps } from '@/components/CheckSteps'
 import {
-  Facts,
   InboxPlace,
   ItemBar,
   ItemTop,
   LoadedPart,
-  useDraft,
   useItemMenu,
 } from '@/components/InboxItem'
-import {
-  CheckDateFields,
-  NO_DATES,
-  RecordButtons,
-  useRecordCheck,
-  type CheckDates,
-} from '@/components/RecordCheck'
 import { analyseWorkerApplication } from '@/lib/ai/questions'
 import { displayName, inWords, shortDay, shortWhen } from '@/lib/dossier'
 import {
-  itemKey,
   itemSentAt,
   itemShow,
   itemState,
@@ -35,17 +25,10 @@ import { loadWorkerCheck, type WorkerCheck } from '@/lib/inboxData'
 import { initials } from '@/lib/initials'
 import { mailLink } from '@/lib/mailLink'
 import {
-  birthDateParts,
-  codeToCheck,
-  formatBirthDate,
   formatDay,
-  formatShareCode,
-  GOV_UK_CHECK,
   recordedMessage,
-  RIGHT_TO_WORK_RECORDS,
   rightToWorkPanel,
   waitingCheck,
-  type RecordableMethod,
 } from '@/lib/rightToWork'
 import { useOpenRow } from '@/lib/useOpenRow'
 
@@ -54,11 +37,6 @@ export type Recorded = {
   passed: boolean
   /** What to say about it. */
   text: string
-}
-
-type Draft = CheckDates & {
-  /** The code was copied and gov.uk was opened, so what is left is the result. */
-  sawGovUk: boolean
 }
 
 /**
@@ -73,6 +51,7 @@ export function CheckDetail({
   item: CheckItem
   onRecorded: (result: Recorded) => void
 }) {
+  const { bar } = useContext(InboxPlace)
   const part = useOpenRow<WorkerCheck>({
     id: item.row.id,
     load: loadWorkerCheck,
@@ -143,13 +122,24 @@ export function CheckDetail({
               <CheckSteps
                 // Another kind of check is another form.
                 key={record.method}
-                item={item}
                 worker={worker}
                 method={record.method}
                 standing={panel.standing}
                 note={panel.note}
-                menu={menu}
-                onRecorded={onRecorded}
+                foot={() => bar}
+                layout={(steps, buttons) => (
+                  <>
+                    {steps}
+                    <ItemBar menu={menu}>{buttons}</ItemBar>
+                  </>
+                )}
+                onRecorded={(passed, text) =>
+                  onRecorded({
+                    item: { ...item, result: passed ? 'passed' : 'failed' },
+                    passed,
+                    text,
+                  })
+                }
               />
             ) : (
               <p>{panel.note}</p>
@@ -215,201 +205,5 @@ function CheckResult({
         />
       ) : null}
     </>
-  )
-}
-
-function CheckSteps({
-  item,
-  worker,
-  method,
-  standing,
-  note,
-  menu,
-  onRecorded,
-}: {
-  item: CheckItem
-  worker: WorkerCheck
-  method: RecordableMethod
-  standing: boolean
-  note: string
-  menu: readonly MenuAction[]
-  onRecorded: (result: Recorded) => void
-}) {
-  const [draft, change] = useDraft<Draft>(`${itemKey(item)}:${method}`, {
-    ...NO_DATES,
-    sawGovUk: false,
-  })
-  const verification = worker.worker?.verification
-  const code = codeToCheck(verification?.rightToWork)
-  const legalName = worker.worker?.legalName?.trim() || 'Not given'
-  const name = displayName(worker)
-
-  const recording = useRecordCheck({
-    userId: worker.id,
-    method,
-    standing,
-    dates: draft,
-    onDates: change,
-    onRecorded: (passed) => {
-      // The next code they send is to be looked up again.
-      change({ ...NO_DATES, sawGovUk: false })
-      onRecorded({
-        item: { ...item, result: passed ? 'passed' : 'failed' },
-        passed,
-        text: `${name}: ${recordedMessage({
-          passed,
-          taxDetailsComplete: verification?.taxDetails.complete ?? false,
-        })}`,
-      })
-    },
-  })
-
-  return (
-    <>
-      <p className="muted">{note}</p>
-      {method === 'SHARE_CODE' ? (
-        <>
-          <div className="inbox-look-up">
-            {code ? (
-              <div>
-                <span className="inbox-look-up-name">Share code</span>
-                <span className="mono">{formatShareCode(code)}</span>
-                <CopyButton
-                  value={code}
-                  what="the share code"
-                  className="btn btn-small"
-                />
-              </div>
-            ) : null}
-            <BirthDate value={worker.profile.dateOfBirth} />
-          </div>
-          <p className="meta">
-            Legal name <strong>{legalName}</strong>
-          </p>
-          {code ? (
-            <GovUkLink
-              code={code}
-              primary={!draft.sawGovUk}
-              onOpened={() => change({ sawGovUk: true })}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          <Contact worker={worker} />
-          <Facts
-            facts={[
-              ['Legal name', legalName],
-              ['Date of birth', formatBirthDate(worker.profile.dateOfBirth)],
-            ]}
-          />
-          <p className="inbox-rule">
-            <ShieldCheck size={16} aria-hidden />
-            {RIGHT_TO_WORK_RECORDS[method].rule}
-          </p>
-        </>
-      )}
-      <CheckDateFields recording={recording} />
-      {recording.error ? (
-        <p className="banner banner-error" role="alert">
-          {recording.error}
-        </p>
-      ) : null}
-      <ItemBar menu={menu}>
-        <RecordButtons
-          recording={recording}
-          about={name}
-          // For a share code the first thing to press is gov.uk.
-          primary={method !== 'SHARE_CODE' || draft.sawGovUk}
-        />
-      </ItemBar>
-    </>
-  )
-}
-
-/** The way gov.uk asks for it: three numbers. */
-function BirthDate({ value }: { value: unknown }) {
-  const parts = birthDateParts(value)
-  return (
-    <div>
-      <span className="inbox-look-up-name">
-        {parts ? 'Date of birth: day, month, year' : 'Date of birth'}
-      </span>
-      {parts ? (
-        <span className="mono inbox-birth">
-          {parts.map((part, index) => (
-            <span key={index}>{part}</span>
-          ))}
-        </span>
-      ) : (
-        <span>Not given</span>
-      )}
-    </div>
-  )
-}
-
-function GovUkLink({
-  code,
-  primary,
-  onOpened,
-}: {
-  code: string
-  primary: boolean
-  onOpened: () => void
-}) {
-  const { bar } = useContext(InboxPlace)
-  const [said, setSaid] = useState('')
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code)
-      setSaid('Copied the share code.')
-    } catch {
-      setSaid('Could not copy. Select the code and copy it instead.')
-    }
-  }
-
-  return (
-    <div className="inbox-buttons">
-      <a
-        href={GOV_UK_CHECK}
-        className={primary ? 'btn btn-primary' : 'btn'}
-        target="_blank"
-        rel="noreferrer"
-        onClick={() => {
-          void copy()
-          onOpened()
-          // What comes next, on the way back from gov.uk: the result.
-          bar?.querySelector('button')?.focus()
-        }}
-      >
-        <ExternalLink size={16} aria-hidden />
-        Copy the code and open gov.uk
-      </a>
-      <span className="meta" role="status">
-        {said}
-      </span>
-    </div>
-  )
-}
-
-/** The worker has to show the passport, so they are written to or phoned. */
-function Contact({ worker }: { worker: WorkerCheck }) {
-  const phone =
-    worker.profile.contactNumber?.trim() ||
-    worker.worker?.profile.contactNumber?.trim()
-  return (
-    <div className="inbox-buttons">
-      <a href={mailLink(worker.email)} className="btn">
-        <Mail size={16} aria-hidden />
-        <span className="inbox-cut">{worker.email}</span>
-      </a>
-      {phone ? (
-        <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className="btn">
-          <Phone size={16} aria-hidden />
-          {phone}
-        </a>
-      ) : null}
-    </div>
   )
 }

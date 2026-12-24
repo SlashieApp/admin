@@ -40,7 +40,6 @@ export function ConfirmAction({
   onConfirm,
 }: Props) {
   const [open, setOpen] = useState(false)
-  const id = useId()
 
   // Not `disabled` while busy: a disabled button loses the focus it just got back.
   return (
@@ -58,40 +57,76 @@ export function ConfirmAction({
       >
         {busy ? busyLabel : label}
       </button>
-      <Layer
+      <Question
         open={open}
+        about={about ?? label}
+        text={confirmText}
+        yes={confirmLabel ?? label}
+        danger={danger}
+        busy={busy}
+        onYes={onConfirm}
         onClose={() => setOpen(false)}
-        kind="question"
-        role="alertdialog"
-        labelledBy={`${id}-about`}
-        describedBy={`${id}-text`}
-      >
-        <h2 id={`${id}-about`}>{about ?? label}</h2>
-        <p id={`${id}-text`}>{confirmText}</p>
-        <div className="layer-actions">
-          <button
-            type="button"
-            className={danger ? 'btn btn-danger-yes' : 'btn btn-primary'}
-            aria-disabled={busy}
-            onClick={(event) => {
-              // The end of a double click on what opened this is not a yes.
-              if (busy || event.detail > 1) return
-              setOpen(false)
-              onConfirm()
-            }}
-          >
-            {confirmLabel ?? label}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            data-autofocus
-            onClick={() => setOpen(false)}
-          >
-            Cancel
-          </button>
-        </div>
-      </Layer>
+      />
     </>
+  )
+}
+
+/** The question on its own, for what is asked from a menu or a form. */
+export function Question({
+  open,
+  about,
+  text,
+  yes,
+  danger = false,
+  busy = false,
+  onYes,
+  onClose,
+}: {
+  open: boolean
+  about: string
+  text: string
+  /** The words on the button that does it. */
+  yes: string
+  danger?: boolean
+  busy?: boolean
+  onYes: () => void
+  onClose: () => void
+}) {
+  const id = useId()
+  return (
+    <Layer
+      open={open}
+      onClose={onClose}
+      kind="question"
+      role="alertdialog"
+      labelledBy={`${id}-about`}
+      describedBy={`${id}-text`}
+    >
+      <h2 id={`${id}-about`}>{about}</h2>
+      <p id={`${id}-text`}>{text}</p>
+      <div className="layer-actions">
+        <button
+          type="button"
+          className={danger ? 'btn btn-danger-yes' : 'btn btn-primary'}
+          aria-disabled={busy}
+          onClick={(event) => {
+            // The end of a double click on what opened this is not a yes.
+            if (busy || event.detail > 1) return
+            onClose()
+            onYes()
+          }}
+        >
+          {yes}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          data-autofocus
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+      </div>
+    </Layer>
   )
 }

@@ -1,117 +1,104 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-
-import { formatWhen } from '@/lib/dossier'
+import { LoadError } from '@/components/LoadError'
+import { TimeLine } from '@/components/TimeLine'
+import { shortWhen } from '@/lib/dossier'
 import { productEventLabel } from '@/lib/posthogEvents'
+import { useOpenRow } from '@/lib/useOpenRow'
 
-type AnalyticsPayload = {
+type Did = {
   configured: boolean
   error?: string
-  events: Array<{ timestamp: string; event: string; distinctId: string }>
-  counts: Array<{ event: string; count: number; users: number }>
+  events: { timestamp: string; event: string; distinctId: string }[]
+  counts: { event: string; count: number; users: number }[]
 }
 
-type Props =
-  | { kind: 'user'; userId: string; email?: string | null }
-  | { kind: 'task'; taskId: string }
+export function personDidPath(userId: string, email: string): string {
+  return `/api/admin/posthog/person?${new URLSearchParams({ userId, email })}`
+}
 
-export function PostHogAnalytics(props: Props) {
-  const [data, setData] = useState<AnalyticsPayload | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const kind = props.kind
-  const userId = props.kind === 'user' ? props.userId : ''
-  const email = props.kind === 'user' ? (props.email ?? '') : ''
-  const taskId = props.kind === 'task' ? props.taskId : ''
+export function taskDidPath(taskId: string): string {
+  return `/api/admin/posthog/task?${new URLSearchParams({ taskId })}`
+}
 
-  useEffect(() => {
-    let cancelled = false
-    const path =
-      kind === 'user'
-        ? `/api/admin/posthog/person?userId=${encodeURIComponent(userId)}${
-            email ? `&email=${encodeURIComponent(email)}` : ''
-          }`
-        : `/api/admin/posthog/task?taskId=${encodeURIComponent(taskId)}`
+/** A failure is said as one, also when PostHog is what failed. */
+async function loadDid(path: string): Promise<Did> {
+  const response = await fetch(path, { credentials: 'same-origin' })
+  const did = (await response.json()) as Did
+  if (!response.ok || did.error) {
+    throw new Error(did.error || `HTTP ${response.status}`)
+  }
+  return did
+}
 
-    async function load() {
-      try {
-        const response = await fetch(path, { credentials: 'same-origin' })
-        const payload = (await response.json()) as AnalyticsPayload & {
-          error?: string
-        }
-        if (cancelled) return
-        if (!response.ok) {
-          throw new Error(payload.error || `HTTP ${response.status}`)
-        }
-        setData(payload)
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unknown error')
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [kind, userId, email, taskId])
-
+/**
+ * What someone did, or what was done on a task: how many times, and when. In a
+ * card. A thing that nobody did is not in it.
+ */
+export function WhatTheyDid({ path }: { path: string }) {
+  const { row: did, loading, error, retry } = useOpenRow({
+    id: path,
+    load: loadDid,
+  })
   return (
-    <article className="section">
-      <h2>
-        {props.kind === 'user' ? 'What this person did' : 'What people did'},
-        last 30 days
-      </h2>
-      <p className="muted">
-        On the website and in the app. Only people who accept analytics are
-        counted.
-      </p>
-      {loading ? <p className="muted">Loading…</p> : null}
+    <>
       {error ? (
-        <p className="banner banner-error">This could not be loaded. {error}</p>
+        <LoadError onRetry={retry}>This could not be loaded. {error}</LoadError>
       ) : null}
-      {data && !data.configured ? (
-        <p className="banner banner-warn">
+      {loading ? <p className="card-none">Loading…</p> : null}
+      {did && !did.configured ? (
+        <p className="card-none">
           These numbers are not set up here yet, so there is nothing to show.
         </p>
       ) : null}
-      {data?.error ? (
-        <p className="banner banner-error">
-          This could not be loaded. {data.error}
-        </p>
+      {did?.configured ? <Counted did={did} /> : null}
+      <p className="card-note">
+        The last 30 days, on the website and in the app. Only people who accept
+        analytics are counted.
+      </p>
+    </>
+  )
+}
+
+function Counted({ did: { counts, events } }: { did: Did }) {
+  if (!counts.length && !events.length) {
+    return <p className="card-none">Nothing in the last 30 days.</p>
+  }
+  return (
+    <>
+      {counts.length ? (
+        <table className="plain-table">
+          <thead>
+            <tr>
+              <th scope="col">What</th>
+              <th scope="col">Times</th>
+            </tr>
+          </thead>
+          <tbody>
+            {counts.map((row) => (
+              <tr key={row.event}>
+                <td>{productEventLabel(row.event)}</td>
+                <td>{row.count.toLocaleString('en-GB')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : null}
-      {data?.configured && !data.error && !loading ? (
-        <>
-          {data.counts.length ? (
-            <dl className="kv">
-              {data.counts.map((row) => (
-                <div key={row.event}>
-                  <dt>{productEventLabel(row.event)}</dt>
-                  <dd className="figure">{row.count}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="muted">Nothing in the last 30 days.</p>
-          )}
-          {data.events.length ? (
-            <ul className="rows sub-section">
-              {data.events.map((row, index) => (
-                <li key={`${row.timestamp}-${row.event}-${index}`}>
-                  <div className="card-top">
-                    <strong>{productEventLabel(row.event)}</strong>
-                    <span className="meta">{formatWhen(row.timestamp)}</span>
-                  </div>
-                  <p className="meta mono">{row.distinctId}</p>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </>
+      {events.length ? (
+        <TimeLine
+          label="Each time, newest first"
+          items={events.map((row, index) => ({
+            id: `${row.timestamp}-${row.event}-${index}`,
+            title: productEventLabel(row.event),
+            note: (
+              <>
+                {shortWhen(row.timestamp)} ·{' '}
+                <span className="mono">{row.distinctId}</span>
+              </>
+            ),
+          }))}
+        />
       ) : null}
-    </article>
+    </>
   )
 }

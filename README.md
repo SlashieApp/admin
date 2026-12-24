@@ -30,9 +30,9 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 - **Search** (Ctrl K, or ⌘ K) finds people by name, email or id, tasks by title or id, and the pages of the panel. It opens with what was opened last, kept in the tab's memory only (`src/components/QuickSearch.tsx`).
 - **Inbox** is one list of what waits for a person (see [The Inbox](#the-inbox)). The number beside it is how many reports, right to work checks and feedback messages wait (`src/lib/waitingCounts.tsx`: asked again on every page change, after a saved status, and when the tab comes back after a minute).
 - **Back on a phone** closes what lies over the page first, and leaves the page second (`src/lib/backStep.ts`).
-- **Back from a task or a person** is the list as it was left: its filters, its order, its page and its place, with the opened row marked. The rows show at once and are read again. They are in the tab's memory only (`src/lib/listMemory.ts`), and logging out forgets them.
+- **Back from a task or a person** leads to where it was opened from: the Inbox, another task or person, or Home (`src/components/BackLink.tsx`). A list is as it was left: its filters, its order, its page and its place, with the opened row marked. The rows show at once and are read again. They are in the tab's memory only (`src/lib/listMemory.ts`), and logging out forgets them. After a link in a message, Back leads to the list.
 
-`/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/announcements` sends a Slashie announcement to chosen people or cohorts. `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
+`/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/users/[id]` is [one person](#a-person). `/announcements` sends a Slashie announcement to chosen people or cohorts (`?to=<user id>` fills in who). `/ai` is the panel's own AI agent and `/ai/keys` the AI providers' keys it runs on. `/ai-keys` makes and revokes the keys an AI assistant outside the panel uses with the admin MCP. Task detail (`/tasks/[id]`) is tabbed (Overview · Quotes · Activity · Edit) with a live public Slashie link and a Suspend task / Unsuspend task button.
 
 ## Look
 
@@ -48,7 +48,9 @@ How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
 
 - **Only the frame asks how wide the window is** (`@media`: the menu, the bar, Ask AI beside or over the page). Everything in a page asks how wide the page or its list is (`@container`), so it also has the right shape beside Ask AI. The code needs two of those widths; they are in `src/lib/frame.ts`.
 - **A new width is where the words stop fitting**, in rem or em, never the size of a device. Try a page from 320 to 1920 wide: nothing may stick out, and it may not go back to a smaller shape as the window widens.
-- **What lies over a page** is a `Layer` (`src/components/Layer.tsx`): a question, a menu or the search. Use it for anything new: it keeps the focus, gives it back, closes with Escape, Back or a press outside, and is a sheet from the bottom on a phone. `ConfirmAction` is the question before a serious action.
+- **What lies over a page** is a `Layer` (`src/components/Layer.tsx`): a question, a menu, a form or the search. Use it for anything new: it keeps the focus, gives it back, closes with Escape, Back or a press outside, and is a sheet from the bottom on a phone. `ConfirmAction` is the question before a serious action.
+- **A form about the page** is a `SideSheet` ([FE-725](https://linear.app/slashie/issue/FE-725)): at the right of a wide screen, so the page stays in view, and all of a phone. It asks before something typed is lost. Its fields are `FormField` and `TextField`, which say what is wrong under the field and give it the focus.
+- **A part of a page** is a `Card`, with its facts in `Lines` or `Facts` and its rows in a `SmallList`. A long list shows ten rows and "Show all".
 - **The top of a page** is `Header`, on every page.
 - **A list** is `DataTable` ([FE-723](https://linear.app/slashie/issue/FE-723)): one table in three shapes, by the width of the list. Two lines a row under 46rem, a table with the main columns from there, and with every column from 59rem. The styles move the same cells, and the parts have their table roles written out, because a table laid out as a grid is no table to some browsers. The whole row is the link. `CardTable` is the list before that, still used by AI keys.
 - **A status** is a dot and a word (`StateWord`). The word always says it; the colours are in `src/lib/stateTone.ts`, the same for the pins on the map.
@@ -64,6 +66,16 @@ Reports, right to work checks and feedback are one list with a tab for each kind
 - **Keys:** J and K go through the list, R and D press the two buttons of a report or a message, Z undoes. They can be turned off, and they do nothing while someone types.
 - **When one kind fails to load**, the Inbox says which, with Try again, and shows the others. It reads up to 1,000 of each and says so when there are more.
 - **What was typed** for an item, such as a reply or a date, is kept in the tab's memory until it is used (`src/lib/inboxDrafts.ts`). Logging out forgets it.
+
+## A person
+
+`/users/[id]` ([FE-725](https://linear.app/slashie/issue/FE-725)) shows what waits for us first, then everything about them.
+
+- **First** comes a red notice when the account is disabled, an amber one when they asked for it to be deleted, and a right to work check that waits. That check has the same steps as in the Inbox (`src/components/CheckSteps.tsx`), and a date typed in one is there in the other.
+- **Tabs:** Tasks, Quotes, Reviews, Reports and Activity, with how many there are. The tab is in the address (`?tab=quotes`), so Back from a task returns to it. Quotes, reviews and reports are read apart from the rest: when one of them fails, its tab says so with Try again. The API gives the newest 100 quotes and leaves hidden reviews out ([BE-187](https://linear.app/slashie/issue/BE-187)).
+- **Edit** sends only what was changed (`src/lib/userInput.ts`). An emptied name or number is sent as an empty text, which clears it. The API passes over `null`. With a new number the Phone verified tick goes, as in the API, until someone ticks it again.
+- **The menu with three dots** has the rest: Slashie Pro, an announcement to them, Ask AI about them, their ids to copy, and Disable or Re-enable.
+- **After a change** the page reads the person again, so their tasks show at once that they are suspended or no longer are.
 
 ## GraphQL
 
@@ -81,7 +93,7 @@ bun run codegen && bun run test
 | --- | --- |
 | `adminTasks(filter: AdminTaskFilter, first, after): TaskPage` | Tasks table + map (filter `suspended`), edit form (by id) |
 | `adminTask(id): AdminTaskDossier` | Task dossier (task, poster, workers, quotes, orders, activity) |
-| `adminUsers(search, id, disabled, isWorker, createdAfter, createdBefore, first, after): UserPage` | Users table, user detail (with `tasksPosted`) |
+| `adminUsers(search, id, disabled, isWorker, createdAfter, createdBefore, first, after): UserPage` | People, and one person: `AdminUserDetail` (with `tasksPosted`) and `AdminWorkerWork` (the quotes and reviews of a worker) |
 | `adminOpsSummary(range): AdminOpsSummary` | Dashboard numbers (`hiddenTasks` is shown as "Tasks suspended by Slashie") |
 | `AdminWaitingCounts`, `AdminWaiting($first)` (`adminOpsSummary`, `adminFeedbackSummary`, and the first few open rows of `adminReports`, `adminUsers`, `adminFeedbacks`) | The counts in the menu, and **Needs you** at the top of the dashboard |
 | `AdminFindPeople`, `AdminFindTasks` (`adminUsers`, `adminTasks`, five of each) | Search |
@@ -89,7 +101,7 @@ bun run codegen && bun run test
 | `adminUpdateTask`, `adminUpdateUser` | Task and user edits (`adminUpdateTask` never sends `hidden`; the budget is sent as `unit` and `customUnit`, the accepted payment methods as `paymentMethods`) |
 | `adminSetTaskSuspended(id, suspended): Task` | Suspend task / Unsuspend task on the task dossier, after a confirm step |
 | `adminSetUserDisabled(id, disabled): User` | Disable / Re-enable user on user detail, after a confirm step. Disabling also suspends every task the user posted and freezes their quotes and bookings; re-enabling lifts that, but not tasks Slashie suspended directly |
-| `adminReports(id, status, targetType, about, first, after): ReportPage` / `adminUpdateReportStatus` | The Inbox: reports |
+| `adminReports(id, status, targetType, about, first, after): ReportPage` / `adminUpdateReportStatus` | The Inbox: reports. The reports about one person (`about`) on their page |
 | `AdminReportedPerson`, `AdminReviewPeople` (`adminUsers`), `adminReview(id)`, `adminHideReview(id)`, `adminShowReview(id)` | The Inbox: who or what a report is about, and hiding a reported review or showing it again |
 | `AdminWorkerCheck` (`adminUsers(id)`) | The Inbox: the open check of one worker. Only this and the worker's own page read the share code and the date of birth |
 | `adminFeedbacks(id, status, category, first, after)`, `adminUpdateFeedbackStatus`, `adminFeedbackDraftReply` (query) | The Inbox: feedback |
@@ -112,7 +124,7 @@ Filters apply as you choose them, with no Apply button (`src/components/FilterTo
 - **Feedback**: status and category. A changed status saves at once and offers Undo. An open message loads `adminFeedbackDraftReply` (a subject and a message to change, to copy or to open in an email app). The panel does not send the reply.
 - **Announcements** (BE-69, FE-611): a title (120), a message (500) and an optional https image, sent to typed user IDs (up to 200), cohorts (`AdminCohortKey`), or both. It lands in each person's Slashie thread in Messages, with a push. There is no send-to-everyone: an empty audience is rejected by the page and by the API. Sending is two steps. Check recipients runs the mutation with `dryRun: true`, which sends nothing and returns the count and an audit id. Send is offered only while the form still matches that check and the count is above 0, and it asks "Send to N people?" first. If a send gets no answer from the API, the page says it could not be confirmed and asks for a new check, because it may have gone out. This is the only place announcements are sent from; the web app has no admin pages. `announcement.test.ts` fails when the API gains a cohort the page does not list.
 - **AI keys** (BE-165, FE-658): a signed-in admin names a key (1 to 60 characters), confirms, and sees the key once with a copy button. It is kept in the page's memory only until Done, never in the browser's storage, a log or an address. The page is laid out like Dan's AI keys page: what a key can do beside how an assistant uses it, a New key card, then the list. The list shows every key, newest first: name and last 4 characters, made by, made, last used ("Never" if unused), and Revoke. Under the list it says how many keys are working. Revoking asks first and is final; a revoked key stays listed, greyed out, with when and by whom. A key can do everything this panel can through the admin MCP, and cannot make, list or revoke keys.
-- **Right to work** (FE-646, FE-662, BE-174): a worker sends a share code, or asks for a manual check of a British or Irish passport. The Checks tab of the Inbox and the panel on the worker's page say which one waits. **Passed** and **Failed** each ask first. A passport check needs no code, no end date and no request: it can be recorded directly when nothing waits. No photo, copy or number of a passport is kept.
+- **Right to work** (FE-646, FE-662, BE-174): a worker sends a share code, or asks for a manual check of a British or Irish passport. The Checks tab of the Inbox and the first card on the worker's page say which one waits. **Passed** and **Failed** each ask first. A passport check needs no code, no end date and no request: it can be recorded directly when nothing waits. No photo, copy or number of a passport is kept.
 
 ## PostHog
 

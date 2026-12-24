@@ -1,7 +1,7 @@
 /**
- * Questions the panel asks the agent for you (BE-174). One per "Analyse with
- * AI" button. A new one, for a report, some feedback or a task, is one more
- * function here and one `<AnalyseWithAi>` on its page.
+ * Questions the panel asks the agent for you (BE-174), each from the menu of
+ * what it is about. A new one is one more function here and one more line in
+ * that menu.
  */
 export type AgentQuestion = {
   /** Shown in the chat in place of the whole question. */
@@ -45,6 +45,40 @@ Up to five short questions to put to this worker, worded so they can be sent as 
 One clear step for the admin, and why.
 
 A check that is waiting is ours to do, not a fault of theirs. If the ID check is not started, say only that there is no ID provider connected yet.`,
+  }
+}
+
+/** The same for someone who is no worker. */
+export function analysePerson({
+  id,
+  name,
+}: {
+  id: string
+  name: string
+}): AgentQuestion {
+  return {
+    label: `Look into ${name}`,
+    text: `Look into the user with id ${id}. Only look things up. Do not change anything.
+
+Look up:
+1. get_user for their account and the tasks they posted.
+2. get_task for the newest of those tasks, three at most.
+3. list_reports with about set to their id, for reports about them.
+4. list_feedback with email set to their email address, once you have it from get_user.
+
+Then answer with these headings, in this order:
+
+## In short
+One or two sentences: who this is and what they use Slashie for.
+
+## Their tasks
+How many there are, in which state, and whether they get quotes and bookings.
+
+## Anything odd
+Bullets, each with the fact behind it. Look for the same task posted many times, contact details or adverts in a task, bookings that are often cancelled, and open reports. If there is nothing, say so in one line.
+
+## Recommended next step
+One clear step for the admin, and why. "Nothing to do" is a good answer.`,
   }
 }
 

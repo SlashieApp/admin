@@ -5,11 +5,11 @@ import Link from 'next/link'
 import { useCallback, useState, type ReactNode } from 'react'
 
 import { ActionResult, type Result } from '@/components/ActionResult'
+import { Facts } from '@/components/Card'
 import { ConfirmAction } from '@/components/ConfirmAction'
 import { EmailText } from '@/components/EmailText'
 import {
   BarButton,
-  Facts,
   ItemBar,
   ItemTop,
   LoadedPart,
@@ -292,7 +292,7 @@ function AboutPerson({
           ['Other reports', <OtherReports key="other" row={row} personId={person.id} />],
         ]}
       />
-      <div className="inbox-buttons">
+      <div className="button-row">
         <ConfirmAction
           danger={!person.disabled}
           label={person.disabled ? 'Re-enable this person' : 'Disable this person'}
@@ -399,7 +399,7 @@ function AboutTask({
           ],
         ]}
       />
-      <div className="inbox-buttons">
+      <div className="button-row">
         <ConfirmAction
           danger={!isSuspended}
           label={isSuspended ? 'Unsuspend this task' : 'Suspend this task'}
@@ -508,7 +508,7 @@ function AboutReview({
           here.
         </p>
       ) : null}
-      <div className="inbox-buttons">
+      <div className="button-row">
         {isTakenBack ? null : (
           <ConfirmAction
             danger={!isHidden}

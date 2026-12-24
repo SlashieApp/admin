@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 
 import { ChoiceMenu, type ChoiceGroup } from '@/components/ChoiceMenu'
 import { Layer } from '@/components/Layer'
-import { Segmented } from '@/components/Segmented'
+import { Count, Segmented, type TabCount } from '@/components/Segmented'
 import {
   categoryLabel,
   FEEDBACK_CATEGORIES,
@@ -38,9 +38,6 @@ const SHOWS: { value: InboxShow; label: string }[] = [
   { value: 'settled', label: 'Settled' },
 ]
 
-/** How many there are in a tab. Null: not known yet, or not known at all. */
-export type TabCount = number | 'failed' | null
-
 /** The three kinds of work, and all of them, each with how many there are. */
 export function InboxTabs({
   tab,
@@ -62,21 +59,6 @@ export function InboxTabs({
       onChange={onTab}
       className="is-full"
     />
-  )
-}
-
-function Count({ count }: { count: TabCount }) {
-  if (count === null) return null
-  const failed = count === 'failed'
-  return (
-    <>
-      <span className="tab-count" aria-hidden>
-        {failed ? '?' : count.toLocaleString('en-GB')}
-      </span>
-      <span className="visually-hidden">
-        , {failed ? 'not loaded' : count.toLocaleString('en-GB')}
-      </span>
-    </>
   )
 }
 

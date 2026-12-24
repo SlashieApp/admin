@@ -24,7 +24,7 @@ export type Notice = {
 }
 
 /** What was just saved or done, one line at a time. */
-function useNotice() {
+export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const say = useCallback(
     (next: Omit<Notice, 'id'>) =>

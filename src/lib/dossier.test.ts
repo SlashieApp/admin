@@ -11,7 +11,7 @@ import {
   inWords,
   linkedWorkersFromDossier,
   moneyWords,
-  ordersNewestFirst,
+  newestFirst,
   shortDay,
   shortWhen,
   waitedWords,
@@ -358,11 +358,11 @@ describe('orders after a reopen', () => {
       { id: 'old', status: 'CANCELLED', createdAt: '2026-09-01T10:00:00.000Z' },
       { id: 'new', status: 'ACTIVE', createdAt: '2026-09-20T10:00:00.000Z' },
     ]
-    expect(ordersNewestFirst(orders).map((order) => order.id)).toEqual(['new', 'old'])
+    expect(newestFirst(orders).map((order) => order.id)).toEqual(['new', 'old'])
     // The input is left alone.
     expect(orders.map((order) => order.id)).toEqual(['old', 'new'])
-    expect(ordersNewestFirst(null)).toEqual([])
-    expect(ordersNewestFirst([])).toEqual([])
+    expect(newestFirst(null)).toEqual([])
+    expect(newestFirst([])).toEqual([])
   })
 
   it('keeps the API order when created times tie or are missing', () => {
@@ -370,7 +370,7 @@ describe('orders after a reopen', () => {
       { id: 'a', createdAt: null },
       { id: 'b', createdAt: null },
     ]
-    expect(ordersNewestFirst(orders).map((order) => order.id)).toEqual(['a', 'b'])
+    expect(newestFirst(orders).map((order) => order.id)).toEqual(['a', 'b'])
   })
 
   it('links one worker once when both orders are theirs', () => {

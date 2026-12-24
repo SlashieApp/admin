@@ -88,9 +88,14 @@ export function userDisabledConfirm(disabling: boolean): string {
     : 'Re-enable this account? This lifts the suspension on the tasks they posted and unfreezes their quotes and bookings. Tasks Slashie suspended directly stay suspended until you unsuspend them.'
 }
 
+/** What a disabled account means, on the page of the person it belongs to. */
+export function disabledNotice(name: string): string {
+  return `${name} cannot use Slashie. The tasks they posted are suspended, and their quotes and bookings are frozen.`
+}
+
 /** Success message after `adminSetUserDisabled`. */
 export function userDisabledResult(disabled: boolean): string {
   return disabled
-    ? 'User disabled. Their tasks are suspended and their quotes and bookings are frozen.'
-    : 'User re-enabled. Their tasks, quotes and bookings are unfrozen. Tasks Slashie suspended directly stay suspended.'
+    ? 'Account disabled. The tasks they posted are suspended, and their quotes and bookings are frozen.'
+    : 'Account re-enabled. Their tasks, quotes and bookings are unfrozen. Tasks Slashie suspended directly stay suspended.'
 }

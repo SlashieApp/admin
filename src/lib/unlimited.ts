@@ -4,6 +4,11 @@
  * the worker's plan reads like a paid one until it ends.
  */
 
+import {
+  type MembershipStatusInput,
+  membershipStatusLine,
+} from './membershipStatus'
+
 export type UnlimitedLength =
   | '1m'
   | '3m'
@@ -113,6 +118,29 @@ export function hasPaidPlan(
   const planEnd = timeOf(membership.currentPeriodEnd)
   const givenEnd = timeOf(given?.until)
   return planEnd !== givenEnd
+}
+
+/**
+ * The worker's plan in a few words. The API tells of a given one as of a paid
+ * one that was cancelled, which no one did.
+ */
+export function planLine(
+  membership: MembershipStatusInput & { planName: string },
+  given: AdminUnlimitedView | undefined,
+  now: Date = new Date(),
+): string {
+  if (
+    membership.subscriptionStatus === 'ACTIVE' &&
+    unlimitedIsActive(given, now) &&
+    !hasPaidPlan(membership, given, now)
+  ) {
+    return 'Slashie Pro, given'
+  }
+  const status = membershipStatusLine(membership)
+  // Not "Free · Free".
+  return membership.planName === status
+    ? status
+    : `${membership.planName} · ${status}`
 }
 
 function timeOf(value: unknown): number | null {

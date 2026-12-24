@@ -152,6 +152,22 @@ export function waitingCheckWords(
   return waited ? `${kind.short}, ${waited}` : kind.short
 }
 
+/**
+ * How long the check that waits has done so, on a worker's page: "1 day
+ * waiting". A renewal has no days, for the same reason.
+ */
+export function waitingSince(
+  check: RightToWorkView | null | undefined,
+  now?: number,
+): string {
+  const kind = checkOf(check?.pendingMethod)
+  if (!check || !kind) return ''
+  if (check.status !== 'PENDING') return 'New check'
+  const waited = waitedWords(check.submittedAt, now)
+  if (!waited) return ''
+  return waited === 'today' ? `${kind.sentLabel} today` : `${waited} waiting`
+}
+
 /** The API's `RightToWorkMethod`. */
 export type RightToWorkMethod = 'SHARE_CODE' | 'MANUAL_PASSPORT' | 'PASSPORT'
 

@@ -1,191 +1,200 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 
-import { ActionResult, type Result } from '@/components/ActionResult'
-import { ConfirmAction } from '@/components/ConfirmAction'
-import {
-  AdminEndWorkerPro,
-  AdminSetWorkerPro,
-} from '@/graphql/operations'
-import { apolloClient } from '@/lib/apollo'
+import { Card, Lines } from '@/components/Card'
+import { Question } from '@/components/ConfirmAction'
+import { TextField } from '@/components/FormField'
+import { SideSheet } from '@/components/SideSheet'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
-import { membershipStatusLine } from '@/lib/membershipStatus'
+import { givePro, type PersonWorker } from '@/lib/personData'
 import {
   type AdminUnlimitedView,
   describeUnlimited,
   hasPaidPlan,
+  planLine,
   UNLIMITED_LENGTHS,
   type UnlimitedLength,
   unlimitedIsActive,
   unlimitedUntil,
 } from '@/lib/unlimited'
-import { useKeptFocus } from '@/lib/useKeptFocus'
-import type {
-  AdminEndWorkerProMutation,
-  AdminSetWorkerProMutation,
-  AdminUserDetailQuery,
-} from '@codegen/schema'
+import { useSheetValues } from '@/lib/useFormValues'
 
-type Worker = NonNullable<
-  AdminUserDetailQuery['adminUsers']['items'][number]['worker']
->
+/** "Give Slashie Pro", or "Replace" while some was given that still runs. */
+export function proAction(worker: PersonWorker): string {
+  return unlimitedIsActive(worker.adminPro as AdminUnlimitedView)
+    ? 'Replace Slashie Pro'
+    : 'Give Slashie Pro'
+}
+
+/** The worker's plan, and Slashie Pro given in admin (BE-117). */
+export function ProCard({
+  worker,
+  ending,
+  onGive,
+  onEnd,
+}: {
+  worker: PersonWorker
+  /** It is being ended. */
+  ending: boolean
+  onGive: () => void
+  onEnd: () => void
+}) {
+  const given = worker.adminPro as AdminUnlimitedView
+  const { membership } = worker
+  return (
+    <Card title="Slashie Pro">
+      {hasPaidPlan(membership, given) ? (
+        <p className="rule is-warn">
+          <TriangleAlert size={16} aria-hidden />
+          {"This worker has a paid plan. Giving Slashie Pro doesn't stop their billing."}
+        </p>
+      ) : null}
+      <Lines
+        facts={[
+          ['Plan', planLine(membership, given)],
+          [
+            'Quotes this month',
+            membership.hasPro
+              ? `${membership.quotesUsedThisMonth} (no limit)`
+              : `${membership.quotesUsedThisMonth} of ${membership.freeQuotesPerMonth}`,
+          ],
+        ]}
+      />
+      {given ? <p className="card-say">{describeUnlimited(given)}</p> : null}
+      <div className="card-actions">
+        <button
+          type="button"
+          className="btn"
+          aria-haspopup="dialog"
+          onClick={onGive}
+        >
+          {proAction(worker)}
+        </button>
+        {unlimitedIsActive(given) ? (
+          <button
+            type="button"
+            className="btn btn-danger"
+            aria-haspopup="dialog"
+            aria-disabled={ending}
+            onClick={() => {
+              if (!ending) onEnd()
+            }}
+          >
+            {ending ? 'Ending…' : 'End Slashie Pro now'}
+          </button>
+        ) : null}
+      </div>
+    </Card>
+  )
+}
+
+const START: { length: UnlimitedLength; date: string } = {
+  length: '1m',
+  date: '',
+}
 
 /**
- * Give a worker Slashie Pro (BE-117): until a date or with no end, as if
- * they had paid with no auto-renew. Stripe is never touched, so a worker who
- * already pays keeps paying. `onChanged` reloads the user.
+ * Gives a worker Slashie Pro: until a date or with no end, as if they had paid
+ * with no auto-renew. Stripe is never touched, so a worker who already pays
+ * keeps paying.
  */
-export function WorkerUnlimited({
+export function ProSheet({
+  open,
   userId,
+  name,
   worker,
-  onChanged,
+  onClose,
+  onGiven,
 }: {
+  open: boolean
   userId: string
-  worker: Worker
-  onChanged: () => void
+  name: string
+  worker: PersonWorker
+  onClose: () => void
+  onGiven: () => void
 }) {
-  const [length, setLength] = useState<UnlimitedLength>('1m')
-  const [date, setDate] = useState('')
+  const { values, change, isDirty, problem, fail } = useSheetValues(open, START)
+  const [asks, setAsks] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<Result | null>(null)
-  // "End Slashie Pro now" goes away once it is pressed.
-  const part = useKeptFocus<HTMLDivElement>()
-
-  const given = worker.adminPro as AdminUnlimitedView
-  const active = unlimitedIsActive(given)
-  const paid = hasPaidPlan(worker.membership, given)
-  const membership = worker.membership
+  const { length, date } = values
   const chosen = unlimitedUntil(length, date)
+  const action = proAction(worker)
 
   async function give() {
-    if ('error' in chosen) {
-      setResult({ tone: 'error', text: chosen.error })
-      return
-    }
+    if ('error' in chosen) return
     setBusy(true)
-    setResult(null)
     try {
-      await apolloClient.mutate<AdminSetWorkerProMutation>({
-        mutation: AdminSetWorkerPro,
-        variables: { userId, until: chosen.until?.toISOString() ?? null },
-      })
-      setResult({ tone: 'ok', text: 'Slashie Pro given.' })
-      onChanged()
+      await givePro(userId, chosen.until)
+      onGiven()
     } catch (err) {
-      setResult({ tone: 'error', text: graphqlErrorMessage(err) })
+      fail(graphqlErrorMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
-  async function end() {
-    setBusy(true)
-    setResult(null)
-    try {
-      await apolloClient.mutate<AdminEndWorkerProMutation>({
-        mutation: AdminEndWorkerPro,
-        variables: { userId },
-      })
-      setResult({ tone: 'ok', text: 'Slashie Pro ended.' })
-      onChanged()
-    } catch (err) {
-      setResult({ tone: 'error', text: graphqlErrorMessage(err) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const untilText =
+  const until =
     'error' in chosen
-      ? null
+      ? ''
       : chosen.until
         ? `until ${chosen.until.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
         : 'with no end'
 
   return (
-    <div ref={part} className="stack sub-section" tabIndex={-1}>
-      <h3>Slashie Pro</h3>
-      <dl className="kv">
-        <div>
-          <dt>Plan</dt>
-          <dd>
-            {membership.planName} · {membershipStatusLine(membership)}
-          </dd>
-        </div>
-        <div>
-          <dt>Quotes this month</dt>
-          <dd>
-            {membership.hasPro
-              ? `${membership.quotesUsedThisMonth} (no limit)`
-              : `${membership.quotesUsedThisMonth} of ${membership.freeQuotesPerMonth}`}
-          </dd>
-        </div>
-      </dl>
-      {given ? <p className="meta">{describeUnlimited(given)}</p> : null}
-      {paid ? (
-        <p className="banner banner-warn">
-          {"This worker has a paid plan. Giving Slashie Pro doesn't stop their billing."}
+    <>
+      <SideSheet
+        open={open}
+        title={action}
+        isDirty={isDirty}
+        busy={busy}
+        action={action}
+        problem={problem}
+        onSubmit={() => {
+          if ('error' in chosen) fail(chosen.error, 'date')
+          else setAsks(true)
+        }}
+        onClose={onClose}
+      >
+        <p className="muted">
+          For {name}. It reads like a paid plan with no auto-renew, and nothing
+          changes in Stripe.
         </p>
-      ) : null}
-
-      <div className="grid-2">
-        <label className="field">
-          How long
-          <select
-            className="input"
-            value={length}
-            onChange={(e) => {
-              setLength(e.target.value as UnlimitedLength)
-              setResult(null)
-            }}
-          >
-            {UNLIMITED_LENGTHS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <fieldset className="fieldset">
+          <legend>How long</legend>
+          {UNLIMITED_LENGTHS.map((option) => (
+            <label key={option.value} className="check">
+              <input
+                type="radio"
+                name="length"
+                value={option.value}
+                checked={length === option.value}
+                onChange={() => change({ length: option.value })}
+              />
+              {option.label}
+            </label>
+          ))}
+        </fieldset>
         {length === 'date' ? (
-          <label className="field">
-            End date
-            <input
-              className="input"
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value)
-                setResult(null)
-              }}
-            />
-          </label>
-        ) : null}
-      </div>
-      <div className="confirm-actions">
-        <ConfirmAction
-          label={active ? 'Replace Slashie Pro' : 'Give Slashie Pro'}
-          busyLabel="Saving…"
-          confirmText={
-            untilText
-              ? `Give this worker Slashie Pro ${untilText}? It reads like a paid plan with no auto-renew. Nothing changes in Stripe.`
-              : 'Pick an end date first.'
-          }
-          busy={busy}
-          onConfirm={() => void give()}
-        />
-        {active ? (
-          <ConfirmAction
-            danger
-            label="End Slashie Pro now"
-            busyLabel="Ending…"
-            confirmText="End this worker's Slashie Pro now? They go back to Free and the monthly quote limit."
-            busy={busy}
-            onConfirm={() => void end()}
+          <TextField
+            type="date"
+            name="date"
+            label="End date"
+            value={date}
+            error={problem?.field === 'date' ? problem.text : null}
+            onChange={(next) => change({ date: next })}
           />
         ) : null}
-        <ActionResult result={result} />
-      </div>
-    </div>
+      </SideSheet>
+      <Question
+        open={asks}
+        about={name}
+        text={`Give this worker Slashie Pro ${until}? It reads like a paid plan with no auto-renew. Nothing changes in Stripe.`}
+        yes={action}
+        onYes={() => void give()}
+        onClose={() => setAsks(false)}
+      />
+    </>
   )
 }

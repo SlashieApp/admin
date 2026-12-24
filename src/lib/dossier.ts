@@ -124,14 +124,14 @@ export function linkedWorkersFromDossier(input: {
 }
 
 /**
- * Newest first. A reopened task (BE-108) keeps the old cancelled order next to
- * the new booking, so a task can have more than one.
+ * Newest first: the tasks of a person, and the bookings of a task. A reopened
+ * task (BE-108) keeps the old cancelled booking next to the new one.
  */
-export function ordersNewestFirst<T extends { createdAt?: unknown }>(
-  orders: readonly T[] | null | undefined,
+export function newestFirst<T extends { createdAt?: unknown }>(
+  rows: readonly T[] | null | undefined,
 ): T[] {
-  const time = (order: T) => Date.parse(String(order.createdAt ?? '')) || 0
-  return [...(orders ?? [])].sort((a, b) => time(b) - time(a))
+  const time = (row: T) => Date.parse(String(row.createdAt ?? '')) || 0
+  return [...(rows ?? [])].sort((a, b) => time(b) - time(a))
 }
 
 export type ActivityRow = {

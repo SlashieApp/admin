@@ -1,8 +1,9 @@
 'use client'
 
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 
 import { ConfirmAction } from '@/components/ConfirmAction'
+import { TextField } from '@/components/FormField'
 import { AdminRecordRightToWorkCheck } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import { graphqlErrorMessage } from '@/lib/graphqlErrors'
@@ -134,7 +135,8 @@ export function CheckDateFields({ recording }: { recording: Recording }) {
   const [hadDates] = useState(Boolean(dates.endDate || dates.recheckDate))
   const inputs = (
     <div ref={fields} className="grid-2">
-      <DateField
+      <TextField
+        type="date"
         name="endDate"
         label="Right ends"
         hint={text.endDateHint}
@@ -142,7 +144,8 @@ export function CheckDateFields({ recording }: { recording: Recording }) {
         error={wrong?.field === 'endDate' ? wrong.error : null}
         onChange={(endDate) => change({ endDate })}
       />
-      <DateField
+      <TextField
+        type="date"
         name="recheckDate"
         label="Ask for a new check from"
         hint="Optional. 30 days before the end if empty."
@@ -158,47 +161,6 @@ export function CheckDateFields({ recording }: { recording: Recording }) {
       <summary>{text.datesFold}</summary>
       {inputs}
     </details>
-  )
-}
-
-function DateField({
-  name,
-  label,
-  hint,
-  value,
-  error,
-  onChange,
-}: {
-  name: string
-  label: string
-  hint: string
-  value: string
-  error: string | null
-  onChange: (value: string) => void
-}) {
-  const id = useId()
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        name={name}
-        className="input"
-        type="date"
-        value={value}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <span id={`${id}-hint`} className="field-hint">
-        {hint}
-      </span>
-      {error ? (
-        <span id={`${id}-error`} className="field-error" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </div>
   )
 }
 

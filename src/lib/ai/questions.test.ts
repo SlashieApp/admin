@@ -6,6 +6,7 @@ import { chatContext } from './context'
 import {
   analyseFeedback,
   analyseReport,
+  analysePerson,
   analyseWorkerApplication,
   type AgentQuestion,
 } from './questions'
@@ -63,6 +64,20 @@ describe('analyseWorkerApplication', () => {
     for (const tool of ['get_user', 'get_worker_history', 'list_reports', 'list_feedback']) {
       expect(question.text).toContain(tool)
     }
+  })
+})
+
+describe('analysePerson', () => {
+  const question = analysePerson({ id: 'u1', name: 'Wren Example' })
+
+  it('works from the id, and leaves the name out', () => {
+    expect(question.label).toBe('Look into Wren Example')
+    expect(question.text).toContain('u1')
+    expect(question.text).not.toContain('Wren')
+  })
+
+  it('names only tools that exist, and none that changes anything', () => {
+    expectLookUpsOnly(question, 4)
   })
 })
 

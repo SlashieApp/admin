@@ -4,18 +4,17 @@ import { Eye, Mail, MailCheck, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useContext, useId } from 'react'
 
+import { Facts } from '@/components/Card'
 import { CopyButton } from '@/components/CopyButton'
 import { EmailText } from '@/components/EmailText'
 import {
   BarButton,
   BarLink,
-  Facts,
   InboxPlace,
   ItemBar,
   ItemTop,
   LoadedPart,
   Said,
-  useDraft,
   useItemMenu,
 } from '@/components/InboxItem'
 import { analyseFeedback } from '@/lib/ai/questions'
@@ -37,6 +36,7 @@ import {
 } from '@/lib/inbox'
 import { mailLink } from '@/lib/mailLink'
 import { publicPageUrl } from '@/lib/publicLinks'
+import { useDraft } from '@/lib/useDraft'
 import { useOpenRow } from '@/lib/useOpenRow'
 
 type Reply = {
@@ -171,7 +171,7 @@ export function FeedbackDetail({
           )}
         </LoadedPart>
         {reply.isMailed || isSettled ? (
-          <div className="inbox-buttons">
+          <div className="button-row">
             <a href={mailto} className="btn">
               <Mail size={16} aria-hidden />
               Open in email app
@@ -253,7 +253,7 @@ function ReplyForm({
           onChange={(event) => onChange({ message: event.target.value })}
         />
       </div>
-      <div className="inbox-buttons">
+      <div className="button-row">
         <CopyButton value={subject} label="Copy subject" />
         <CopyButton value={message} label="Copy message" />
       </div>

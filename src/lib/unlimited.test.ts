@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   describeUnlimited,
   hasPaidPlan,
+  planLine,
   unlimitedIsActive,
   unlimitedUntil,
 } from './unlimited'
@@ -77,5 +78,50 @@ describe('hasPaidPlan', () => {
   it('unlimitedIsActive', () => {
     expect(unlimitedIsActive({ until: null }, NOW)).toBe(true)
     expect(unlimitedIsActive({ until: new Date(2026, 9, 1).toISOString() }, NOW)).toBe(false)
+  })
+})
+
+describe('planLine', () => {
+  const until = new Date(Date.UTC(2026, 10, 25)).toISOString()
+  const free = { planName: 'Free', subscriptionStatus: 'NONE' }
+  const paid = {
+    planName: 'Pro',
+    subscriptionStatus: 'ACTIVE',
+    currentPeriodEnd: until,
+  }
+
+  it('says Free once', () => {
+    expect(planLine(free, null, NOW)).toBe('Free')
+  })
+
+  it('names a paid plan and how it stands', () => {
+    expect(planLine(paid, null, NOW)).toBe('Pro · Active · renews 25 Nov 2026')
+    expect(planLine({ ...paid, subscriptionStatus: 'PAST_DUE' }, null, NOW)).toBe(
+      'Pro · Past due · update payment method',
+    )
+  })
+
+  it('does not call a given plan cancelled', () => {
+    const given = { until, grantedAt: NOW.toISOString(), grantedBy: 'Ops' }
+    expect(planLine({ ...paid, cancelAtPeriodEnd: true }, given, NOW)).toBe(
+      'Slashie Pro, given',
+    )
+  })
+
+  it('keeps the paid plan beside a given one, and a plan that needs payment', () => {
+    const forever = { until: null, grantedAt: NOW.toISOString(), grantedBy: 'Ops' }
+    expect(planLine(paid, forever, NOW)).toBe('Pro · Active · renews 25 Nov 2026')
+    expect(
+      planLine({ ...paid, subscriptionStatus: 'PAST_DUE' }, forever, NOW),
+    ).toBe('Pro · Past due · update payment method')
+  })
+
+  it('goes back to the plan once the given one has ended', () => {
+    const ended = {
+      until: new Date(2026, 9, 1).toISOString(),
+      grantedAt: NOW.toISOString(),
+      grantedBy: 'Ops',
+    }
+    expect(planLine(free, ended, NOW)).toBe('Free')
   })
 })

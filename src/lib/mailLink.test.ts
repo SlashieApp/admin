@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { mailLink } from './mailLink'
+import { mailLink, phoneLink } from './mailLink'
+
+describe('phoneLink', () => {
+  it('has the digits only, and the + of another country', () => {
+    expect(phoneLink('07700 900 123')).toBe('tel:07700900123')
+    expect(phoneLink('+44 (0)7700-900123')).toBe('tel:+4407700900123')
+  })
+})
 
 describe('mailLink', () => {
   it('is an address alone', () => {

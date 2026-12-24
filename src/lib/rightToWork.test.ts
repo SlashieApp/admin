@@ -16,6 +16,7 @@ import {
   rightToWorkState,
   waitingCheck,
   waitingCheckWords,
+  waitingSince,
   type RightToWorkView,
 } from './rightToWork'
 
@@ -382,5 +383,28 @@ describe('waitingCheck', () => {
     expect(
       waitingCheck(check({ status: 'VERIFIED', method: 'SHARE_CODE' })),
     ).toBeNull()
+  })
+})
+
+describe('waitingSince', () => {
+  const now = NOW.getTime()
+  const sent = (submittedAt: Date) =>
+    waitingSince({ ...shareCodeWaiting, submittedAt: submittedAt.toISOString() }, now)
+
+  it('counts the days once there is one', () => {
+    expect(sent(new Date(2026, 11, 15, 9))).toBe('1 day waiting')
+    expect(sent(new Date(2026, 11, 12, 9))).toBe('4 days waiting')
+    expect(sent(new Date(2026, 11, 16, 9))).toBe('Sent today')
+  })
+
+  it('has no days for a renewal, as the API does not date it', () => {
+    expect(waitingSince(renewal('SHARE_CODE'), now)).toBe('New check')
+  })
+
+  it('says nothing when nothing waits, or when it is not known', () => {
+    expect(waitingSince(null, now)).toBe('')
+    expect(
+      waitingSince({ ...shareCodeWaiting, submittedAt: null }, now),
+    ).toBe('')
   })
 })

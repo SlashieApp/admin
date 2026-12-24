@@ -52,10 +52,16 @@ async function runAnnouncement(
  * recipients runs a dry run and shows the count, then Send asks before the
  * real send. Send is only offered while the form still matches that check.
  */
-export function AnnouncementComposer() {
-  const [values, setValues] = useState<AnnouncementFormValues>(
-    ANNOUNCEMENT_DEFAULTS,
-  )
+export function AnnouncementComposer({
+  to = '',
+}: {
+  /** User ids it is for, to start with. */
+  to?: string
+}) {
+  const [values, setValues] = useState<AnnouncementFormValues>({
+    ...ANNOUNCEMENT_DEFAULTS,
+    userIdsText: to,
+  })
   const [showErrors, setShowErrors] = useState(false)
   const [check, setCheck] = useState<RecipientCheck | null>(null)
   const [checking, setChecking] = useState(false)

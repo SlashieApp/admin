@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 
 import { UserDetail } from '@/components/UserDetail'
 
@@ -10,5 +11,9 @@ export default async function UserPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  return <UserDetail key={id} userId={id} />
+  return (
+    <Suspense fallback={<p className="page-wait">Loading person…</p>}>
+      <UserDetail key={id} userId={id} />
+    </Suspense>
+  )
 }

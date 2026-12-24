@@ -1,3 +1,8 @@
+/** Whether two forms say the same. */
+export function sameValues<T extends object>(one: T, other: T): boolean {
+  return JSON.stringify(one) === JSON.stringify(other)
+}
+
 /**
  * A form's values after its page has loaded again: what someone changed since
  * the last load stays, and everything else is as the API has it now.

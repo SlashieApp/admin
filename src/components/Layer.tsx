@@ -14,6 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 
 import { backStep } from '@/lib/backStep'
+import { DOUBLE_PRESS_MS, dropSecondPress } from '@/lib/doublePress'
 import { rememberFocus } from '@/lib/focusBack'
 import { PHONE } from '@/lib/frame'
 import { placeMenu, pullCloses } from '@/lib/layers'
@@ -23,11 +24,12 @@ type Props = {
   open: boolean
   onClose: () => void
   /**
-   * On a phone each of them is a sheet from the bottom, and the search is full
-   * screen. On a wider screen a `sheet` still is one, and a `menu` and a `form`
-   * open under their button.
+   * On a phone each of them is a sheet from the bottom, and the `search` and a
+   * `side` are all of the screen. On a wider screen a `sheet` still is one, a
+   * `menu` and a `form` open under their button, and a `side` comes in from the
+   * right.
    */
-  kind: 'question' | 'menu' | 'form' | 'sheet' | 'search'
+  kind: 'question' | 'menu' | 'form' | 'sheet' | 'side' | 'search'
   role?: 'alertdialog'
   /** What it is, when no heading in it says so. */
   label?: string
@@ -41,9 +43,6 @@ type Props = {
 
 /** Long enough for the styles to take it away ("Layers" in globals.css). */
 const LEAVE_MS = 260
-
-/** The second press of a double click comes sooner than this. It answers nothing. */
-const DOUBLE_PRESS_MS = 300
 
 /**
  * What lies over the page and has to be answered or closed first. The browser's
@@ -65,8 +64,11 @@ export function Layer({
   const panel = useRef<HTMLDivElement>(null)
   const pressedOutside = useRef(false)
   const openedAt = useRef(0)
+  const pressedAt = useRef(0)
   const close = useEffectEvent(onClose)
   const onLink = useLayerLinks(onClose)
+  /** Goes up each time the browser has closed it by itself. */
+  const [shut, setShut] = useState(0)
 
   // What is in it stays while it leaves.
   const [drawn, setDrawn] = useState(open)
@@ -91,8 +93,16 @@ export function Layer({
       gone?.()
       box.close()
       giveBack()
+      dropSecondPress(pressedAt.current)
     }
   }, [open])
+
+  // Whoever opened it may keep it open, to ask something first. A browser that
+  // closed it all the same, as on a second Escape, then has to show it again.
+  useLayoutEffect(() => {
+    const box = dialog.current
+    if (shut > 0 && open && box && !box.open) box.showModal()
+  }, [shut, open])
 
   useLayoutEffect(() => {
     if (!open || !from) return
@@ -130,23 +140,30 @@ export function Layer({
       aria-describedby={describedBy}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return
+        // It closes whatever we say, and `onClose` below hears of that.
+        if (!event.cancelable) return
         event.preventDefault()
         onClose()
       }}
       onClose={(event) => {
         // Closed by the browser and not by us, as Android's Back can do.
         if (event.target !== event.currentTarget) return
-        if (open && !event.currentTarget.open) onClose()
+        if (!open || event.currentTarget.open) return
+        onClose()
+        setShut((count) => count + 1)
       }}
       onPointerDown={(event) => {
         pressedOutside.current = event.target === event.currentTarget
       }}
       onClickCapture={(event) => {
         // Enter has no `detail`: Ctrl K and then Enter can be this quick.
+        const isPress = event.detail > 0
         const again =
-          event.detail > 0 &&
-          event.timeStamp - openedAt.current < DOUBLE_PRESS_MS
-        if (!again) return onLink(event)
+          isPress && event.timeStamp - openedAt.current < DOUBLE_PRESS_MS
+        if (!again) {
+          if (isPress) pressedAt.current = event.timeStamp
+          return onLink(event)
+        }
         event.preventDefault()
         event.stopPropagation()
       }}
@@ -160,7 +177,9 @@ export function Layer({
       onSubmit={keepInside}
     >
       <div ref={panel} className="layer-panel">
-        {kind === 'search' ? null : <Grip onClose={onClose} />}
+        {kind === 'search' || kind === 'side' ? null : (
+          <Grip onClose={onClose} />
+        )}
         {children}
       </div>
     </dialog>,

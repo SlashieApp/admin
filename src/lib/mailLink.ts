@@ -1,3 +1,8 @@
+/** A link that starts a call. It takes the digits only, and a + before them. */
+export function phoneLink(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`
+}
+
 /**
  * A link that opens the email app, with a draft in it or without. The address
  * is what someone typed, so nothing in it may be read as another part.

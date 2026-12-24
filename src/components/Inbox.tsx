@@ -23,13 +23,10 @@ import { FeedbackDetail } from '@/components/FeedbackInbox'
 import { Header } from '@/components/Header'
 import { InboxPlace } from '@/components/InboxItem'
 import { Bones, InboxList } from '@/components/InboxList'
-import {
-  InboxShowButton,
-  InboxTabs,
-  type TabCount,
-} from '@/components/InboxTabs'
+import { InboxShowButton, InboxTabs } from '@/components/InboxTabs'
 import { LoadError } from '@/components/LoadError'
 import { ReportDetail } from '@/components/ReportsInbox'
+import type { TabCount } from '@/components/Segmented'
 import { NoticeBar, UndoNotice } from '@/components/UndoNotice'
 import { countWords } from '@/lib/dossier'
 import { showFilters } from '@/lib/filterForm'

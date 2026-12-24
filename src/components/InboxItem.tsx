@@ -1,29 +1,21 @@
 'use client'
 
-import {
-  Ellipsis,
-  Link2,
-  Sparkles,
-  type LucideIcon,
-} from 'lucide-react'
+import { Link2, Sparkles, type LucideIcon } from 'lucide-react'
 import {
   createContext,
   useContext,
-  useRef,
-  useState,
   type MouseEvent,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { ActionMenu, type MenuAction } from '@/components/ActionMenu'
-import { Layer } from '@/components/Layer'
+import type { MenuAction } from '@/components/ActionMenu'
 import { LoadError } from '@/components/LoadError'
+import { MoreMenu } from '@/components/MoreMenu'
 import { useAgent } from '@/lib/ai/agent'
 import type { AgentQuestion } from '@/lib/ai/questions'
 import { itemShow, itemState, toEntry, type InboxItem } from '@/lib/inbox'
 import { itemPath } from '@/lib/inboxAddress'
-import { inboxDrafts } from '@/lib/inboxDrafts'
 import { INBOX_KINDS } from '@/lib/inboxKinds'
 import type { useOpenRow } from '@/lib/useOpenRow'
 import { londonToday } from '@/lib/workingDays'
@@ -48,17 +40,6 @@ export const InboxPlace = createContext<Place>({
   hasLetterKeys: false,
   say: () => {},
 })
-
-/** What is typed for one item (`inboxDrafts`). */
-export function useDraft<T extends object>(key: string, start: T) {
-  const [draft, setDraft] = useState<T>(() => inboxDrafts.of<T>(key) ?? start)
-  function change(patch: Partial<T>) {
-    const next = { ...draft, ...patch }
-    inboxDrafts.keep(key, next)
-    setDraft(next)
-  }
-  return [draft, change] as const
-}
 
 /** The first line of an item: its kind, when it is due and what it is about. */
 export function ItemTop({
@@ -93,26 +74,6 @@ export function Said({ who, words }: { who: ReactNode; words: string }) {
       <p className="meta">{who}</p>
       <blockquote>{words}</blockquote>
     </div>
-  )
-}
-
-/** Facts in as many columns as fit. What is null is left out. */
-export function Facts({
-  facts,
-}: {
-  facts: readonly (readonly [label: string, value: ReactNode] | null)[]
-}) {
-  return (
-    <dl className="inbox-facts">
-      {facts.map((fact) =>
-        fact ? (
-          <div key={fact[0]}>
-            <dt>{fact[0]}</dt>
-            <dd>{fact[1]}</dd>
-          </div>
-        ) : null,
-      )}
-    </dl>
   )
 }
 
@@ -193,7 +154,13 @@ export function ItemBar({
   return createPortal(
     <>
       {children}
-      {menu.length > 0 ? <MoreForItem actions={menu} /> : null}
+      {menu.length > 0 ? (
+        <MoreMenu
+          label="More for this one"
+          actions={menu}
+          className="inbox-more"
+        />
+      ) : null}
     </>,
     bar,
   )
@@ -264,39 +231,5 @@ export function BarLink({
       {children}
       {shown ? <kbd aria-hidden>{shown}</kbd> : null}
     </a>
-  )
-}
-
-function MoreForItem({ actions }: { actions: readonly MenuAction[] }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  const label = 'More for this one'
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className="round inbox-more"
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <Ellipsis size={18} aria-hidden />
-      </button>
-      <Layer
-        open={open}
-        onClose={() => setOpen(false)}
-        kind="menu"
-        label={label}
-        from={button}
-      >
-        <ActionMenu
-          label={label}
-          actions={actions}
-          onDone={() => setOpen(false)}
-        />
-      </Layer>
-    </>
   )
 }
