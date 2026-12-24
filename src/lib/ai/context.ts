@@ -1,8 +1,9 @@
-import { isNavActive } from '@/lib/nav'
-
 export const AGENT_PATH = '/ai'
 
-/** The keys the agent runs on. */
+/** AI keys: the ones for assistants outside this panel. */
+export const AI_KEYS_PATH = '/ai-keys'
+
+/** Its other tab: the ones that Ask AI runs on. */
 export const PROVIDER_KEYS_PATH = '/ai/keys'
 
 /**
@@ -20,8 +21,9 @@ export function chatContext(pathname: string, now: Date): string {
   })
     .format(now)
     .replace(',', '')
-  const page = isNavActive(AGENT_PATH, pathname)
-    ? ''
-    : ` The admin has ${pathname} open in the panel.`
+  const page =
+    pathname === AGENT_PATH
+      ? ''
+      : ` The admin has ${pathname} open in the panel.`
   return `Today is ${today}.${page}`
 }

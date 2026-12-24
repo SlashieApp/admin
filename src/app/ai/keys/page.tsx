@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 
-import { ProviderKeys } from '@/components/ai/ProviderKeys'
+import { AiKeys } from '@/components/AiKeys'
 
 export const metadata: Metadata = { title: 'Provider keys' }
 
 export default function ProviderKeysPage() {
-  return <ProviderKeys />
+  return <AiKeys />
 }

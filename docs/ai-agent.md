@@ -4,10 +4,10 @@ The AI agent inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)
 
 Two kinds of key, do not mix them up:
 
-| | Page | What it is for |
+| | On the AI keys page | What it is for |
 | --- | --- | --- |
-| **Provider keys** | `/ai/keys` | Slashie's keys at Anthropic, OpenAI, Google Gemini, xAI or OpenRouter. The agent in this panel runs on them. |
-| **AI keys** | `/ai-keys` | Keys Slashie gives out, so an assistant outside the panel can use the admin MCP. |
+| **Provider keys** | The Ask AI tab, `/ai/keys` | Slashie's keys at Anthropic, OpenAI, Google Gemini, xAI or OpenRouter. The agent in this panel runs on them. |
+| **AI keys** | The Outside assistants tab, `/ai-keys` | Keys Slashie gives out, so an assistant outside the panel can use the admin MCP. |
 
 ## Where it is
 
@@ -60,7 +60,7 @@ Names, bios, tasks, messages, reports and feedback go to the model, and anyone c
 
 ## What a provider sees
 
-Whatever the agent looks up goes to the provider of the key in use: people's names, emails and phone numbers included. The panel says so on `/ai` and `/ai/keys`.
+Whatever the agent looks up goes to the provider of the key in use: people's names, emails and phone numbers included. The panel says so on `/ai`, on `/ai/keys`, and in the form for a new key.
 
 ## Setting up
 

@@ -211,7 +211,7 @@ function Queued({ label, onStart }: { label: string; onStart: () => void }) {
       <p>
         {ready
           ? 'Ready to start.'
-          : 'Pick a model above to start. Give the key a default model under Provider keys and this step goes away.'}
+          : 'Pick a model above to start. Give the key a default model on the AI keys page and this step goes away.'}
       </p>
       <div className="confirm-actions">
         <button type="button" className="btn btn-primary" disabled={!ready} onClick={onStart}>

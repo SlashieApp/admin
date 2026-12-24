@@ -9,8 +9,8 @@ type RowsProps<T> = {
   /** What the rows are, for a screen reader. */
   label: string
   rows: readonly T[]
-  /** Said when there are none. */
-  none: string
+  /** Said when there are none, or drawn. */
+  none: ReactNode
   /** Said under them. */
   note?: string
   className: string
@@ -27,13 +27,17 @@ export function Rows<T extends { id: string }>({
   children,
 }: RowsProps<T>) {
   const { list, shown, hasMore, showAll } = useFirstRows<T, HTMLUListElement>(rows)
-  if (rows.length === 0) return <p className="card-none">{none}</p>
+  if (rows.length === 0) {
+    return typeof none === 'string' ? <p className="card-none">{none}</p> : none
+  }
 
   return (
     <>
       <ul ref={list} className={className} aria-label={label}>
         {shown.map((row) => (
-          <li key={row.id}>{children(row)}</li>
+          <li key={row.id} tabIndex={-1}>
+            {children(row)}
+          </li>
         ))}
       </ul>
       {hasMore ? (

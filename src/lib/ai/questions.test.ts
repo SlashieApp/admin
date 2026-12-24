@@ -33,7 +33,8 @@ describe('chatContext', () => {
 
   it('leaves the agent’s own page out', () => {
     expect(chatContext('/ai', now)).toBe('Today is Tuesday 22 December 2026.')
-    expect(chatContext('/ai/keys', now)).toBe('Today is Tuesday 22 December 2026.')
+    // The chat can be open beside its keys.
+    expect(chatContext('/ai/keys', now)).toContain('/ai/keys')
   })
 })
 

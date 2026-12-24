@@ -10,7 +10,8 @@ describe('pageName: what Back says it leads to', () => {
     expect(pageName('/tasks')).toBe('Tasks')
     expect(pageName('/users')).toBe('People')
     expect(pageName('/ai-keys')).toBe('AI keys')
-    expect(pageName('/ai/keys')).toBe('Ask AI')
+    expect(pageName('/ai/keys')).toBe('AI keys')
+    expect(pageName('/ai')).toBe('Ask AI')
   })
 
   it('names one task and one person', () => {

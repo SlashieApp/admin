@@ -23,6 +23,8 @@ export function SideSheet({
   isDirty,
   busy = false,
   action,
+  doing = 'Saving…',
+  cancel = 'Cancel',
   problem = null,
   onSubmit,
   onClose,
@@ -33,8 +35,11 @@ export function SideSheet({
   /** Something in it is not saved. */
   isDirty: boolean
   busy?: boolean
-  /** The words on the button that saves it. */
+  /** The words on the button that saves it, and on it while it does. */
   action: string
+  doing?: string
+  /** The words on the button that only closes it. */
+  cancel?: string
   /**
    * Why it was not saved. It is said over the buttons, so it is always in view.
    * One about a field is said under that field, and the field gets the focus.
@@ -163,10 +168,10 @@ export function SideSheet({
               className="btn btn-primary"
               aria-disabled={busy}
             >
-              {busy ? 'Saving…' : action}
+              {busy ? doing : action}
             </button>
             <button type="button" className="btn" onClick={leave}>
-              Cancel
+              {cancel}
             </button>
           </div>
         )}

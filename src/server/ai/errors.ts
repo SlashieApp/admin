@@ -64,7 +64,7 @@ function wordsForStatus(
   }
   switch (status) {
     case 401:
-      return `${name} did not accept this key. It may have been deleted there, or copied wrong. Replace it under Provider keys.`
+      return `${name} did not accept this key. It may have been deleted there, or copied wrong. Replace it on the AI keys page.`
     case 403:
       return `${name} does not let this key use this model. Pick another model, or check what the key may do in your ${name} account.`
     case 404:

@@ -18,7 +18,7 @@ const REASONS: Record<string, [message: string, status: number]> = {
   NOT_ADMIN: ['This account is not a Slashie admin.', 403],
   LLM_KEY_NOT_FOUND: ['This key no longer exists. Pick another one.', 404],
   LLM_KEY_UNREADABLE: [
-    'The API can no longer read this key. Replace it under Provider keys.',
+    'The API can no longer read this key. Replace it on the AI keys page.',
     409,
   ],
 }

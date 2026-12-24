@@ -13,7 +13,6 @@ import { backStep } from '@/lib/backStep'
 import { readFolded, saveFolded } from '@/lib/foldedMenu'
 import { AGENT_BESIDE } from '@/lib/frame'
 import { watchKeyboard } from '@/lib/keyboard'
-import { isNavActive } from '@/lib/nav'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 
@@ -34,7 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [folded, setFolded] = useState(readFolded)
 
   // Its own page shows the same chat.
-  const agent = open && !isNavActive(AGENT_PATH, pathname)
+  const agent = open && pathname !== AGENT_PATH
   const covered = agent && !hasRoom
 
   useEffect(watchKeyboard, [])

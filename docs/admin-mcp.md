@@ -30,7 +30,7 @@ Production: `https://admin.slashie.app/api/mcp` (Vercel project `admin`, custom 
 
 Every request needs an AI key, sent as `Authorization: Bearer <key>`. The key goes in the header only, never in the address or the body.
 
-- **Making a key.** A signed-in admin makes one on the AI keys page (`/ai-keys`): name it, confirm, and copy it. The key is shown once. Apollo stores only a hash of it (apollo `docs/admin-api.md`, "AI keys"), and this app stores nothing: no key in the browser, a log, an address or a Vercel setting.
+- **Making a key.** A signed-in admin makes one on the AI keys page (`/ai-keys`, **Outside assistants**): name it, confirm, and copy it. The key is shown once. Apollo stores only a hash of it (apollo `docs/admin-api.md`, "AI keys"), and this app stores nothing: no key in the browser, a log, an address or a Vercel setting.
 - **Checking a key.** On every request this server asks Apollo whether the key works (`adminAiKeyCheck`). A missing, wrong or revoked key gets `401`, each the same way. A key whose maker is no longer an active admin gets `401` too. If Apollo cannot be asked, the request gets `503` and nothing runs.
 - **What a key can do.** Everything the panel can, through the tools below, and nothing more. Tool calls go to Apollo with the assistant's own key, so Apollo checks it again on each call. The one public read (`list_task_categories`) is sent with no credential.
 - **What a key cannot do.** It cannot make, list or revoke keys: the MCP has no such tool, and Apollo refuses a key on those operations. It cannot act as its maker's own marketplace account either.

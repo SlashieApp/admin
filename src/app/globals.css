@@ -1627,6 +1627,19 @@ button.find-row {
     opacity: 0;
     translate: 0 0;
   }
+
+  .is-side:not([open]) ~ .is-side[open] {
+    background-color: var(--scrim);
+  }
+
+  .is-side:not([open]) ~ .is-side[open] .layer-panel {
+    translate: 0 0;
+  }
+}
+
+/* A form that follows another one is its next step: in its place, at once. */
+.is-side:not([open]):has(~ .is-side[open]) {
+  transition: none;
 }
 
 /* What was just saved, with Undo, over the foot of the page (`UndoNotice`). */
@@ -1798,27 +1811,16 @@ button.find-row {
 }
 
 /* Small: in a list, or beside a fact. A finger still gets its 44. */
-.btn-small,
-.data-table .btn,
-.kv .btn {
+.btn-small {
   min-height: 2rem;
   padding: 3px 12px;
   font-size: 0.8125rem;
 }
 
 @media (any-pointer: coarse) {
-  .btn-small,
-  .data-table .btn,
-  .kv .btn {
+  .btn-small {
     min-height: var(--h);
   }
-}
-
-.kv dd:has(.btn) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
 }
 
 /* Not offered: flat and grey. */
@@ -1993,6 +1995,18 @@ select.input option {
   color: var(--danger);
 }
 
+/* A way on, under a field. For a finger it is 44 high, on a line of its own. */
+.field > .link-button {
+  align-self: flex-start;
+}
+
+@media (any-pointer: coarse) {
+  .field .link-button {
+    display: block;
+    min-height: var(--h);
+  }
+}
+
 .check {
   display: flex;
   align-items: center;
@@ -2062,22 +2076,6 @@ select.input option {
 /* Ticks sit closer together than fields do. */
 .check + .check {
   margin-top: -14px;
-}
-
-/* A field with its button at the end of the line. */
-.search-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 24px;
-}
-
-.search-row .field {
-  flex: 1 1 12rem;
-}
-
-.search-row .btn {
-  flex: none;
 }
 
 /*
@@ -2337,8 +2335,6 @@ button.chip {
 .section,
 .card,
 .metric,
-.data-table-wrap,
-.data-card,
 .auth-card {
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -2556,12 +2552,12 @@ button.chip {
 }
 
 /* Something to copy, with only the word to press. */
-.lines-copy .link-button {
+:is(.lines-copy, .key-how) .link-button {
   position: relative;
   margin-left: 8px;
 }
 
-.lines-copy .link-button > svg {
+:is(.lines-copy, .key-how) .link-button > svg {
   display: none;
 }
 
@@ -2572,7 +2568,7 @@ button.chip {
     padding-block: 12px;
   }
 
-  .lines-copy .link-button::after {
+  :is(.lines-copy, .key-how) .link-button::after {
     content: '';
     position: absolute;
     inset: -13px -10px;
@@ -2855,99 +2851,6 @@ button.chip {
   color: var(--warn);
 }
 
-/* A form's lines stay as long as what is typed in them. */
-.form {
-  max-width: 47.5rem;
-}
-
-.form > .btn {
-  align-self: flex-start;
-}
-
-/* The name of something, and its status at the end of the line. */
-.card-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-.card-top :is(strong, h2) {
-  overflow-wrap: anywhere;
-}
-
-/* Several cards, one under the other. */
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Facts: what it is on the left, and what it says on the right. */
-.kv {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin: 0;
-}
-
-.kv > div {
-  display: grid;
-  grid-template-columns: 7.25rem minmax(0, 1fr);
-  gap: 16px;
-}
-
-.kv > div:has(.btn) {
-  align-items: baseline;
-}
-
-.kv dt {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.kv dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/*
- * Side by side where there is room. A set number to a line, and never one less
- * in a wider window: the page gets narrower where the menu gets its words, at
- * 80em. 76.5rem is more than a page has before that.
- */
-@container main (width >= 40rem) {
-  .kv {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px 24px;
-  }
-
-  .kv > div {
-    display: block;
-  }
-
-  /* A button is taller than the line it stands on, and does not push it apart. */
-  .kv .btn {
-    margin-block: calc((1.25rem - var(--h)) / 2);
-  }
-}
-
-@container main (width >= 52rem) {
-  .kv {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@container main (width >= 76.5rem) {
-  .kv {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
 /* Status, in words, on a soft colour. */
 .pill {
   display: inline-flex;
@@ -2994,12 +2897,6 @@ button.chip {
   border-color: var(--warn-line);
   background: var(--warn-soft);
   color: var(--warn);
-}
-
-.banner-ok {
-  border-color: var(--ok-line);
-  background: var(--ok-soft);
-  color: var(--ok);
 }
 
 /* A failure with a way on. */
@@ -3537,136 +3434,6 @@ button.chip {
   }
 }
 
-/*
- * The list before that (`CardTable`), for Reports, Feedback and AI keys: a table
- * where its columns fit, else a card for each row.
- */
-.table-block {
-  container: list / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  transition: opacity 200ms var(--ease);
-}
-
-/* The old rows stay while new ones load. A quick answer never shows the dimming. */
-.table-block.is-loading {
-  opacity: 0.55;
-  transition-delay: 150ms;
-}
-
-.data-table-wrap {
-  overflow-x: auto;
-}
-
-.data-table {
-  width: 100%;
-  min-width: 48.25rem;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.data-table th,
-.data-table td {
-  height: var(--row);
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--hair);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.data-table :is(th, td):first-child {
-  padding-left: 16px;
-}
-
-.data-table :is(th, td):last-child {
-  padding-right: 16px;
-}
-
-.data-table th {
-  height: var(--h);
-  padding-block: 0;
-  border-color: var(--line);
-  color: var(--subtle);
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-
-.data-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.data-table.is-selectable tbody tr {
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .data-table tbody tr:hover {
-    background: var(--bg);
-  }
-}
-
-/* The chosen row or card: a green mark on a quiet fill. */
-.data-table tbody tr.is-selected {
-  background: var(--bg-muted);
-  box-shadow: inset 3px 0 0 var(--focus);
-}
-
-/* As high as the row it is in. */
-.th-sort {
-  min-height: var(--h);
-  margin-inline: -12px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  outline-offset: -4px;
-}
-
-.th-sort.is-active {
-  color: var(--text);
-}
-
-@media (hover: hover) {
-  .th-sort:hover {
-    color: var(--text);
-  }
-}
-
-.data-cards {
-  display: none;
-}
-
-/* The width that the columns need (`.data-table`). */
-@container list (width < 48.5rem) {
-  .data-table-wrap {
-    display: none;
-  }
-
-  .data-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
-.data-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 16px;
-}
-
-.data-card.is-selected {
-  border-color: var(--focus);
-}
-
-.empty-state {
-  padding: 24px 0;
-}
-
 /* One of a few: the open one is white on a soft track. */
 .tabs {
   display: flex;
@@ -3808,11 +3575,11 @@ button.chip {
   }
 
   /* The choice is as wide as its words, as there is no edge for it to reach. */
-  .record .tabs.is-full {
+  :is(.record, .keys-which) .tabs.is-full {
     align-self: flex-start;
   }
 
-  .record .is-full > .tab {
+  :is(.record, .keys-which) .is-full > .tab {
     padding-inline: 13px;
   }
 }
@@ -5676,77 +5443,154 @@ html:has(.inbox-page[data-open]) {
   pointer-events: none;
 }
 
-/* AI keys (FE-658) */
-.ai-key-about {
+/* AI keys: the two kinds, and what the open one is. */
+.keys-which {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.keys-which > p {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* One key to a row. When it was last used is a line of its own, or a column. */
+.key-list {
+  container: keys / inline-size;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.key-list > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px 32px;
-  align-items: start;
-}
-
-@container main (width >= 50rem) {
-  .ai-key-about {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.ai-key-about h2 {
-  margin-bottom: 8px;
-}
-
-.ai-key-about ul {
-  margin: 0 0 8px;
-  padding-left: 20px;
-}
-
-.ai-key-about p + ul {
-  margin-top: 8px;
-}
-
-.ai-key-about li + li {
-  margin-top: 4px;
-}
-
-.ai-key-new-hint {
-  margin-top: 4px;
-}
-
-.ai-key-new .field {
-  flex: 0 1 26.25rem;
-}
-
-.ai-key-value {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: center;
+  padding: 12px 16px;
+  color: var(--subtle);
   overflow-wrap: anywhere;
 }
 
-.ai-key-secret {
-  display: block;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--bg-elev);
-  color: var(--text);
-  user-select: all;
+.key-list > li + li {
+  border-top: 1px solid var(--hair);
 }
 
-.ai-key-name {
+.key-what strong {
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.key-what.is-off strong {
+  color: var(--subtle);
+  font-weight: 400;
+}
+
+.key-act {
+  grid-area: 1 / 2 / span 2;
+}
+
+.key-act > .link-button {
+  min-height: var(--h);
+  color: var(--danger);
+}
+
+@container keys (width >= 36rem) {
+  .key-list > li {
+    grid-template-columns: minmax(0, 1fr) 12rem 3.75rem;
+  }
+
+  .key-used {
+    grid-area: 1 / 2;
+  }
+
+  .key-act {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+}
+
+/* What can be done, and what cannot. */
+.ticks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 16px 16px;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.ticks > li {
+  display: flex;
+  gap: 10px;
+}
+
+.ticks svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ok);
+}
+
+.ticks > .is-not {
+  color: var(--muted);
+}
+
+.ticks > .is-not > svg {
+  color: var(--danger);
+}
+
+/* A new key, the only time it is shown. */
+.card.key-new {
+  border-color: var(--text);
+}
+
+.key-new > p {
+  padding: 16px;
+}
+
+/* A key can need all of a line, so Copy is beside it only where both fit. */
+.key-shown {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 10px 12px;
+  margin: 0 16px 14px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+}
+
+.key-shown > code {
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.key-how {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.key-how code {
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+/* An address is easier to read, and to pick by hand, in one line. */
+.key-how > .facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.key-how > ul {
+  display: grid;
   gap: 8px;
-}
-
-.data-table .ai-key-revoke {
-  text-align: right;
-}
-
-.provider-key-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.provider-key-panel .search-row {
-  align-items: flex-start;
+  margin: 0;
+  padding-left: 16px;
 }
 
 /*
@@ -6230,7 +6074,9 @@ html:has(.inbox-page[data-open]) {
   .card-foot,
   .card-actions,
   .card-more,
+  .key-shown,
   .lines-copy button,
+  .key-how button,
   .whole-title {
     display: none;
   }

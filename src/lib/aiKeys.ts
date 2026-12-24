@@ -1,6 +1,13 @@
-import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import { CombinedGraphQLErrors } from '@apollo/client/errors'
 
-/** AI keys page (FE-658): wording and small rules, kept apart from the screen. */
+import { countWords, recentWhen } from '@/lib/dossier'
+import { graphqlErrorMessage } from '@/lib/graphqlErrors'
+import type { FormProblem } from '@/lib/useFormValues'
+
+/**
+ * Keys for assistants outside this panel (FE-658): wording and small rules, kept
+ * apart from the screen.
+ */
 
 export const AI_KEY_NAME_MAX = 60
 
@@ -50,7 +57,7 @@ export function aiKeyNameError(name: string): string | null {
 const AI_KEY_ERRORS: Record<string, string> = {
   AI_KEY_NAME_REQUIRED: 'Give the key a name.',
   AI_KEY_NAME_TOO_LONG: `Keep the name to ${AI_KEY_NAME_MAX} characters or fewer.`,
-  AI_KEY_NOT_FOUND: 'That key no longer exists. Reload the page.',
+  AI_KEY_NOT_FOUND: 'That key no longer exists.',
   AI_KEY_ALREADY_REVOKED: 'That key was already revoked.',
   AI_KEY_CANNOT_MANAGE_KEYS: 'An AI key cannot make, list or revoke keys.',
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
@@ -62,39 +69,58 @@ export function aiKeyErrorMessage(error: unknown): string {
   return AI_KEY_ERRORS[message] ?? message
 }
 
-function formatDateTime(value: unknown): string | null {
-  if (value == null || value === '') return null
-  const date = new Date(String(value))
-  if (Number.isNaN(date.getTime())) return null
-  return date.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-export function aiKeyMadeLabel(key: Pick<AiKeyRow, 'createdAt'>): string {
-  return formatDateTime(key.createdAt) ?? 'Unknown'
-}
-
-export function aiKeyLastUsedLabel(key: Pick<AiKeyRow, 'lastUsedAt'>): string {
-  return formatDateTime(key.lastUsedAt) ?? 'Never'
+/** Why a key was not made, and the field it is about. */
+export function aiKeyProblem(error: unknown): FormProblem {
+  // The API did not say no, and the key itself was only in the lost answer.
+  if (!CombinedGraphQLErrors.is(error)) {
+    return {
+      text: 'Something went wrong on the way, so the key may have been made. If it is in the list, revoke it and make another.',
+      field: null,
+    }
+  }
+  const isName = graphqlErrorMessage(error).startsWith('AI_KEY_NAME_')
+  return { text: aiKeyErrorMessage(error), field: isName ? 'name' : null }
 }
 
 export function isAiKeyRevoked(key: Pick<AiKeyRow, 'revokedAt'>): boolean {
   return key.revokedAt != null && key.revokedAt !== ''
 }
 
-/** "Revoked 16 Dec 2026, 10:30 by ops@slashie.app", or null for a working key. */
-export function aiKeyRevokedLine(
-  key: Pick<AiKeyRow, 'revokedAt' | 'revokedBy'>,
-): string | null {
-  if (!isAiKeyRevoked(key)) return null
-  const when = formatDateTime(key.revokedAt)
+/** The keys that work, and under them the ones that no longer do. */
+export function workingFirst<T extends Pick<AiKeyRow, 'revokedAt'>>(
+  keys: readonly T[],
+): T[] {
+  return [...keys].sort(
+    (a, b) => Number(isAiKeyRevoked(a)) - Number(isAiKeyRevoked(b)),
+  )
+}
+
+/** "Made 16 Dec 2026, 10:02 by ops@slashie.app". */
+export function aiKeyMadeLine(
+  key: Pick<AiKeyRow, 'createdAt' | 'madeBy'>,
+  now?: number,
+): string {
+  return `Made ${recentWhen(key.createdAt, now)} by ${key.madeBy}`
+}
+
+/** "last used today, 09:12", for a key of either kind. */
+export function lastUsed(value: unknown, now?: number): string {
+  return value ? `last used ${recentWhen(value, now)}` : 'never used'
+}
+
+/**
+ * "Last used today, 09:12". For a revoked key first when that was, and by whom.
+ * When it was last used still matters then: someone else may have had it.
+ */
+export function aiKeyUseLine(
+  key: Pick<AiKeyRow, 'lastUsedAt' | 'revokedAt' | 'revokedBy'>,
+  now?: number,
+): string {
+  const used = lastUsed(key.lastUsedAt, now)
+  if (!isAiKeyRevoked(key)) return used[0].toUpperCase() + used.slice(1)
   const who = key.revokedBy?.trim()
-  return ['Revoked', when, who ? `by ${who}` : null].filter(Boolean).join(' ')
+  const revoked = `Revoked ${recentWhen(key.revokedAt, now)}`
+  return `${revoked}${who ? ` by ${who}` : ''} · ${used}`
 }
 
 /** "…7iig": the end of a key, to tell keys apart. */
@@ -102,18 +128,20 @@ export function aiKeyEnding(key: Pick<AiKeyRow, 'last4'>): string {
   return `…${key.last4}`
 }
 
-/** "3 keys working." under the table. Revoked keys are not counted. */
-export function workingKeysLine(keys: readonly Pick<AiKeyRow, 'revokedAt'>[]): string {
+/** "3 keys working." under the list. Revoked keys are not counted. */
+export function workingKeysLine(
+  keys: readonly Pick<AiKeyRow, 'revokedAt'>[],
+): string {
   const working = keys.filter((key) => !isAiKeyRevoked(key)).length
-  return working === 1 ? '1 key working.' : `${working} keys working.`
+  return `${countWords(working, 'key')} working.`
 }
 
 /** Asked before a key is made. */
 export function makeKeyQuestion(name: string): string {
-  return `Make a key called "${name.trim()}"? The key is shown once. Copy it straight into the assistant's settings. Never put it in a chat, a document or a repository.`
+  return `Make a key called “${name.trim()}”? The key is shown once. Copy it straight into the assistant’s settings. Never put it in a chat, a document or a repository.`
 }
 
 /** Asked before a key is revoked. */
 export function revokeKeyQuestion(key: Pick<AiKeyRow, 'name' | 'last4'>): string {
-  return `Revoke "${key.name}" (${aiKeyEnding(key)})? The assistant is refused from its next request. A revoked key cannot be turned back on.`
+  return `Revoke “${key.name}” (${aiKeyEnding(key)})? The assistant is refused from its next request. A revoked key cannot be turned back on.`
 }

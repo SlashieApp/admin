@@ -23,12 +23,14 @@ export type Notice = {
   stays?: boolean
 }
 
+/** Says one. The next one takes its place. */
+export type Say = (notice: Omit<Notice, 'id'>) => void
+
 /** What was just saved or done, one line at a time. */
 export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null)
-  const say = useCallback(
-    (next: Omit<Notice, 'id'>) =>
-      setNotice((current) => ({ ...next, id: (current?.id ?? 0) + 1 })),
+  const say = useCallback<Say>(
+    (next) => setNotice((current) => ({ ...next, id: (current?.id ?? 0) + 1 })),
     [],
   )
   const closeNotice = useCallback(() => setNotice(null), [])

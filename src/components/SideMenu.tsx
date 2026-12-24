@@ -22,7 +22,6 @@ import { initials } from '@/lib/initials'
 import {
   ADMIN_HOME,
   DAILY_NAV,
-  isNavActive,
   isOpenItem,
   MORE_NAV,
   waitingFor,
@@ -239,7 +238,7 @@ export function BottomBar({ inert }: { inert: boolean }) {
   const [open, setOpen] = useState(false)
   const inMore =
     MORE_NAV.some((item) => isOpenItem(item, pathname)) ||
-    isNavActive(AGENT_PATH, pathname)
+    pathname === AGENT_PATH
 
   return (
     <nav className="bar" aria-label="Main" inert={inert}>

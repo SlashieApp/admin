@@ -206,6 +206,14 @@ export function formatWhen(value: unknown): string {
   })
 }
 
+/** The same, with "today" for one of this day: "today, 09:12". */
+export function recentWhen(value: unknown, now: number = Date.now()): string {
+  const when = formatWhen(value)
+  return waitedWords(value, now) === 'today'
+    ? when.replace(/^[^,]+/, 'today')
+    : when
+}
+
 /** The same day of the month comes round again after a year. This is well before. */
 const YEAR_SAID_AFTER = 300 * 86_400_000
 

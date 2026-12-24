@@ -15,16 +15,17 @@ export function CopyButton({
   what?: string
   className?: string
 }) {
-  const [copied, setCopied] = useState(false)
+  /** What came of it, for a moment. */
+  const [said, setSaid] = useState<'Copied' | 'Could not copy' | null>(null)
 
   async function onCopy() {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
+      setSaid('Copied')
     } catch {
-      setCopied(false)
+      setSaid('Could not copy')
     }
+    window.setTimeout(() => setSaid(null), 1800)
   }
 
   return (
@@ -33,8 +34,12 @@ export function CopyButton({
       className={className}
       onClick={() => void onCopy()}
     >
-      {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-      {copied ? 'Copied' : label}
+      {said === 'Copied' ? (
+        <Check size={16} aria-hidden />
+      ) : (
+        <Copy size={16} aria-hidden />
+      )}
+      {said ?? label}
       {what ? <span className="visually-hidden"> {what}</span> : null}
     </button>
   )

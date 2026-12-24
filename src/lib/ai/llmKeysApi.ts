@@ -28,15 +28,14 @@ export async function fetchLlmKeys(): Promise<LlmKey[]> {
   return result.data?.adminLlmKeys ?? []
 }
 
-/** Gives the new key's id. */
-export async function addLlmKey(input: AdminAddLlmKeyInput): Promise<string> {
+export async function addLlmKey(input: AdminAddLlmKeyInput): Promise<LlmKey> {
   const { data } = await apolloClient.mutate<AdminAddLlmKeyMutation>({
     mutation: AdminAddLlmKey,
     variables: { input },
     ...FRESH,
   })
   if (!data) throw new Error('The API did not send the key back.')
-  return data.adminAddLlmKey.id
+  return data.adminAddLlmKey
 }
 
 export async function updateLlmKey(

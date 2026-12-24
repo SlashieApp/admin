@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { AI_KEYS_PATH, PROVIDER_KEYS_PATH } from '@/lib/ai/context'
 import { INBOX_PATHS } from '@/lib/inboxAddress'
 import {
   parseTaskListFilters,
@@ -47,17 +48,18 @@ export const DAILY_NAV: readonly NavItem[] = [
 /** The rest. On a phone it is behind More. A new page is one line here. */
 export const MORE_NAV: readonly NavItem[] = [
   { href: '/announcements', label: 'Announcements', icon: Megaphone },
-  { href: '/ai-keys', label: 'AI keys', icon: KeyRound },
+  {
+    href: AI_KEYS_PATH,
+    label: 'AI keys',
+    icon: KeyRound,
+    also: [PROVIDER_KEYS_PATH],
+  },
 ]
-
-export function isNavActive(href: string, pathname: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`)
-}
 
 /** Whether the open page is this entry's, or one that belongs to it. */
 export function isOpenItem(item: NavItem, pathname: string): boolean {
-  return [item.href, ...(item.also ?? [])].some((href) =>
-    isNavActive(href, pathname),
+  return [item.href, ...(item.also ?? [])].some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
   )
 }
 

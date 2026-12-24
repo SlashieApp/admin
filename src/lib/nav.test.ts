@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  DAILY_NAV,
-  isNavActive,
-  isOpenItem,
-  MORE_NAV,
-  rootPath,
-  waitingFor,
-} from './nav'
+import { DAILY_NAV, isOpenItem, MORE_NAV, rootPath, waitingFor } from './nav'
 
 const ALL = [...DAILY_NAV, ...MORE_NAV]
 
@@ -48,13 +41,12 @@ describe('the menu', () => {
     expect(active('/tasks')).toEqual(['Tasks'])
     expect(active('/tasks/64f0')).toEqual(['Tasks'])
     expect(active('/users/64f0')).toEqual(['People'])
+    // Two kinds of keys, a tab each.
     expect(active('/ai-keys')).toEqual(['AI keys'])
+    expect(active('/ai/keys')).toEqual(['AI keys'])
     expect(active('/usersome')).toEqual([])
-    // Ask AI has a button of its own, and so have its pages.
+    // Ask AI has a button of its own.
     expect(active('/ai')).toEqual([])
-    expect(active('/ai/keys')).toEqual([])
-    expect(isNavActive('/ai', '/ai/keys')).toBe(true)
-    expect(isNavActive('/ai', '/ai-keys')).toBe(false)
   })
 })
 

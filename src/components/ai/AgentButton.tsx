@@ -6,20 +6,19 @@ import { usePathname } from 'next/navigation'
 
 import { useAgent, useAgentState } from '@/lib/ai/agent'
 import { AGENT_PATH } from '@/lib/ai/context'
-import { isNavActive } from '@/lib/nav'
 
 /**
  * Opens the agent beside any page: a row in the menu, or a round button at the
- * top of a page on a phone. On its own pages the row leads to the chat.
+ * top of a page on a phone. On its own page the row is the menu's open page.
  */
 export function AgentButton({ compact = false }: { compact?: boolean }) {
   const session = useAgent()
   const { open } = useAgentState()
   const pathname = usePathname()
-  const onItsPages = isNavActive(AGENT_PATH, pathname)
+  const onItsPage = pathname === AGENT_PATH
 
   if (compact) {
-    return onItsPages ? null : (
+    return onItsPage ? null : (
       <button
         type="button"
         className="round"
@@ -31,13 +30,9 @@ export function AgentButton({ compact = false }: { compact?: boolean }) {
       </button>
     )
   }
-  if (onItsPages) {
+  if (onItsPage) {
     return (
-      <Link
-        href={AGENT_PATH}
-        className="menu-row"
-        aria-current={pathname === AGENT_PATH ? 'page' : 'true'}
-      >
+      <Link href={AGENT_PATH} className="menu-row" aria-current="page">
         <AskAi />
       </Link>
     )

@@ -12,6 +12,7 @@ import {
   moneyWords,
   newestFirst,
   shortDay,
+  recentWhen,
   shortWhen,
   waitedWords,
 } from './dossier'
@@ -23,6 +24,22 @@ describe('formatWhen', () => {
     )
     expect(formatWhen(null)).toBe('—')
     expect(formatWhen('soon')).toBe('soon')
+  })
+})
+
+describe('recentWhen', () => {
+  const now = new Date(2026, 11, 22, 18, 30).getTime()
+
+  it('says today for one of this day, and else the day with its year', () => {
+    expect(recentWhen(new Date(2026, 11, 22, 9, 12), now)).toBe('today, 09:12')
+    expect(recentWhen(new Date(2026, 11, 21, 23, 59), now)).toBe(
+      '21 Dec 2026, 23:59',
+    )
+  })
+
+  it('leaves what is no time as it is', () => {
+    expect(recentWhen(null, now)).toBe('—')
+    expect(recentWhen('soon', now)).toBe('soon')
   })
 })
 
