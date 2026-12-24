@@ -8,7 +8,7 @@ import {
   type ReportStatus,
   type ReportTargetType,
 } from '@/lib/reports'
-import type { WaitingKind } from '@/lib/waiting'
+import { WAITING_KINDS, type WaitingKind } from '@/lib/waiting'
 
 /** A kind of work, or all three together. */
 export type InboxTab = 'all' | WaitingKind
@@ -48,8 +48,6 @@ export const INBOX_PATHS: Record<InboxTab, string> = {
 
 const TABS = Object.keys(INBOX_PATHS) as InboxTab[]
 
-const KINDS: readonly WaitingKind[] = ['reports', 'checks', 'feedback']
-
 const SETTLED_BY: Record<InboxTab, readonly SettledStatus[]> = {
   all: [],
   reports: ['ACTIONED', 'DISMISSED'],
@@ -83,7 +81,8 @@ export function parseInboxView(pathname: string, params: Params): InboxView {
 function openItem(tab: InboxTab, params: Params): string | null {
   const id = params.get('id')?.trim()
   const asked = params.get('kind')
-  const kind = tab === 'all' ? KINDS.find((one) => one === asked) : tab
+  const kind =
+    tab === 'all' ? WAITING_KINDS.find((one) => one === asked) : tab
   return id && kind ? `${kind}:${id}` : null
 }
 

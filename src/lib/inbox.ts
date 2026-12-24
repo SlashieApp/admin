@@ -21,7 +21,7 @@ import {
   waitingCheck,
   type RightToWorkView,
 } from '@/lib/rightToWork'
-import type { WaitingKind } from '@/lib/waiting'
+import { WAITING_KINDS, type WaitingKind } from '@/lib/waiting'
 import { addWorkingDays, londonDay, shiftDay } from '@/lib/workingDays'
 
 /**
@@ -207,9 +207,6 @@ export type InboxGroup = {
   count: number | null
 }
 
-/** Reports come first on the same day: they are about people's safety. */
-const KIND_ORDER: readonly WaitingKind[] = ['reports', 'checks', 'feedback']
-
 /** In the order to do them: what is due first comes first. */
 export function waitingGroups(entries: readonly InboxEntry[]): InboxGroup[] {
   const sorted = byDueDay(entries)
@@ -247,7 +244,8 @@ function byDueDay(entries: readonly InboxEntry[]): InboxEntry[] {
   return [...entries].sort(
     (a, b) =>
       (a.due ?? '').localeCompare(b.due ?? '') ||
-      KIND_ORDER.indexOf(a.item.kind) - KIND_ORDER.indexOf(b.item.kind) ||
+      WAITING_KINDS.indexOf(a.item.kind) -
+        WAITING_KINDS.indexOf(b.item.kind) ||
       sentTime(a.item) - sentTime(b.item),
   )
 }

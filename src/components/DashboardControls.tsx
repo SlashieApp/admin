@@ -1,78 +1,136 @@
 'use client'
 
-import Link, { useLinkStatus } from 'next/link'
+import { ChevronDown } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useTransition } from 'react'
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
-import { ADMIN_OPS_RANGES, type AdminOpsRange } from '@/lib/opsRange'
+import { ChoiceMenu } from '@/components/ChoiceMenu'
+import { Layer } from '@/components/Layer'
+import { LoadError } from '@/components/LoadError'
+import { useAgentChanges } from '@/lib/ai/agent'
+import { backStep } from '@/lib/backStep'
+import {
+  ADMIN_OPS_RANGES,
+  parseAdminOpsRange,
+  periodLabel,
+  periodPath,
+  type AdminOpsRange,
+} from '@/lib/opsRange'
+import { useServerTransition } from '@/lib/useServerTransition'
 import { sameCounts, type WaitingCounts } from '@/lib/waiting'
 import { useWaiting } from '@/lib/waitingCounts'
 
-/** The period the numbers below cover. The page stays where it is. */
-export function RangeTabs({ range }: { range: AdminOpsRange }) {
-  return (
-    <nav className="tabs" aria-label="Period">
-      {ADMIN_OPS_RANGES.map((row) => (
-        <Link
-          key={row.value}
-          href={`/dashboard?range=${row.value}`}
-          scroll={false}
-          className={range === row.value ? 'tab is-active' : 'tab'}
-          aria-current={range === row.value ? 'page' : undefined}
-        >
-          {row.label}
-          <RangePending />
-        </Link>
-      ))}
-    </nav>
-  )
-}
-
-/** While it is here the old numbers are dimmed (`.dashboard-doing` in globals.css). */
-function RangePending() {
-  const { pending } = useLinkStatus()
-  return pending ? <span className="range-pending" hidden /> : null
-}
-
-function TryAgain() {
+/** The period the numbers cover. The page stays where it is. */
+export function PeriodButton({ range }: { range: AdminOpsRange }) {
   const router = useRouter()
-  const [pending, startTransition] = useTransition()
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [isChanging, startChange] = useServerTransition()
+  const [shown, setShown] = useOptimistic(range)
+
+  function choose(next: AdminOpsRange) {
+    if (next === shown) {
+      setOpen(false)
+      return
+    }
+    // On a phone the menu holds a step for Back. The new period takes its place:
+    // taking that step back would stop the router on its way.
+    const held = backStep.follow()
+    setOpen(false)
+    startChange(() => {
+      setShown(next)
+      router[held ? 'replace' : 'push'](periodPath(next), { scroll: false })
+    })
+  }
+
   return (
-    <button
-      type="button"
-      className="btn"
-      aria-disabled={pending}
-      onClick={() => startTransition(() => router.refresh())}
-    >
-      {pending ? 'Loading…' : 'Try again'}
-    </button>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={isChanging ? 'chip is-changing' : 'chip'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <span className="chip-words">
+          <span className="visually-hidden">Period: </span>
+          {periodLabel(shown)}
+        </span>
+        <ChevronDown size={15} aria-hidden />
+      </button>
+      <span role="status" className="visually-hidden">
+        {isChanging ? 'Loading…' : ''}
+      </span>
+      <Layer
+        open={open}
+        onClose={() => setOpen(false)}
+        kind="menu"
+        label="Period"
+        from={button}
+      >
+        <ChoiceMenu
+          label="Period"
+          groups={[
+            {
+              label: 'Period',
+              value: shown,
+              options: ADMIN_OPS_RANGES,
+              onChoose: (value) => choose(parseAdminOpsRange(value)),
+            },
+          ]}
+        />
+      </Layer>
+    </>
   )
 }
 
-/** A part of the dashboard that did not load. The other parts stay. */
-export function LoadError({ what, reason }: { what: string; reason: string }) {
+/** Why a part of the page is not here. What did load stays while it is asked again. */
+export function RetryLoad({ children }: { children: ReactNode }) {
+  const router = useRouter()
+  const [isAsking, startAsking] = useServerTransition()
   return (
-    <div className="banner banner-error load-error" role="alert">
-      <p>
-        {what} could not be loaded. {reason}
-      </p>
-      <TryAgain />
-    </div>
+    <LoadError
+      busy={isAsking}
+      onRetry={() => startAsking(() => router.refresh())}
+    >
+      {children}
+    </LoadError>
   )
 }
 
 /**
- * Back shows this page as it was left. When the menu's counts have moved on
- * since, the page is loaded again, so the two never say different things.
+ * Back shows this page as it was left. It is loaded again when the counts in the
+ * menu have moved on since, so the two never say different things, and when the
+ * assistant has changed something.
  */
-export function RefreshWhenBehind({ counts }: { counts: WaitingCounts }) {
+export function RefreshWhenBehind({
+  counts,
+}: {
+  counts: Partial<WaitingCounts>
+}) {
   const router = useRouter()
+  const [, startLoading] = useServerTransition()
   const { counts: now } = useWaiting()
-  const behind = now !== null && !sameCounts(now, counts)
+  const isBehind = now !== null && !sameCounts(counts, now)
+  const changes = useAgentChanges()
+  const seenChanges = useRef(changes)
 
   useEffect(() => {
-    if (behind) router.refresh()
-  }, [behind, router])
+    if (isBehind) startLoading(() => router.refresh())
+  }, [isBehind, now, router, startLoading])
+
+  useEffect(() => {
+    if (changes === seenChanges.current) return
+    seenChanges.current = changes
+    startLoading(() => router.refresh())
+  }, [changes, router, startLoading])
 
   return null
 }

@@ -1,358 +1,211 @@
 'use client'
 
-import { Minus, TrendingDown, TrendingUp } from 'lucide-react'
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react'
 
-import type {
-  ComparisonBar,
-  KpiCardModel,
-  StatusBar,
-  TrendPoint,
+import {
+  axisTicks,
+  dayName,
+  namedDays,
+  visitWords,
+  type VisitDay,
 } from '@/lib/dashboardCharts'
-import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion'
 
-// The same values as in globals.css: a chart needs them as plain colours.
-const INK = '#0A1512'
-const MUTED = '#52525B'
-const LINE = '#E4E4E7'
-/** What is counted now. What it is measured against is grey. */
-const NOW = '#02A567'
-const BEFORE = '#A1A1AA'
+/* In rem, so the words in the chart have room at any size of text. */
+const HEIGHT = 14.5
+const TOP = 0.625
+const RIGHT = 0.625
+const BOTTOM = 1.625
+/** What the name of a day takes, with some space beside it. */
+const DAY_NAME = 4.875
 
-const tick = { fill: MUTED, fontSize: 12 }
-const baseline = { stroke: LINE }
-
-const tooltipStyle = {
-  background: '#FFFFFF',
-  border: 0,
-  borderRadius: 12,
-  boxShadow: 'var(--floating)',
-  color: INK,
-  fontSize: 13,
-}
-
-/** Behind the bar the pointer is on. */
-const tooltipBand = { fill: INK, fillOpacity: 0.04 }
-
-/** Names and numbers stay in the text colour; the mark beside them has the other. */
-const tooltipText = { color: INK }
-
-function legendText(name: string) {
-  return <span style={{ color: INK }}>{name}</span>
-}
-
-/** The three numbers to look at first. */
-export function KpiTiles({ kpis }: { kpis: KpiCardModel[] }) {
-  const animate = !usePrefersReducedMotion()
-  return (
-    <div className="kpi-grid">
-      {kpis.map((kpi) => (
-        <KpiCard key={kpi.key} kpi={kpi} animate={animate} />
-      ))}
-    </div>
-  )
-}
-
-export function VisitorsChart({ points }: { points: TrendPoint[] }) {
-  const animate = !usePrefersReducedMotion()
-  if (points.length === 0) return null
-  return (
-    <article className="section">
-      <h3>People on the website each day</h3>
-      <div
-        className="chart-frame"
-        role="img"
-        aria-label="Line chart of people on the website each day"
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={points}
-            margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
-          >
-            <CartesianGrid stroke={LINE} vertical={false} />
-            <XAxis
-              dataKey="name"
-              tick={tick}
-              tickLine={false}
-              axisLine={baseline}
-            />
-            <YAxis
-              allowDecimals={false}
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-              width={36}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              itemStyle={tooltipText}
-              cursor={{ stroke: BEFORE }}
-            />
-            <Line
-              type="monotone"
-              dataKey="users"
-              name="People"
-              stroke={NOW}
-              strokeWidth={2}
-              dot={{ r: 3, fill: NOW, stroke: '#FFFFFF', strokeWidth: 1 }}
-              activeDot={{ r: 5, fill: NOW, stroke: '#FFFFFF', strokeWidth: 2 }}
-              isAnimationActive={animate}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <ChartTable
-        caption="People on the website each day"
-        headers={['Day', 'People']}
-        rows={points.map((row) => [row.name, String(row.users)])}
-      />
-    </article>
-  )
-}
-
-export function ComparisonChart({ bars }: { bars: ComparisonBar[] }) {
-  const animate = !usePrefersReducedMotion()
-  if (bars.length === 0) return null
-  return (
-    <article className="section">
-      <h3>This period and the one before</h3>
-      <div
-        className="chart-frame"
-        role="img"
-        aria-label="Bar chart of new users, tasks posted and new workers, this period and the one before"
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={bars}
-            margin={{ top: 24, right: 8, left: 0, bottom: 0 }}
-            barGap={2}
-          >
-            <CartesianGrid stroke={LINE} vertical={false} />
-            <XAxis
-              dataKey="name"
-              tick={tick}
-              tickLine={false}
-              axisLine={baseline}
-            />
-            <YAxis
-              allowDecimals={false}
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-              width={36}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              itemStyle={tooltipText}
-              cursor={tooltipBand}
-            />
-            <Legend
-              formatter={legendText}
-              iconSize={10}
-              wrapperStyle={{ fontSize: 13 }}
-            />
-            <Bar
-              dataKey="previous"
-              name="Before"
-              fill={BEFORE}
-              radius={[4, 4, 0, 0]}
-              maxBarSize={32}
-              isAnimationActive={animate}
-            >
-              <LabelList
-                dataKey="previous"
-                position="top"
-                fill={INK}
-                fontSize={12}
-              />
-            </Bar>
-            <Bar
-              dataKey="current"
-              name="This period"
-              fill={NOW}
-              radius={[4, 4, 0, 0]}
-              maxBarSize={32}
-              isAnimationActive={animate}
-            >
-              <LabelList
-                dataKey="current"
-                position="top"
-                fill={INK}
-                fontSize={12}
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <ChartTable
-        caption="This period and the one before"
-        headers={['What', 'This period', 'Before']}
-        rows={bars.map((row) => [
-          row.name,
-          String(row.current),
-          String(row.previous),
-        ])}
-      />
-    </article>
-  )
-}
-
-export function StatusChart({ bars }: { bars: StatusBar[] }) {
-  const animate = !usePrefersReducedMotion()
-  if (bars.length === 0) return null
-  return (
-    <article className="section">
-      <h3>All tasks by status</h3>
-      <div
-        className="chart-frame chart-frame-status"
-        role="img"
-        aria-label="Bar chart of all tasks by status"
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            layout="vertical"
-            data={bars}
-            margin={{ top: 8, right: 36, left: 8, bottom: 0 }}
-          >
-            <CartesianGrid stroke={LINE} horizontal={false} />
-            <XAxis
-              type="number"
-              allowDecimals={false}
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-            />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={80}
-              tick={{ fill: INK, fontSize: 12 }}
-              tickLine={false}
-              axisLine={baseline}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              itemStyle={tooltipText}
-              cursor={tooltipBand}
-            />
-            <Bar
-              dataKey="count"
-              name="Tasks"
-              fill={NOW}
-              radius={[0, 4, 4, 0]}
-              maxBarSize={24}
-              isAnimationActive={animate}
-            >
-              <LabelList
-                dataKey="count"
-                position="right"
-                fill={INK}
-                fontSize={12}
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <ChartTable
-        caption="All tasks by status"
-        headers={['Status', 'Tasks']}
-        rows={bars.map((row) => [row.name, String(row.count)])}
-      />
-    </article>
-  )
-}
-
-function KpiCard({ kpi, animate }: { kpi: KpiCardModel; animate: boolean }) {
-  const Icon =
-    kpi.direction === 'up'
-      ? TrendingUp
-      : kpi.direction === 'down'
-        ? TrendingDown
-        : Minus
-  const tone =
-    kpi.direction === 'up'
-      ? 'delta is-up'
-      : kpi.direction === 'down'
-        ? 'delta is-down'
-        : 'delta'
-  const spark = kpi.sparkline.map((value, index) => ({ i: index, v: value }))
-
-  return (
-    <article className="metric">
-      <p className="metric-label">{kpi.label}</p>
-      <p className="metric-value">{kpi.current}</p>
-      <p className={tone}>
-        <Icon size={16} aria-hidden />
-        <span>{kpi.change}</span>
-      </p>
-      {spark.length > 1 ? (
-        <div className="sparkline" aria-hidden>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={spark} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-              <Area
-                type="monotone"
-                dataKey="v"
-                stroke={NOW}
-                strokeWidth={2}
-                fill={NOW}
-                fillOpacity={0.1}
-                isAnimationActive={animate}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      ) : null}
-    </article>
-  )
-}
-
-function ChartTable({
-  caption,
-  headers,
-  rows,
+/**
+ * How many people were on the website each day: this period in green, and the
+ * one before in grey. The sentence above it reads one day. That is the day under
+ * the pointer, and else the one that was pressed or that the arrow keys went to.
+ */
+export function VisitsChart({
+  days,
+  today,
 }: {
-  caption: string
-  headers: string[]
-  rows: string[][]
+  days: readonly VisitDay[]
+  today: string
 }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState<{ width: number; rem: number } | null>(null)
+  const [kept, setKept] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const last = days.length - 1
+  const at = Math.min(over ?? kept ?? last, last)
+  const { count, rest } = visitWords(days[at], today)
+  const chart = size && layOut(days, size.width, size.rem)
+
+  // The lines are drawn for the width there is. Stretched, the words would be too.
+  useLayoutEffect(() => {
+    if (!frame.current) return
+    const watch = new ResizeObserver(([entry]) => {
+      const { fontSize } = getComputedStyle(document.documentElement)
+      setSize({ width: entry.contentRect.width, rem: parseFloat(fontSize) })
+    })
+    watch.observe(frame.current)
+    return () => watch.disconnect()
+  }, [])
+
+  function dayUnder(event: MouseEvent<HTMLElement>): number {
+    if (!chart) return last
+    const { left } = event.currentTarget.getBoundingClientRect()
+    return within(chart.dayAt(event.clientX - left))
+  }
+
+  function within(index: number): number {
+    return Math.max(0, Math.min(last, index))
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLElement>) {
+    // A finger that moves sideways goes from day to day, and stays on the last.
+    if (event.pointerType === 'touch') setKept(dayUnder(event))
+    else setOver(dayUnder(event))
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    // With one of these it is for the browser: Back, for one.
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const to = {
+      ArrowLeft: at - 1,
+      ArrowDown: at - 1,
+      ArrowRight: at + 1,
+      ArrowUp: at + 1,
+      Home: 0,
+      End: last,
+    }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    setOver(null)
+    setKept(within(to))
+  }
+
   return (
-    <details className="chart-details">
-      <summary>Show the numbers</summary>
-      <table className="chart-table is-numbers">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            {headers.map((header) => (
-              <th key={header} scope="col">
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.join('-')}>
-              {row.map((cell, index) => (
-                <td key={`${cell}-${index}`}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
+    <>
+      <p className="visits-read">
+        <strong>{count}</strong> {rest}
+      </p>
+      <div
+        ref={frame}
+        className="visits-chart"
+        role="slider"
+        tabIndex={0}
+        aria-label="Day"
+        aria-valuemin={1}
+        aria-valuemax={days.length}
+        aria-valuenow={at + 1}
+        aria-valuetext={`${count} ${rest}`}
+        onClick={(event) => setKept(dayUnder(event))}
+        onPointerMove={onPointerMove}
+        onPointerLeave={() => setOver(null)}
+        onKeyDown={onKeyDown}
+      >
+        {chart ? <Lines days={days} at={at} chart={chart} /> : null}
+      </div>
+    </>
   )
+}
+
+type Layout = ReturnType<typeof layOut>
+
+/** Where everything goes in a chart of this width. */
+function layOut(days: readonly VisitDay[], width: number, rem: number) {
+  const counts = days.flatMap(({ users, before }) => [users, before?.users ?? 0])
+  const ticks = axisTicks(Math.max(...counts))
+  const highest = ticks[ticks.length - 1]
+  const longest = highest.toLocaleString('en-GB').length
+  const last = days.length - 1
+
+  const left = (0.875 + 0.5 * longest) * rem
+  const right = width - RIGHT * rem
+  const top = TOP * rem
+  const bottom = (HEIGHT - BOTTOM) * rem
+  const step = last === 0 ? 0 : (right - left) / last
+
+  return {
+    width,
+    height: HEIGHT * rem,
+    left,
+    right,
+    top,
+    bottom,
+    ticks,
+    named: namedDays(days.length, Math.floor(width / (DAY_NAME * rem))),
+    // One day alone is in the middle: it is the first and the last.
+    x: (index: number) => (step ? left + index * step : (left + right) / 2),
+    y: (users: number) => bottom - ((bottom - top) * users) / highest,
+    dayAt: (x: number) => (step ? Math.round((x - left) / step) : 0),
+  }
+}
+
+function Lines({
+  days,
+  at,
+  chart: { width, height, left, right, top, bottom, ticks, named, x, y },
+}: {
+  days: readonly VisitDay[]
+  at: number
+  chart: Layout
+}) {
+  const last = days.length - 1
+  const { users, before } = days[at]
+  const now = days.map((day, index) => [x(index), y(day.users)] as const)
+  const then = days.flatMap((day, index) =>
+    day.before ? [[x(index), y(day.before.users)] as const] : [],
+  )
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden>
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line className="visits-grid" x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
+          <text x={left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
+            {tick.toLocaleString('en-GB')}
+          </text>
+        </g>
+      ))}
+      {named.map((index) => (
+        <text
+          key={index}
+          x={x(index)}
+          y={height - 6}
+          textAnchor={
+            last === 0 || (index > 0 && index < last)
+              ? 'middle'
+              : index === 0
+                ? 'start'
+                : 'end'
+          }
+        >
+          {dayName(days[index].day)}
+        </text>
+      ))}
+      <path className="visits-then" d={path(then)} />
+      <path
+        className="visits-area"
+        d={`${path(now)}L${x(last)} ${bottom}L${x(0)} ${bottom}Z`}
+      />
+      <path className="visits-now" d={path(now)} />
+      <line className="visits-at" x1={x(at)} x2={x(at)} y1={top} y2={bottom} />
+      {before ? (
+        <circle className="visits-then" cx={x(at)} cy={y(before.users)} r={4.5} />
+      ) : null}
+      <circle className="visits-now" cx={x(at)} cy={y(users)} r={5} />
+    </svg>
+  )
+}
+
+function path(points: readonly (readonly [x: number, y: number])[]): string {
+  return points
+    .map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join('')
 }

@@ -37,6 +37,14 @@ export function shiftDay(day: string, count: number): string {
     .slice(0, 10)
 }
 
+/** How many calendar days lie between two days. */
+export function daysBetween(first: string, last: string): number {
+  return (
+    (Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) /
+    DAY_MS
+  )
+}
+
 export function isWorkingDay(day: string): boolean {
   return !isWeekend(day) && !bankHolidays(Number(day.slice(0, 4))).has(day)
 }

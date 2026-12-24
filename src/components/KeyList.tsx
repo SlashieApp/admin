@@ -4,7 +4,7 @@ import { KeyRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { EmailText } from '@/components/EmailText'
-import { Bones } from '@/components/InboxList'
+import { Bones } from '@/components/InboxRow'
 import { LoadError } from '@/components/LoadError'
 import { Rows } from '@/components/RowCard'
 

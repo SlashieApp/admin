@@ -12,6 +12,7 @@ vi.mock('next/headers', () => ({
 
 import { GET as personRoute } from '@/app/api/admin/posthog/person/route'
 import { GET as taskRoute } from '@/app/api/admin/posthog/task/route'
+import type { AdminOpsRange } from '@/lib/opsRange'
 import { createAdminMcpClient } from '@/server/mcp/client'
 import { fetchDashboardProductMetrics } from '@/server/posthog'
 
@@ -19,6 +20,9 @@ const POSTHOG = 'https://posthog.example'
 const ADMIN = 'an-admins-sign-in'
 const CUSTOMER = 'a-customers-sign-in'
 const SEEN = 'quote_send_success'
+/** What PostHog answers: the days with visitors, and else what people did. */
+const DID = [[SEEN, 3, 1]]
+let visitors: [day: string, users: number][]
 
 /** What was asked of PostHog, and with which sign-in the API was asked. */
 let posthog: string[]
@@ -30,6 +34,7 @@ beforeEach(() => {
   posthog = []
   api = []
   apiDown = false
+  visitors = []
   cookie.value = undefined
   vi.stubEnv('POSTHOG_HOST', POSTHOG)
   vi.stubEnv('POSTHOG_PROJECT_ID', '1')
@@ -38,8 +43,11 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       if (String(url).startsWith(POSTHOG)) {
-        posthog.push(String(init.body))
-        return Response.json({ results: [[SEEN, 3, 1]] })
+        const body = String(init.body)
+        posthog.push(body)
+        return Response.json({
+          results: body.includes('$pageview') && !body.includes(SEEN) ? visitors : DID,
+        })
       }
       if (apiDown) throw new TypeError('fetch failed')
       const sent = new Headers(init.headers).get('authorization')
@@ -54,6 +62,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -118,6 +127,60 @@ describe('the website numbers on the dashboard (BE-175)', () => {
     expect(await fetchDashboardProductMetrics('LAST_7_DAYS', ADMIN)).toMatchObject({
       configured: false,
     })
+  })
+})
+
+describe('the people on the website each day', () => {
+  function readAt(now: string, range: AdminOpsRange) {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    return fetchDashboardProductMetrics(range, ADMIN)
+  }
+
+  it('has every day, and a 0 where nobody came', async () => {
+    visitors = [
+      ['2026-12-10', 17],
+      ['2026-12-17', 22],
+      ['2026-12-23', 41],
+      // Read for the first day, and not a part of either period.
+      ['2026-12-09', 99],
+    ]
+    const { dau } = await readAt('2026-12-23T12:00:00Z', 'LAST_7_DAYS')
+    expect(dau).toHaveLength(7)
+    expect(dau[0]).toEqual({
+      day: '2026-12-17',
+      users: 22,
+      before: { day: '2026-12-10', users: 17 },
+    })
+    expect(dau[1]).toEqual({
+      day: '2026-12-18',
+      users: 0,
+      before: { day: '2026-12-11', users: 0 },
+    })
+    expect(dau[6]).toMatchObject({ day: '2026-12-23', users: 41 })
+  })
+
+  it('takes the day in London, also in the hour after midnight there', async () => {
+    const { dau } = await readAt('2026-07-01T23:30:00Z', 'LAST_7_DAYS')
+    expect(dau.at(-1)?.day).toBe('2026-07-02')
+    const asked = posthog.find((body) => body.includes('AS day'))
+    expect(asked).toContain("toTimeZone(timestamp, 'Europe/London')")
+  })
+
+  it('does not compare with a day that never was', async () => {
+    const { dau } = await readAt('2026-12-31T12:00:00Z', 'THIS_MONTH')
+    expect(dau).toHaveLength(31)
+    expect(dau.at(-1)).toEqual({ day: '2026-12-31', users: 0, before: null })
+  })
+
+  it.each([
+    ['LAST_7_DAYS', '2026-12-23T12:00:00Z', 14],
+    ['LAST_30_DAYS', '2026-12-23T12:00:00Z', 60],
+    ['THIS_MONTH', '2026-12-23T12:00:00Z', 53],
+    ['LAST_MONTH', '2027-01-31T12:00:00Z', 92],
+  ] as const)('asks for %s back to its first day', async (range, now, days) => {
+    await readAt(now, range)
+    const asked = posthog.find((body) => body.includes('AS day'))
+    expect(asked).toContain(`now() - INTERVAL ${days} DAY`)
   })
 })
 

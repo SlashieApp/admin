@@ -1,96 +1,45 @@
-import { AdminUsers, AdminWorkerCheck } from '@/graphql/operations'
+import { AdminWorkerCheck } from '@/graphql/operations'
 import { apolloClient } from '@/lib/apollo'
 import type { FeedbackCategory, FeedbackStatus } from '@/lib/feedback'
 import { readFeedbacks, updateAdminFeedbackStatus } from '@/lib/feedbackInbox'
-import {
-  itemKey,
-  type FeedbackItem,
-  type InboxItem,
-  type ReportItem,
-  type SettledList,
+import type {
+  FeedbackItem,
+  InboxItem,
+  ReportItem,
+  SettledList,
 } from '@/lib/inbox'
 import type { InboxView } from '@/lib/inboxAddress'
+import {
+  feedbackItem,
+  readPile,
+  reportItem,
+  type AskApi,
+  type Pile,
+} from '@/lib/inboxPile'
 import { readReports, updateAdminReportStatus } from '@/lib/reportInbox'
 import type { ReportStatus, ReportTargetType } from '@/lib/reports'
 import type { WaitingKind } from '@/lib/waiting'
-import type { AdminUsersQuery, AdminWorkerCheckQuery } from '@codegen/schema'
-
-/** The most rows the API gives at once. */
-const PAGE_SIZE = 100
-
-/** Pages read of one kind. The Inbox says so when there are more. */
-const MAX_PAGES = 10
+import type { AdminWorkerCheckQuery } from '@codegen/schema'
 
 const SETTLED_PAGE_SIZE = 25
 
-type Page<T> = { items: T[]; nextCursor?: string | null }
-
-/** Everything of one kind that is not settled. */
-export type Pile = {
-  items: InboxItem[]
-  /** There are more than were read. */
-  isCut: boolean
-}
-
-export async function loadPile(kind: WaitingKind): Promise<Pile> {
-  switch (kind) {
-    case 'reports':
-      return onePile(
-        (['OPEN', 'REVIEWED'] as const).map((status) => async (after) => {
-          const page = await readReports({ status, first: PAGE_SIZE, after })
-          return { ...page, items: page.items.map(reportItem) }
-        }),
-      )
-    case 'feedback':
-      return onePile(
-        (['OPEN', 'REVIEWED'] as const).map((status) => async (after) => {
-          const page = await readFeedbacks({ status, first: PAGE_SIZE, after })
-          return { ...page, items: page.items.map(feedbackItem) }
-        }),
-      )
-    case 'checks':
-      return onePile([readWaitingWorkers])
-  }
-}
-
-async function readWaitingWorkers(after?: string): Promise<Page<InboxItem>> {
-  const result = await apolloClient.query<AdminUsersQuery>({
-    query: AdminUsers,
-    variables: { rightToWorkWaiting: true, first: PAGE_SIZE, after },
+/** The browser's own way to ask the API. */
+const ask: AskApi = async <T,>(
+  query: Parameters<AskApi>[0],
+  variables: Parameters<AskApi>[1],
+) => {
+  const { data } = await apolloClient.query<T>({
+    query,
+    variables,
     fetchPolicy: 'network-only',
   })
-  const page = result.data?.adminUsers
-  return {
-    items: (page?.items ?? []).map((row) => ({ kind: 'checks', row })),
-    nextCursor: page?.nextCursor,
-  }
+  if (!data) throw new Error('The API sent nothing back.')
+  return data as T
 }
 
-type ReadPage = (after?: string) => Promise<Page<InboxItem>>
-
-/** Reads some lists to their end, or as far as is sensible. */
-async function onePile(lists: ReadPage[]): Promise<Pile> {
-  const piles = await Promise.all(lists.map(readAll))
-  // One that was marked as seen between the two reads is in both. Once is right.
-  const items = new Map(
-    piles.flatMap((pile) => pile.items).map((item) => [itemKey(item), item]),
-  )
-  return {
-    items: [...items.values()],
-    isCut: piles.some((pile) => pile.isCut),
-  }
-}
-
-async function readAll(read: ReadPage): Promise<Pile> {
-  const items: InboxItem[] = []
-  let after: string | undefined
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const found = await read(after)
-    items.push(...found.items)
-    if (!found.nextCursor) return { items, isCut: false }
-    after = found.nextCursor
-  }
-  return { items, isCut: true }
+/** Everything of one kind that is not settled. */
+export function loadPile(kind: WaitingKind): Promise<Pile> {
+  return readPile(kind, ask)
 }
 
 /** One list of what is settled: one kind, settled in one way. */
@@ -204,12 +153,4 @@ export async function saveStatus(
   return next.kind === 'reports'
     ? reportItem(await updateAdminReportStatus(next.id, next.status))
     : feedbackItem(await updateAdminFeedbackStatus(next.id, next.status))
-}
-
-function reportItem(row: ReportItem['row']): ReportItem {
-  return { kind: 'reports', row }
-}
-
-function feedbackItem(row: FeedbackItem['row']): FeedbackItem {
-  return { kind: 'feedback', row }
 }

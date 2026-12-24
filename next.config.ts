@@ -5,7 +5,7 @@ const OTHER_FILTERS = ['q', 'worker', 'disabled', 'from', 'to', 'check']
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  transpilePackages: ['recharts', 'mapbox-gl'],
+  transpilePackages: ['mapbox-gl'],
   async redirects() {
     return [
       {

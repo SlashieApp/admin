@@ -1,28 +1,41 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 
-import { LoadError, RangeTabs } from '@/components/DashboardControls'
-import { SlashieNumbers, WebsiteNumbers } from '@/components/DashboardReport'
+import { Card } from '@/components/Card'
+import { PeriodButton } from '@/components/DashboardControls'
+import {
+  CountsNow,
+  CountsNowWait,
+  PeriodNumbers,
+  PeriodNumbersWait,
+  Visits,
+  VisitsLegend,
+  VisitsLegendWait,
+  VisitsWait,
+  WhatPeopleDid,
+  WhatPeopleDidWait,
+} from '@/components/DashboardReport'
 import { Header } from '@/components/Header'
-import { NeedsYou } from '@/components/NeedsYou'
-import { AdminOpsSummary, AdminWaiting } from '@/graphql/operations'
+import {
+  NeedsYou,
+  NeedsYouCount,
+  NeedsYouWait,
+} from '@/components/NeedsYou'
+import { RecordPart } from '@/components/RecordPart'
 import {
   comparedWith,
   parseAdminOpsRange,
-  type AdminOpsRange,
+  periodLabel,
 } from '@/lib/opsRange'
-import { WAITING_SHOWN } from '@/lib/waiting'
-import { getServerAuthToken } from '@/server/auth'
-import { serverGraphql } from '@/server/graphql'
-import { fetchDashboardProductMetrics } from '@/server/posthog'
-import type { AdminOpsSummaryQuery, AdminWaitingQuery } from '@codegen/schema'
 
 export const metadata: Metadata = { title: 'Home' }
 export const dynamic = 'force-dynamic'
 
 /**
- * What needs a person comes first, then how Slashie is doing. Each part loads
- * on its own, so slow website numbers never hold up an open report.
+ * What needs a person comes first, then how Slashie is doing. Each card loads on
+ * its own, so slow website numbers never hold up an open report. With a new
+ * period those two start again (`key`), for the same reason: what has no key
+ * waits for what has to come, and holds up all the rest.
  */
 export default async function DashboardPage({
   searchParams,
@@ -32,86 +45,71 @@ export default async function DashboardPage({
   const range = parseAdminOpsRange((await searchParams).range)
 
   return (
-    <div className="stack dashboard">
+    <section className="stack">
       <Header title="Home" />
+      <div className="home">
+        <RecordPart className="home-needs">
+          <Card
+            title="Needs you"
+            after={
+              <Suspense>
+                <NeedsYouCount />
+              </Suspense>
+            }
+          >
+            <Suspense fallback={<NeedsYouWait />}>
+              <NeedsYou />
+            </Suspense>
+          </Card>
+        </RecordPart>
 
-      <section className="stack" aria-labelledby="needs-you">
-        <h2 id="needs-you">Needs you</h2>
-        <Suspense fallback={<Loading />}>
-          <Waiting />
-        </Suspense>
-      </section>
+        <RecordPart className="home-numbers">
+          <Card
+            title="How Slashie is doing"
+            after={
+              <span className="meta">compared with {comparedWith(range)}</span>
+            }
+            beside={<PeriodButton range={range} />}
+          >
+            <Suspense fallback={<PeriodNumbersWait />}>
+              <PeriodNumbers range={range} />
+            </Suspense>
+          </Card>
+          <Card title="Right now">
+            <Suspense fallback={<CountsNowWait />}>
+              <CountsNow range={range} />
+            </Suspense>
+          </Card>
+          <Card
+            title="People on the website each day"
+            beside={
+              <Suspense
+                key={range}
+                fallback={<VisitsLegendWait range={range} />}
+              >
+                <VisitsLegend range={range} />
+              </Suspense>
+            }
+          >
+            <Suspense key={range} fallback={<VisitsWait />}>
+              <Visits range={range} />
+            </Suspense>
+          </Card>
+        </RecordPart>
 
-      <section className="stack dashboard-doing" aria-labelledby="doing">
-        <div className="section-head">
-          <h2 id="doing">How Slashie is doing</h2>
-          <RangeTabs range={range} />
-        </div>
-        <div className="stack dashboard-numbers">
-          <p className="muted">Compared with {comparedWith(range)}.</p>
-          <Suspense fallback={<Loading />}>
-            <Numbers range={range} />
-          </Suspense>
-          <Suspense fallback={<Loading />}>
-            <Website range={range} />
-          </Suspense>
-        </div>
-      </section>
-    </div>
-  )
-}
-
-async function Waiting() {
-  const result = await load((token) =>
-    serverGraphql<AdminWaitingQuery>(
-      AdminWaiting,
-      { first: WAITING_SHOWN },
-      token,
-    ),
-  )
-  if ('error' in result) {
-    return <LoadError what="What is waiting for you" reason={result.error} />
-  }
-  return <NeedsYou waiting={result.data} />
-}
-
-async function Numbers({ range }: { range: AdminOpsRange }) {
-  const result = await load((token) =>
-    serverGraphql<AdminOpsSummaryQuery>(AdminOpsSummary, { range }, token),
-  )
-  if ('error' in result) {
-    return <LoadError what="These numbers" reason={result.error} />
-  }
-  return <SlashieNumbers ops={result.data.adminOpsSummary} />
-}
-
-async function Website({ range }: { range: AdminOpsRange }) {
-  const result = await load((token) =>
-    fetchDashboardProductMetrics(range, token),
-  )
-  if ('error' in result) {
-    return <LoadError what="The website numbers" reason={result.error} />
-  }
-  return <WebsiteNumbers product={result.data} />
-}
-
-/** Never answers with a 0 it does not know: a failure is said as a failure. */
-async function load<T>(
-  read: (token: string) => Promise<T>,
-): Promise<{ data: T } | { error: string }> {
-  const token = await getServerAuthToken()
-  if (!token) return { error: 'Sign in again to see it.' }
-  try {
-    return { data: await read(token) }
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : 'Unknown error' }
-  }
-}
-function Loading() {
-  return (
-    <div aria-busy="true">
-      <p className="visually-hidden">Loading…</p>
-      <div className="skeleton-card" aria-hidden />
-    </div>
+        <RecordPart className="home-did">
+          <Card
+            title="What people did"
+            after={
+              <span className="meta">{periodLabel(range).toLowerCase()}</span>
+            }
+          >
+            <Suspense key={range} fallback={<WhatPeopleDidWait />}>
+              <WhatPeopleDid range={range} />
+            </Suspense>
+          </Card>
+        </RecordPart>
+      </div>
+    </section>
   )
 }

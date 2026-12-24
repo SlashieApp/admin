@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { addWorkingDays, isWorkingDay, londonDay, shiftDay } from './workingDays'
+import {
+  addWorkingDays,
+  daysBetween,
+  isWorkingDay,
+  londonDay,
+  shiftDay,
+} from './workingDays'
 
 /** The days off of a year that are not a Saturday or a Sunday. */
 function daysOff(year: number): string[] {
@@ -45,6 +51,14 @@ describe('addWorkingDays', () => {
 
   it('counts something sent on a Saturday from the Monday', () => {
     expect(addWorkingDays('2026-12-12', 1)).toBe('2026-12-14')
+  })
+})
+
+describe('daysBetween', () => {
+  it('counts over the change of the clocks and the end of a year', () => {
+    expect(daysBetween('2026-12-23', '2026-12-23')).toBe(0)
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2)
+    expect(daysBetween('2026-11-01', '2027-01-31')).toBe(91)
   })
 })
 

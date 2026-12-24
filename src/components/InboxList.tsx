@@ -1,36 +1,28 @@
 'use client'
 
-import { Check, ChevronRight, Eye } from 'lucide-react'
+import { Check } from 'lucide-react'
 import Link from 'next/link'
 import type { KeyboardEvent, ReactNode } from 'react'
 
+import {
+  AllClear,
+  Bones,
+  InboxRowBody,
+  SeenRowBody,
+} from '@/components/InboxRow'
 import { LoadError } from '@/components/LoadError'
-import { formatAgo } from '@/lib/dossier'
 import {
   DUE_RULE,
-  itemReason,
-  itemSentAt,
-  itemShow,
-  itemState,
-  itemTitle,
   itemWords,
   type InboxEntry,
   type InboxGroup,
 } from '@/lib/inbox'
-import { inboxPath, type InboxTab, type InboxView } from '@/lib/inboxAddress'
+import { inboxPath, type InboxView } from '@/lib/inboxAddress'
 import { INBOX_KINDS } from '@/lib/inboxKinds'
 import type { Inbox, Settled } from '@/lib/useInbox'
 import type { WaitingKind } from '@/lib/waiting'
 
-/** What each kind is called in a sentence. */
-const IN_WORDS: Record<WaitingKind, string> = {
-  reports: 'Reports',
-  checks: 'Right to work checks',
-  feedback: 'Feedback',
-}
-
-const NONE_WAIT: Record<InboxTab, string> = {
-  all: 'All clear',
+const NONE_WAIT: Record<WaitingKind, string> = {
   reports: 'No reports wait for you.',
   checks: 'No checks wait for you.',
   feedback: 'No feedback waits for you.',
@@ -104,8 +96,8 @@ export function InboxList({
           busy={failed.some((kind) => inbox.kinds[kind].busy)}
           onRetry={() => failed.forEach((kind) => inbox.kinds[kind].retry())}
         >
-          {tab === 'all' ? 'The inbox' : IN_WORDS[tab]} could not be loaded, so
-          this page does not show what is waiting.{' '}
+          {tab === 'all' ? 'The inbox' : INBOX_KINDS[tab].inFull} could not be
+          loaded, so this page does not show what is waiting.{' '}
           {inbox.kinds[failed[0]].error}
         </LoadError>
       ) : (
@@ -115,8 +107,8 @@ export function InboxList({
             busy={inbox.kinds[kind].busy}
             onRetry={inbox.kinds[kind].retry}
           >
-            {IN_WORDS[kind]} could not be loaded, so this list is not complete.{' '}
-            {inbox.kinds[kind].error}
+            {INBOX_KINDS[kind].inFull} could not be loaded, so this list is not
+            complete. {inbox.kinds[kind].error}
           </LoadError>
         ))
       )}
@@ -125,8 +117,8 @@ export function InboxList({
         : kinds.map((kind) =>
             inbox.kinds[kind].isCut ? (
               <p key={kind} className="inbox-partial">
-                {IN_WORDS[kind]}: there are more than this list can hold, so
-                some are missing.
+                {INBOX_KINDS[kind].inFull}: there are more than this list can
+                hold, so some are missing.
               </p>
             ) : null,
           )}
@@ -167,12 +159,7 @@ export function InboxList({
           className="inbox-seen"
           onClick={() => onView({ show: 'reviewed', status: null })}
         >
-          <Eye size={16} aria-hidden />
-          {seen.length.toLocaleString('en-GB')} seen, not finished yet
-          {seen.some((entry) => entry.isDue) ? (
-            <span className="inbox-due is-due">Due today</span>
-          ) : null}
-          <ChevronRight size={16} aria-hidden />
+          <SeenRowBody seen={seen} />
         </button>
       ) : null}
       <Foot>
@@ -230,26 +217,18 @@ function Foot({ children }: { children: ReactNode }) {
 
 function Empty({ view, hasSeen }: { view: InboxView; hasSeen: boolean }) {
   const { tab, show, about, category } = view
-  const isAll = show === 'waiting' && tab === 'all'
-  const words =
-    show !== 'waiting' || about || category
-      ? 'Nothing here.'
-      : isAll && hasSeen
-        ? 'Nothing new waits for you.'
-        : NONE_WAIT[tab]
+  if (show === 'waiting' && tab === 'all') return <AllClear hasSeen={hasSeen} />
+  const isWhole = show === 'waiting' && tab !== 'all' && !about && !category
   return (
     <div className="list-empty">
       <Check size={24} aria-hidden />
-      <p>{words}</p>
-      {isAll && !hasSeen ? (
-        <p className="meta">Reports, checks and feedback were all counted.</p>
-      ) : null}
+      <p>{isWhole ? NONE_WAIT[tab] : 'Nothing here.'}</p>
     </div>
   )
 }
 
 function Row({
-  entry: { key, item, dueWords, isDue },
+  entry,
   href,
   isOpen,
   wasOpened,
@@ -261,18 +240,16 @@ function Row({
   wasOpened: boolean
   onOpen: () => void
 }) {
-  const kind = INBOX_KINDS[item.kind]
-  const words = itemWords(item)
-  const isSettled = itemShow(item) === 'settled'
+  const words = itemWords(entry.item)
   return (
-    <li className={isDue ? 'is-due' : undefined}>
+    <li className={entry.isDue ? 'is-due' : undefined}>
       <Link
         href={href}
         prefetch={false}
         className="inbox-row"
         aria-current={isOpen ? 'true' : undefined}
         data-opened={wasOpened || undefined}
-        data-key={key}
+        data-key={entry.key}
         onClick={(event) => {
           // For another tab or window.
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -282,36 +259,10 @@ function Row({
           onOpen()
         }}
       >
-        <span className="inbox-kind">
-          <kind.icon size={16} aria-hidden />
-        </span>
-        <span className="inbox-text">
-          <span className="inbox-line">
-            <span className="inbox-title">{itemTitle(item)}</span>
-            <span className={isDue ? 'inbox-due is-due' : 'inbox-due'}>
-              {isSettled ? itemState(item) : dueWords}
-            </span>
-          </span>
-          <span className="inbox-line">
-            <span className="inbox-reason">{itemReason(item)}</span>
-            {isSettled ? null : (
-              <span className="inbox-ago">{formatAgo(itemSentAt(item))}</span>
-            )}
-          </span>
+        <InboxRowBody entry={entry}>
           {words ? <span className="inbox-words">{words}</span> : null}
-        </span>
+        </InboxRowBody>
       </Link>
     </li>
-  )
-}
-
-/** Grey lines where the words will be. */
-export function Bones({ count }: { count: number }) {
-  return (
-    <div className="inbox-bones" aria-hidden>
-      {Array.from({ length: count }, (_, index) => (
-        <span key={index} />
-      ))}
-    </div>
   )
 }

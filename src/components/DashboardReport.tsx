@@ -1,147 +1,283 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Minus, TrendingDown, TrendingUp } from 'lucide-react'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 
-import {
-  ComparisonChart,
-  KpiTiles,
-  StatusChart,
-  VisitorsChart,
-} from '@/components/DashboardCharts'
-import { LoadError } from '@/components/DashboardControls'
-import {
-  toComparisonBars,
-  toCoreKpis,
-  toDauSeries,
-  toStatusBars,
-  type OpsCount,
-} from '@/lib/dashboardCharts'
-import { changeWords } from '@/lib/opsRange'
+import { VisitsChart } from '@/components/DashboardCharts'
+import { RetryLoad } from '@/components/DashboardControls'
+import { countsNow, dayName, periodNumbers } from '@/lib/dashboardCharts'
+import { comparedWith, periodLabel, type AdminOpsRange } from '@/lib/opsRange'
 import { DASHBOARD_PRODUCT_EVENTS } from '@/lib/posthogEvents'
-import { userListPath } from '@/lib/userList'
-import type { ProductDashboardMetrics } from '@/server/posthog'
-import type { AdminOpsSummaryQuery } from '@codegen/schema'
+import { londonToday } from '@/lib/workingDays'
+import { loadOps, loadWebsite } from '@/server/home'
 
-/** Counted from Slashie's own records, so these are exact. */
-export function SlashieNumbers({
-  ops,
-}: {
-  ops: AdminOpsSummaryQuery['adminOpsSummary']
-}) {
-  const kpis = toCoreKpis(ops)
+type Ops = Parameters<typeof periodNumbers>[0]
+type Period = { range: AdminOpsRange }
+
+const TRENDS = { up: TrendingUp, down: TrendingDown, same: Minus }
+
+/** What happened in the period, and how that moved since the one before. */
+export async function PeriodNumbers({ range }: Period) {
+  const { data, error } = await loadOps(range)
+  if (error !== null) {
+    return <RetryLoad>These numbers could not be loaded. {error}</RetryLoad>
+  }
+  return <NumberGrid ops={data} />
+}
+
+export function PeriodNumbersWait() {
   return (
-    <>
-      <KpiTiles kpis={kpis} />
-      <ComparisonChart bars={toComparisonBars(kpis)} />
-
-      <h3>Quotes, bookings and reports</h3>
-      <div className="metrics">
-        <CountTile label="Quotes sent" count={ops.quotesSent} />
-        <CountTile label="Quotes accepted" count={ops.quotesAccepted} />
-        <CountTile label="Bookings made" count={ops.ordersOpened} />
-        <CountTile label="Jobs completed" count={ops.jobsCompleted} />
-        <CountTile label="Reports sent" count={ops.reportsSubmitted} />
-      </div>
-
-      <h3>Right now</h3>
-      <div className="metrics">
-        <article className="metric">
-          <p className="metric-label">Tasks suspended by Slashie</p>
-          <p className="metric-value">{ops.hiddenTasks}</p>
-        </article>
-        <Link
-          href={userListPath({ disabled: 'yes' })}
-          className="metric is-link"
-        >
-          <p className="metric-label">
-            Disabled users
-            <ChevronRight size={16} aria-hidden />
-          </p>
-          <p className="metric-value">{ops.disabledUsers}</p>
-        </Link>
-      </div>
-      <StatusChart bars={toStatusBars(ops.tasksByStatus)} />
-    </>
+    <Loading>
+      <NumberGrid ops={null} />
+    </Loading>
   )
 }
 
-function CountTile({
-  label,
-  count,
-}: {
-  label: string
-  count?: OpsCount | null
-}) {
-  if (!count) return null
+function NumberGrid({ ops }: { ops: Ops }) {
   return (
-    <article className="metric">
-      <p className="metric-label">{label}</p>
-      <p className="metric-value">{count.current}</p>
-      <p className="meta">{changeWords(count)}</p>
-    </article>
+    <dl className="home-period">
+      {periodNumbers(ops).map(({ label, value, change, way, tone }) => {
+        const Trend = TRENDS[way]
+        return (
+          <div key={label}>
+            <dt>{label}</dt>
+            {value === null ? (
+              <>
+                <dd className="home-value">
+                  <Bone />
+                </dd>
+                <dd className="home-change">
+                  <Bone />
+                </dd>
+              </>
+            ) : (
+              <>
+                <dd className="home-value">
+                  {value.toLocaleString('en-GB')}
+                  <Trend
+                    size={16}
+                    className={tone ? `is-${tone}` : undefined}
+                    aria-hidden
+                  />
+                </dd>
+                <dd className="home-change">{change}</dd>
+              </>
+            )}
+          </div>
+        )
+      })}
+    </dl>
   )
 }
 
-/** From the website's analytics, which only see people who said yes to them. */
-export function WebsiteNumbers({
-  product,
-}: {
-  product: ProductDashboardMetrics
-}) {
+/** How much there is of it now, whatever the period. */
+export async function CountsNow({ range }: Period) {
+  const { data, error } = await loadOps(range)
+  if (error !== null) return <NotLoaded />
+  return <CountGrid ops={data} />
+}
+
+export function CountsNowWait() {
   return (
-    <>
-      <h3>On the website</h3>
-      <p className="muted">
-        Only people who accept analytics are counted, so the real numbers are
-        higher. Most of what people do in the phone app is not counted yet.
-      </p>
-      <WebsiteBody product={product} />
-    </>
+    <Loading>
+      <CountGrid ops={null} />
+    </Loading>
   )
 }
 
-function WebsiteBody({ product }: { product: ProductDashboardMetrics }) {
-  if (!product.configured) {
+function CountGrid({ ops }: { ops: Ops }) {
+  return (
+    <ul className="home-now">
+      {countsNow(ops).map(({ label, count, href }) => {
+        const inside = (
+          <>
+            <span>
+              {label}
+              {href ? <ChevronRight size={14} aria-hidden /> : null}
+            </span>
+            <strong>
+              {count === null ? <Bone /> : count.toLocaleString('en-GB')}
+            </strong>
+          </>
+        )
+        return (
+          <li key={label}>
+            {href ? (
+              <Link href={href} prefetch={false}>
+                {inside}
+              </Link>
+            ) : (
+              <div>{inside}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Which line is which. Left out when there are no lines. */
+export async function VisitsLegend({ range }: Period) {
+  const { data } = await loadWebsite(range)
+  return data?.configured ? <VisitsLegendWait range={range} /> : null
+}
+
+export function VisitsLegendWait({ range }: Period) {
+  return (
+    <span className="home-legend">
+      <span>{periodLabel(range)}</span>
+      <span>{upperFirst(comparedWith(range))}</span>
+    </span>
+  )
+}
+
+export async function Visits({ range }: Period) {
+  const { data, error } = await loadWebsite(range)
+  if (error !== null) {
+    return <RetryLoad>The website numbers could not be loaded. {error}</RetryLoad>
+  }
+  if (!data.configured) {
     return (
-      <p className="banner banner-warn">
+      <p className="card-none">
         These numbers are not set up here yet. A developer needs to add{' '}
         <code>POSTHOG_PERSONAL_API_KEY</code> and{' '}
         <code>POSTHOG_PROJECT_ID</code> to this site.
       </p>
     )
   }
-  if (product.error) {
-    return (
-      <LoadError what="The website numbers" reason={product.error} />
-    )
-  }
-  const totals = new Map(product.totals.map((row) => [row.event, row]))
   return (
-    <>
-      <VisitorsChart points={toDauSeries(product.dau)} />
-      <article className="section">
-        <h3>What people did</h3>
-        <div className="chart-table-wrap">
-          <table className="chart-table is-numbers">
+    <div className="home-visits">
+      <p className="card-say">{ONLY_WHO_ACCEPTS}</p>
+      <VisitsChart days={data.dau} today={londonToday()} />
+      <details className="disclosure card-fold">
+        <summary>Show the numbers</summary>
+        <div
+          role="region"
+          aria-label="People on the website each day, in numbers"
+          tabIndex={0}
+        >
+          <table className="plain-table">
             <thead>
               <tr>
-                <th scope="col">What</th>
-                <th scope="col">Times</th>
-                <th scope="col">People</th>
+                <th scope="col">Day</th>
+                <th scope="col">{periodLabel(range)}</th>
+                <th scope="col">{upperFirst(comparedWith(range))}</th>
               </tr>
             </thead>
             <tbody>
-              {/* Every step in the order it happens, so a 0 is easy to see. */}
-              {DASHBOARD_PRODUCT_EVENTS.map(({ event, label }) => (
-                <tr key={event}>
-                  <th scope="row">{label}</th>
-                  <td>{totals.get(event)?.count ?? 0}</td>
-                  <td>{totals.get(event)?.users ?? 0}</td>
+              {data.dau.map(({ day, users, before }) => (
+                <tr key={day}>
+                  <td>{dayName(day)}</td>
+                  <td>{users.toLocaleString('en-GB')}</td>
+                  <td>
+                    {before?.users.toLocaleString('en-GB') ?? 'No such day'}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </article>
-    </>
+      </details>
+    </div>
   )
+}
+
+export function VisitsWait() {
+  return (
+    <Loading>
+      <p className="card-say">{ONLY_WHO_ACCEPTS}</p>
+      <p className="visits-read">
+        <strong>
+          <Bone />
+        </strong>
+      </p>
+      <div className="visits-chart skeleton-card" />
+    </Loading>
+  )
+}
+
+/** Every step in the order it happens, so a 0 is easy to see. */
+export async function WhatPeopleDid({ range }: Period) {
+  const { data, error } = await loadWebsite(range)
+  if (error !== null) return <NotLoaded />
+  if (!data.configured) return <p className="card-none">Not set up here yet.</p>
+  const totals = new Map(data.totals.map((row) => [row.event, row]))
+  return (
+    <StepTable
+      cells={(event) => {
+        const { count = 0, users = 0 } = totals.get(event) ?? {}
+        return [count.toLocaleString('en-GB'), users.toLocaleString('en-GB')]
+      }}
+    />
+  )
+}
+
+export function WhatPeopleDidWait() {
+  return (
+    <Loading>
+      <StepTable cells={() => [<Bone key="times" />, <Bone key="people" />]} />
+    </Loading>
+  )
+}
+
+function StepTable({
+  cells,
+}: {
+  cells: (event: string) => [times: ReactNode, people: ReactNode]
+}) {
+  return (
+    <div className="home-steps">
+      <p className="card-say">
+        {ONLY_WHO_ACCEPTS} Most of what people do in the phone app is not counted
+        yet.
+      </p>
+      <table className="plain-table">
+        <thead>
+          <tr>
+            <th scope="col">What</th>
+            <th scope="col">Times</th>
+            <th scope="col">People</th>
+          </tr>
+        </thead>
+        <tbody>
+          {DASHBOARD_PRODUCT_EVENTS.map(({ event, label }) => {
+            const [times, people] = cells(event)
+            return (
+              <tr key={event}>
+                <td>{label}</td>
+                <td>{times}</td>
+                <td>{people}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+const ONLY_WHO_ACCEPTS =
+  'Only people who accept analytics are counted, so the real numbers are higher.'
+
+/** A part of the page in its shape, so nothing moves when the numbers come. */
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <div aria-busy>
+      <p className="visually-hidden">Loading…</p>
+      {children}
+    </div>
+  )
+}
+
+/** Where a number will be. */
+function Bone() {
+  return <span className="bone" aria-hidden />
+}
+
+/** Another card says why, and has the button. */
+function NotLoaded() {
+  return <p className="card-none">Not loaded</p>
+}
+
+function upperFirst(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }

@@ -12,12 +12,8 @@ import {
   type SettledList,
 } from '@/lib/inbox'
 import { inboxPath, type InboxView } from '@/lib/inboxAddress'
-import {
-  loadPile,
-  readSettled,
-  settledSources,
-  type Pile,
-} from '@/lib/inboxData'
+import { loadPile, readSettled, settledSources } from '@/lib/inboxData'
+import type { Pile } from '@/lib/inboxPile'
 import { listMemory } from '@/lib/listMemory'
 import type { WaitingCounts, WaitingKind } from '@/lib/waiting'
 import { useWaiting } from '@/lib/waitingCounts'

@@ -22,7 +22,8 @@ import { CheckDetail } from '@/components/ChecksInbox'
 import { FeedbackDetail } from '@/components/FeedbackInbox'
 import { Header } from '@/components/Header'
 import { InboxPlace } from '@/components/InboxItem'
-import { Bones, InboxList } from '@/components/InboxList'
+import { InboxList } from '@/components/InboxList'
+import { Bones } from '@/components/InboxRow'
 import { InboxShowButton, InboxTabs } from '@/components/InboxTabs'
 import { LoadError } from '@/components/LoadError'
 import { ReportDetail } from '@/components/ReportsInbox'
@@ -61,10 +62,8 @@ import { useInbox, useSettled } from '@/lib/useInbox'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useOpenRow } from '@/lib/useOpenRow'
 import { useStatusChange, type StatusMove } from '@/lib/useStatusChange'
-import type { WaitingKind } from '@/lib/waiting'
+import { WAITING_KINDS, type WaitingKind } from '@/lib/waiting'
 import { londonToday } from '@/lib/workingDays'
-
-const KINDS: readonly WaitingKind[] = ['reports', 'checks', 'feedback']
 
 /** After one is settled the next one opens. A press this soon was not for that one. */
 const STRAY_MS = 500
@@ -108,7 +107,7 @@ export function Inbox() {
   const { work, settledNow } = inbox
 
   // ---- The list ----
-  const kinds = tab === 'all' ? KINDS : [tab]
+  const kinds = tab === 'all' ? WAITING_KINDS : [tab]
   const isKnown = (kind: WaitingKind) => {
     const { items, error } = inbox.kinds[kind]
     return items !== null || error !== null
@@ -145,7 +144,7 @@ export function Inbox() {
 
   function tabCount(one: InboxTab): TabCount {
     if (show === 'settled') return null
-    const its = one === 'all' ? KINDS : [one]
+    const its = one === 'all' ? WAITING_KINDS : [one]
     if (its.every((kind) => inbox.kinds[kind].error !== null)) return 'failed'
     return its.every(isKnown) ? countIn(one, show) : null
   }

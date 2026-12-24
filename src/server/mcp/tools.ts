@@ -240,7 +240,7 @@ export const ADMIN_MCP_TOOLS: Tool[] = [
     name: 'ops_summary',
     title: 'Ops summary',
     description:
-      'Dashboard counts from adminOpsSummary for a UTC window (LAST_7_DAYS, LAST_30_DAYS, THIS_MONTH, LAST_MONTH; default LAST_7_DAYS), plus the same PostHog product totals the dashboard shows. hiddenTasks is the number of tasks suspended by Slashie (the panel’s “Suspended by Slashie”); it is not the deprecated hidden flag. PostHog is omitted from the numbers when POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID is unset (product.configured is false).',
+      'The counts on Home, from adminOpsSummary, for a UTC window (LAST_7_DAYS, LAST_30_DAYS, THIS_MONTH, LAST_MONTH; default LAST_7_DAYS), plus the PostHog numbers Home shows: product.totals, and product.dau with the visitors of every day in London, each with the day it is compared with in before (null when the month before had no such day). hiddenTasks is the number of tasks suspended by Slashie (the panel’s “Suspended by Slashie”); it is not the deprecated hidden flag. PostHog is omitted from the numbers when POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID is unset (product.configured is false).',
     inputSchema: schema({
       range: {
         type: 'string',

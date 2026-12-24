@@ -915,14 +915,6 @@ code,
   gap: 16px;
 }
 
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-}
-
 .muted {
   color: var(--muted);
 }
@@ -1874,7 +1866,6 @@ button.find-row {
 @media (any-pointer: coarse) {
   .table-link,
   .inline-link,
-  .waiting-title a,
   .agent-answer a {
     position: relative;
     margin: -14px -4px;
@@ -2332,21 +2323,11 @@ button.chip {
  * own, unless it asks for an answer: rows and facts are kept apart by a line or
  * by space.
  */
-.section,
 .card,
-.metric,
 .auth-card {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-elev);
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  padding: 16px;
 }
 
 /*
@@ -2392,6 +2373,7 @@ button.chip {
 .card-after {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   min-width: 0;
 }
@@ -3475,7 +3457,7 @@ button.chip {
   inset: -3px -1px;
 }
 
-.tab:is(.is-active, [aria-pressed='true']) {
+.tab[aria-pressed='true'] {
   background: var(--bg-elev);
   box-shadow:
     0 0 0 1px rgba(10, 21, 18, 0.06),
@@ -3536,7 +3518,8 @@ button.chip {
   gap: 16px;
 }
 
-.record > div {
+.record > div,
+.home > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -5151,239 +5134,445 @@ html:has(.inbox-page[data-open]) {
   box-shadow: inset 0 0 0 2px var(--focus);
 }
 
-/* Home */
-.dashboard {
-  gap: 24px;
-}
-
-.dashboard > .head {
-  margin-bottom: -20px;
-}
-
-@media (width >= 40em) {
-  .dashboard > .head {
-    margin-bottom: -8px;
-  }
-}
-
-.dashboard .section-head {
-  margin-bottom: -4px;
-}
-
-.dashboard-numbers > h3 {
-  margin-top: 16px;
-}
-
-/* What needs a person: one card for each kind, with the first few in it. */
-.waiting-grid {
+/*
+ * Home: what needs a person, then how Slashie is doing. On the page the three
+ * parts are in the order of one column. From 59rem there are two: what people
+ * did comes under what needs a person, and the numbers have the wider side.
+ */
+.home {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.waiting-card {
-  gap: 4px;
+.home-numbers {
+  container: numbers / inline-size;
 }
 
-.waiting-title {
-  font-size: 0.875rem;
-}
+@container main (width >= 59rem) {
+  .home {
+    grid-template-areas:
+      'needs numbers'
+      'did numbers';
+    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+  }
 
-@media (hover: hover) {
-  .waiting-title a:hover,
-  .waiting-item:hover .waiting-item-title {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .home-needs {
+    grid-area: needs;
+  }
+
+  .home-numbers {
+    grid-area: numbers;
+  }
+
+  .home-did {
+    grid-area: did;
   }
 }
 
-.waiting-number {
-  margin-right: 4px;
+/* The three kinds of work, each with how many wait. */
+.home-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--hair);
+  background: var(--hair);
+  list-style: none;
+}
+
+/* When a long count needs the room, the icon wraps to a line that is not seen. */
+.home-kinds a {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  column-gap: 8px;
+  height: max(44px, 2.75rem);
+  padding: 0 8px 0 16px;
+  overflow: hidden;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  outline-offset: -2px;
+}
+
+.home-kinds li + li > a {
+  padding-left: 12px;
+}
+
+.home-kinds a > * {
+  height: 100%;
+}
+
+.home-kinds svg {
+  flex: none;
+}
+
+.home-kinds a > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  column-gap: 8px;
+}
+
+.home-kinds strong {
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-kinds .bone {
+  width: 1em;
+}
+
+@container main (width < 26rem) {
+  .home-kinds svg {
+    display: none;
+  }
+
+  .home-kinds a {
+    padding-right: 4px;
+  }
+}
+
+@container main (width < 22rem) {
+  .home-kinds a > span {
+    column-gap: 6px;
+  }
+}
+
+.home-kinds + .load-error {
+  border-top: 0;
+}
+
+/* The way to the rest of it. */
+.home-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-top: 1px solid var(--hair);
+  color: var(--link);
+  font-weight: 500;
+  outline-offset: -2px;
+}
+
+/* As high as the rows that come in their place. */
+.home-needs .inbox-bones {
+  gap: 50px;
+  padding-block: 25px;
+}
+
+/* A phone shows one row less, so the way on is in view with them. */
+@container main (width >= 40rem) {
+  .home-more > .is-phone {
+    display: none;
+  }
+}
+
+@container main (width < 40rem) {
+  .home-needs :is(li, .inbox-bones > span):nth-child(n + 6),
+  .home-more > .is-wide {
+    display: none;
+  }
+}
+
+.home-needs .card-after {
+  gap: 4px 10px;
+}
+
+/* The button for the period is higher than words, and the head stays as it is. */
+.home-numbers .card-head:has(.chip) {
+  padding-block: 8px;
+}
+
+/* What the numbers are compared with has a line of its own under the name. */
+@container numbers (width < 35rem) {
+  .home-numbers .card-after {
+    flex: 1 0 100%;
+    order: 1;
+    margin-top: -4px;
+  }
+}
+
+/* And so has the period, where it does not fit beside the name. */
+@container numbers (width < 20rem) {
+  .home-numbers .card-head:has(.chip) {
+    padding-block: 14px 12px;
+  }
+
+  .home-numbers .card-after + .card-beside {
+    order: 2;
+    margin-left: 0;
+  }
+}
+
+/* Numbers side by side, with a line between them. */
+.home-period,
+.home-now {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hair);
+  background: var(--hair);
+  list-style: none;
+}
+
+.home-period > div {
+  padding: 12px 8px 13px 16px;
+  background: var(--bg-elev);
+}
+
+.home-period dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.home-period dd {
+  margin: 0;
+}
+
+.home-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 1.75rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 2.25rem;
 }
 
-.waiting-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.home-value > svg {
+  flex: none;
+  color: var(--subtle);
 }
 
-.waiting-list li + li {
-  border-top: 1px solid var(--hair);
+.home-value > .is-good {
+  color: var(--focus);
 }
 
-.waiting-item {
-  display: flex;
-  flex-direction: column;
-  padding: 10px 0;
+.home-value > .is-bad {
+  color: var(--danger);
 }
 
-.waiting-item-title {
-  font-weight: 500;
-  overflow-wrap: anywhere;
+.home-change {
+  color: var(--subtle);
+  font-size: 0.75rem;
 }
 
-.waiting-item .meta {
-  overflow-wrap: anywhere;
+.home-change > .bone {
+  width: 5rem;
 }
 
-.waiting-card > .inline-link {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
-  min-height: max(44px, 2.75rem);
-  margin: 0 0 -8px;
-  padding: 0;
-}
-
-.dashboard-numbers {
-  transition: opacity 200ms var(--ease);
-}
-
-/* The old numbers stay, dimmed, while another period loads. */
-.dashboard-doing:has(.range-pending) .dashboard-numbers {
-  opacity: 0.55;
-}
-
-/* Numbers in tiles */
-.metrics,
-.kpi-grid {
+.home-now > li {
   display: grid;
-  gap: 12px;
 }
 
-.metrics {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.home-now > li > * {
+  display: grid;
+  align-content: space-between;
+  gap: 2px;
+  padding: 10px 10px 11px 16px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  outline-offset: -2px;
 }
 
-@container main (width >= 44rem) {
-  .kpi-grid,
-  .metrics {
+.home-now > li > * > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.home-now svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--subtle);
+}
+
+.home-now strong {
+  color: var(--text);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+}
+
+@container numbers (width >= 31rem) {
+  .home-period {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .home-now {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-.metric {
-  min-width: 0;
-  padding: 12px 16px;
-}
-
-.metric-label {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.metric-value {
-  font-size: 1.75rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 2.25rem;
-}
-
-/* A tile that opens a list. The number is a fact, so it stays ink. */
-.metric.is-link {
-  display: block;
-  transition: border-color 150ms var(--ease);
-}
-
-.metric.is-link .metric-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-@media (hover: hover) {
-  .metric.is-link:hover {
-    border-color: var(--line-hover);
+@container numbers (31rem <= width < 36rem) {
+  .home-period > div {
+    padding-right: 2px;
   }
 }
 
-.metric.is-active,
-.metric.is-active:hover {
-  border-color: var(--focus);
-  box-shadow: inset 0 0 0 1px var(--focus);
+@media (hover: hover) {
+  .home-kinds a:hover,
+  .home-more:hover,
+  .home-now a:hover {
+    background: var(--bg);
+  }
 }
 
-.delta {
+/* People on the website each day: a line for this period, and one for the one before. */
+.home-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--muted);
+}
+
+.home-legend > span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+}
+
+/* A border, because paper leaves backgrounds out. */
+.home-legend > span::before {
+  content: '';
+  width: 14px;
+  border: 1px solid var(--focus);
+  border-radius: 2px;
+}
+
+.home-legend > span + span::before {
+  border-color: var(--line-hover);
+}
+
+@container numbers (width < 35rem) {
+  .card-beside:has(> .home-legend) {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+}
+
+.visits-read {
+  padding: 0 16px 10px;
   color: var(--muted);
   font-size: 0.8125rem;
-}
-
-.delta.is-up svg {
-  color: var(--ok);
-}
-
-.delta.is-down svg {
-  color: var(--danger);
-}
-
-.sparkline {
-  height: 40px;
-  margin-top: 8px;
-}
-
-/* Charts. A chart learns its new width a frame after its card does, so it is cut at the card's edge. */
-.sparkline,
-.chart-frame {
-  overflow: hidden;
-}
-
-.chart-frame {
-  height: 280px;
-}
-
-.chart-frame-status {
-  height: 260px;
-}
-
-.chart-table-wrap {
-  overflow-x: auto;
-}
-
-.chart-details summary {
-  padding: 12px 0;
-  color: var(--muted);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.chart-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-
-.chart-table th,
-.chart-table td {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--hair);
-  text-align: left;
-}
-
-.chart-table tbody tr:last-child :is(th, td) {
-  border-bottom: 0;
-}
-
-.chart-table th {
-  color: var(--subtle);
-}
-
-.chart-table th[scope='row'] {
-  color: var(--text);
-  font-weight: 400;
-}
-
-.chart-table.is-numbers :is(th, td):not(:first-child) {
-  text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.visits-read > strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.visits-chart {
+  height: 14.5rem;
+  margin: 0 16px 8px;
+  border-radius: var(--radius);
+  cursor: crosshair;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.visits-chart > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.visits-chart text {
+  fill: var(--subtle);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.visits-chart :is(path, line) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.visits-chart line {
+  stroke-width: 1;
+}
+
+.visits-grid {
+  stroke: var(--hair);
+}
+
+.visits-at,
+path.visits-then {
+  stroke: var(--line-hover);
+}
+
+path.visits-now {
+  stroke: var(--focus);
+}
+
+.visits-chart .visits-area {
+  fill: var(--focus);
+  opacity: 0.08;
+}
+
+.visits-chart circle {
+  fill: var(--focus);
+  stroke: var(--bg-elev);
+  stroke-width: 2;
+}
+
+.visits-chart circle.visits-then {
+  fill: var(--line-hover);
+}
+
+/* A month is longer than the card should get. */
+.home-visits [role='region'] {
+  max-height: 20rem;
+  margin-inline: -16px;
+  overflow: auto;
+  border-top: 1px solid var(--hair);
+  outline-offset: -2px;
+}
+
+.home-visits .plain-table tr:first-child > th {
+  border-top: 0;
+}
+
+.home-steps :is(th, td):not(:first-child) {
+  width: 5rem;
+}
+
+/* The old numbers stay, dimmed, while another period loads. */
+.home-period,
+.home-visits,
+.home-steps {
+  transition: opacity 200ms var(--ease);
+}
+
+.home:has(.is-changing) :is(.home-period, .home-visits, .home-steps) {
+  opacity: 0.55;
+}
+
+/* Where a number will be. */
+.bone {
+  display: inline-block;
+  width: 1.25em;
+  height: 0.75em;
+  border-radius: 4px;
+  background: var(--bg-muted);
 }
 
 .skeleton-card {
@@ -6016,6 +6205,11 @@ html:has(.inbox-page[data-open]) {
   .btn:active {
     transform: none;
   }
+
+  /* Else the dots come a moment after their line. */
+  .visits-chart * {
+    transition-property: none;
+  }
 }
 
 /* Colours that the system picks: what is only a fill here has to be a line there. */
@@ -6026,7 +6220,7 @@ html:has(.inbox-page[data-open]) {
 
   .menu-row[aria-current],
   .bar-item[aria-current],
-  .tab:is(.is-active, [aria-pressed='true']),
+  .tab[aria-pressed='true'],
   .layer-row:is([aria-current], [aria-selected='true']),
   .find-row[aria-selected='true'],
   .list-table tr[data-chosen],
@@ -6037,8 +6231,22 @@ html:has(.inbox-page[data-open]) {
 
   .state::before,
   .map-pin::before,
-  .map-key::before {
+  .map-key::before,
+  .home-legend > span::before {
     forced-color-adjust: none;
+  }
+
+  .visits-chart text {
+    fill: CanvasText;
+  }
+
+  .visits-grid {
+    stroke: CanvasText;
+    opacity: 0.25;
+  }
+
+  .visits-chart circle {
+    stroke: Canvas;
   }
 
   .layer-panel,
@@ -6056,6 +6264,11 @@ html:has(.inbox-page[data-open]) {
 
   .main {
     padding: 0;
+  }
+
+  /* The space at its foot could take a sheet of its own. */
+  .page {
+    --foot: 0px;
   }
 
   .menu,
@@ -6097,6 +6310,11 @@ html:has(.inbox-page[data-open]) {
 
   .inbox-rows,
   .inbox-item {
+    overflow: visible;
+  }
+
+  .home-visits [role='region'] {
+    max-height: none;
     overflow: visible;
   }
 }

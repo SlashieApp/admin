@@ -1,131 +1,179 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  changeDirection,
-  hasRenderableSeries,
-  shortDay,
-  sparklineFromCount,
-  toComparisonBars,
-  toCoreKpis,
-  toDauSeries,
-  toStatusBars,
+  axisTicks,
+  countsNow,
+  namedDays,
+  periodNumbers,
+  visitWords,
 } from './dashboardCharts'
+import { parseTaskListFilters } from './taskList'
+import { parseUserListFilters } from './userList'
 
-describe('changeDirection', () => {
-  it('uses up/down/flat so charts never rely on color alone', () => {
-    expect(changeDirection(12)).toBe('up')
-    expect(changeDirection(-0.4)).toBe('down')
-    expect(changeDirection(0)).toBe('flat')
-    expect(changeDirection(null)).toBe('flat')
-  })
-})
+type Ops = NonNullable<Parameters<typeof periodNumbers>[0]>
 
-describe('sparklineFromCount', () => {
-  it('synthesizes only previous→current — does not invent extra days', () => {
-    expect(
-      sparklineFromCount({ current: 20, previous: 10, percentChange: 100 }),
-    ).toEqual([10, 20])
-  })
+const same = { current: 3, previous: 3 }
+const ops = {
+  newUsers: { current: 12, previous: 8 },
+  workersRegistered: same,
+  tasksCreated: { current: 9, previous: 11 },
+  quotesSent: same,
+  quotesAccepted: same,
+  ordersOpened: same,
+  jobsCompleted: { current: 2, previous: 0 },
+  reportsSubmitted: { current: 2, previous: 1 },
+  hiddenTasks: 1,
+  disabledUsers: 4,
+  tasksByStatus: [
+    { status: 'OPEN', count: 9 },
+    { status: 'AWARDED', count: 2 },
+    { status: 'DRAFT', count: 5 },
+    { status: 'CANCELLED', count: 0 },
+  ],
+} as unknown as Ops
 
-  it('falls back to a single current point when previous is missing', () => {
-    expect(sparklineFromCount({ current: 7 })).toEqual([7])
-  })
-})
-
-describe('toCoreKpis', () => {
-  it('returns empty when ops summary is missing', () => {
-    expect(toCoreKpis(null)).toEqual([])
-    expect(toCoreKpis(undefined)).toEqual([])
-  })
-
-  it('maps the three founder KPIs with numeric values and the change in words', () => {
-    const kpis = toCoreKpis({
-      newUsers: { current: 12, previous: 8, percentChange: 50 },
-      tasksCreated: { current: 40, previous: 50, percentChange: -20 },
-      workersRegistered: { current: 3, previous: 3, percentChange: 0 },
-    })
-    expect(kpis).toHaveLength(3)
-    expect(kpis[0]).toMatchObject({
-      key: 'newUsers',
+describe('periodNumbers', () => {
+  it('says each number, and in words how it moved', () => {
+    const numbers = periodNumbers(ops)
+    expect(numbers).toHaveLength(8)
+    expect(numbers[0]).toEqual({
       label: 'New users',
-      current: 12,
-      previous: 8,
+      value: 12,
       change: 'Up 50%, was 8',
-      direction: 'up',
-      sparkline: [8, 12],
+      way: 'up',
+      tone: 'good',
     })
-    expect(kpis[1]?.direction).toBe('down')
-    expect(kpis[1]?.change).toBe('Down 20%, was 50')
-    expect(kpis[2]?.direction).toBe('flat')
-    expect(kpis[2]?.change).toBe('Same as before')
+    expect(numbers[1]).toMatchObject({ way: 'same', tone: null })
+    expect(numbers[2]).toMatchObject({ way: 'down', tone: 'bad' })
+  })
+
+  it('goes up from nothing, which has no percent', () => {
+    expect(periodNumbers(ops)[6]).toMatchObject({
+      label: 'Jobs completed',
+      change: 'None before',
+      way: 'up',
+      tone: 'good',
+    })
+  })
+
+  it('does not call more reports good news', () => {
+    expect(periodNumbers(ops)[7]).toMatchObject({ way: 'up', tone: 'bad' })
+    const fewer = { ...ops, reportsSubmitted: { current: 0, previous: 1 } }
+    expect(periodNumbers(fewer as Ops)[7]).toMatchObject({
+      way: 'down',
+      tone: 'good',
+    })
+  })
+
+  it('has the names before it has the numbers, and never a 0 for one', () => {
+    const waiting = periodNumbers(null)
+    expect(waiting.map(({ label }) => label)).toEqual(
+      periodNumbers(ops).map(({ label }) => label),
+    )
+    expect(waiting.every(({ value }) => value === null)).toBe(true)
   })
 })
 
-describe('toComparisonBars', () => {
-  it('exposes current vs previous for grouped bars', () => {
-    const kpis = toCoreKpis({
-      newUsers: { current: 12, previous: 8, percentChange: 50 },
-      tasksCreated: { current: 40, previous: null, percentChange: null },
-      workersRegistered: { current: 3, previous: 1, percentChange: 200 },
-    })
-    expect(toComparisonBars(kpis)).toEqual([
-      { name: 'New users', current: 12, previous: 8 },
-      { name: 'Tasks posted', current: 40, previous: 0 },
-      { name: 'New workers', current: 3, previous: 1 },
+describe('countsNow', () => {
+  it('counts the tasks of each status in the words the website uses', () => {
+    expect(countsNow(ops).map(({ label, count }) => [label, count])).toEqual([
+      ['Draft tasks', 5],
+      ['Open tasks', 9],
+      ['Booked tasks', 2],
+      ['Cancelled tasks', 0],
+      ['Suspended by Slashie', 1],
+      ['Disabled accounts', 4],
     ])
   })
+
+  it('links to the list that shows the very same ones, or to none', () => {
+    const links = countsNow(ops).map(({ href }) => href)
+    const asked = (href: string | null) =>
+      new URL(href ?? '', 'https://x').searchParams
+    const nothing = new URLSearchParams()
+    expect(links[4]).toBeNull()
+    expect(parseTaskListFilters(asked(links[2]))).toEqual({
+      ...parseTaskListFilters(nothing),
+      status: 'AWARDED',
+    })
+    expect(parseUserListFilters(asked(links[5]))).toEqual({
+      ...parseUserListFilters(nothing),
+      disabled: 'yes',
+    })
+  })
+
+  it('does not know them before they are loaded', () => {
+    expect(countsNow(null).every(({ count }) => count === null)).toBe(true)
+  })
 })
 
-describe('toStatusBars', () => {
-  it('names each status in the words the website uses', () => {
-    expect(toStatusBars(null)).toEqual([])
+describe('visitWords', () => {
+  const day = (day: string, users: number) => ({ day, users })
+
+  it('says what is counted, and with which day it is compared', () => {
     expect(
-      toStatusBars([
-        { status: 'OPEN', count: 9 },
-        { status: 'AWARDED', count: 2 },
-      ]),
-    ).toEqual([
-      { name: 'Open', count: 9 },
-      { name: 'Booked', count: 2 },
-    ])
+      visitWords(
+        { ...day('2026-12-18', 31), before: day('2026-12-11', 1027) },
+        '2026-12-23',
+      ),
+    ).toEqual({ count: '31 people', rest: 'on 18 Dec, 1,027 on 11 Dec' })
   })
-})
 
-describe('toDauSeries', () => {
-  it('maps PostHog $pageview DAU into a trend series', () => {
-    expect(toDauSeries([])).toEqual([])
+  it('says that today is not over', () => {
     expect(
-      toDauSeries([
-        { day: '2026-09-07', users: 4 },
-        { day: '2026-09-08', users: 6 },
-      ]),
-    ).toEqual([
-      { name: '7 Sept', users: 4 },
-      { name: '8 Sept', users: 6 },
-    ])
+      visitWords(
+        { ...day('2026-12-23', 1), before: day('2026-12-16', 0) },
+        '2026-12-23',
+      ),
+    ).toEqual({ count: '1 person', rest: 'so far today, 0 on 16 Dec' })
+  })
+
+  it('never says 0 for a day that never was', () => {
+    const words = (at: string) =>
+      visitWords({ ...day(at, 5), before: null }, '2027-04-01').rest
+    expect(words('2026-12-31')).toBe('on 31 Dec, there was no 31 Nov')
+    expect(words('2027-03-29')).toBe('on 29 Mar, there was no 29 Feb')
   })
 })
 
-describe('shortDay', () => {
-  it('reads a day the same in every time zone, and leaves the rest alone', () => {
-    expect(shortDay('2026-12-01')).toBe('1 Dec')
-    expect(shortDay('not a day')).toBe('not a day')
+describe('axisTicks', () => {
+  it.each([
+    [0, [0, 1]],
+    [1, [0, 1]],
+    [4, [0, 2, 4]],
+    [45, [0, 20, 40, 60]],
+    [100, [0, 50, 100]],
+    [1000, [0, 500, 1000]],
+    [3000, [0, 1000, 2000, 3000]],
+  ])('has round steps up to %i', (most, ticks) => {
+    expect(axisTicks(most)).toEqual(ticks)
+  })
+
+  it('is never lower than the highest day, and has few lines', () => {
+    for (let most = 0; most < 5000; most += 1) {
+      const ticks = axisTicks(most)
+      expect(ticks.at(-1)).toBeGreaterThanOrEqual(most)
+      expect(ticks.length).toBeLessThanOrEqual(4)
+      expect(ticks.every(Number.isInteger)).toBe(true)
+    }
   })
 })
 
-describe('hasRenderableSeries', () => {
-  it('is false when every chart source is empty', () => {
-    expect(hasRenderableSeries([], [], [])).toBe(false)
+describe('namedDays', () => {
+  it('names every day where there is room, and always the last', () => {
+    expect(namedDays(7, 8)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(namedDays(7, 4)).toEqual([0, 2, 4, 6])
+    expect(namedDays(30, 4)).toEqual([5, 13, 21, 29])
+    expect(namedDays(1, 4)).toEqual([0])
   })
 
-  it('is true when any KPI, status, or DAU series exists', () => {
-    const kpis = toCoreKpis({
-      newUsers: { current: 1 },
-      tasksCreated: { current: 0 },
-      workersRegistered: { current: 0 },
-    })
-    expect(hasRenderableSeries(kpis, [], [])).toBe(true)
-    expect(hasRenderableSeries([], [{ name: 'OPEN', count: 1 }], [])).toBe(true)
-    expect(hasRenderableSeries([], [], [{ name: 'Mon', users: 2 }])).toBe(true)
+  it('keeps to the room there is', () => {
+    for (let count = 1; count <= 31; count += 1) {
+      for (let room = 0; room <= 12; room += 1) {
+        const named = namedDays(count, room)
+        expect(named.length).toBeLessThanOrEqual(Math.max(2, room))
+        expect(named.at(-1)).toBe(count - 1)
+      }
+    }
   })
 })

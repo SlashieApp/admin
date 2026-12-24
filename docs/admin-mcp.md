@@ -51,7 +51,7 @@ Read:
 
 | Tool | Panel control |
 | --- | --- |
-| `ops_summary` | Dashboard `adminOpsSummary`, plus the dashboard’s PostHog totals. `hiddenTasks` is “Suspended by Slashie”. |
+| `ops_summary` | The numbers on Home: `adminOpsSummary`, and from PostHog the totals and the visitors of each day (`dau`), each day with the one it is compared with (`before`). `hiddenTasks` is “Suspended by Slashie”. |
 | `list_tasks` | Tasks table filters (`adminTasks`). Newest first. Each task has `budget { amount currency unit customUnit }` (null for an open budget) and `paymentMethods`. |
 | `get_task` | Task dossier: task, poster, workers, quotes, bookings, activity, and the live public URL. |
 | `list_task_categories` | Category suggestions (`popularTaskCategories`). |

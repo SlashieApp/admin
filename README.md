@@ -40,8 +40,8 @@ The panel wears the shared Slashie look ([FE-714](https://linear.app/slashie/iss
 
 - **Lists and small print are 13px**, and rows stay close together, so as many as possible are on one screen. A list is a table where its columns fit, and rows of two lines where they do not.
 - **No wave.** The menu is dark and plain, with the open page as a raised row.
-- **Green fills only what is pressed or marked:** a main button, a ticked box, a pin, the open page's small bar, the bars of a chart. A card, a tab or a menu row is never filled green.
-- **Charts:** green is this period, grey is the one before, and every chart has its numbers in a table under it.
+- **Green fills only what is pressed or marked:** a main button, a ticked box, a pin, the open page's small bar, this period in a chart. A card, a tab or a menu row is never filled green.
+- **Charts:** green is this period, grey is the one before, and every chart has its numbers in a table under it. A chart is drawn for the width there is (`src/components/DashboardCharts.tsx`, our own SVG), so its words are never stretched. The sentence above it reads one day: the one under the pointer or the finger, or the one the arrow keys went to.
 - **Finger or mouse:** what you press is at least 44px tall under a finger (a map pin is 32, so it does not take its neighbour's taps). Under a mouse it is 36, and 32 in a list.
 
 How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
@@ -54,6 +54,16 @@ How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
 - **The top of a page** is `Header`, on every page.
 - **A list** is `DataTable` ([FE-723](https://linear.app/slashie/issue/FE-723)): one table in three shapes, by the width of the list. Two lines a row under 46rem, a table with the main columns from there, and with every column from 59rem. The styles move the same cells, and the parts have their table roles written out, because a table laid out as a grid is no table to some browsers. The whole row is the link.
 - **A status** is a dot and a word (`StateWord`). The word always says it; the colours are in `src/lib/stateTone.ts`, the same for the pins on the map.
+
+## Home
+
+`/dashboard` ([FE-731](https://linear.app/slashie/issue/FE-731)) opens on what needs a person, and then says how Slashie is doing. The web server reads it (`src/server/home.ts`), each card on its own: a slow or failed one does not hold up the others, and a failure is said as a failure, with Try again, and never as 0.
+
+- **Needs you** is the Inbox in short: the same lists, order and words (`src/lib/inboxPile.ts`, `src/lib/needsYou.ts`), with the six most urgent of all, or five on a phone. The row under them leads to what someone has seen and not finished.
+- **How Slashie is doing** compares a period with the one before: the last 7 or 30 days with the days before them, this month with the same part of last month, and last month with the month before it (`src/lib/opsRange.ts`). The period is in the address (`?range=LAST_30_DAYS`). The old numbers stay, dimmed, until the new ones are there.
+- **People on the website each day** has every day of the period, counted in London. A day without visitors is a 0. When the month before had no such day, it says so.
+- **It keeps up:** when the counts in the menu change, or Ask AI has changed something, the page is read again by itself.
+- **What waits for the server's answer** uses `useServerTransition` and not `useTransition`: the React in this Next.js version can miss the end of such a wait (the reason is in `src/lib/useServerTransition.ts`). It can go with an update of Next.js: 16.5.3 does not need it.
 
 ## The Inbox
 
@@ -113,8 +123,8 @@ bun run codegen && bun run test
 | `adminTasks(filter: AdminTaskFilter, first, after): TaskPage` | Tasks table + map (filter `suspended`) |
 | `adminTask(id): AdminTaskDossier` | One task: `AdminTask` (task, poster, workers, quotes, orders, activity) and `AdminTaskPhotos` |
 | `adminUsers(search, id, disabled, isWorker, createdAfter, createdBefore, first, after): UserPage` | People, and one person: `AdminUserDetail` (with `tasksPosted`) and `AdminWorkerWork` (the quotes and reviews of a worker) |
-| `adminOpsSummary(range): AdminOpsSummary` | Dashboard numbers (`hiddenTasks` is shown as "Tasks suspended by Slashie") |
-| `AdminWaitingCounts`, `AdminWaiting($first)` (`adminOpsSummary`, `adminFeedbackSummary`, and the first few open rows of `adminReports`, `adminUsers`, `adminFeedbacks`) | The counts in the menu, and **Needs you** at the top of the dashboard |
+| `adminOpsSummary(range): AdminOpsSummary` | Home: How Slashie is doing, and Right now (`hiddenTasks` is shown as "Suspended by Slashie") |
+| `AdminWaitingCounts` (`adminOpsSummary`, `adminFeedbackSummary`) | The counts in the menu. **Needs you** on Home reads the lists of the Inbox: `adminReports`, `adminUsers` and `adminFeedbacks` |
 | `AdminFindPeople`, `AdminFindTasks` (`adminUsers`, `adminTasks`, five of each) | Search |
 | `popularTaskCategories(first)` | Category suggestions on the Tasks filter |
 | `adminUpdateTask`, `adminUpdateUser` | Task and user edits (`adminUpdateTask` never sends `hidden`; the budget is sent as `unit` and `customUnit`, the accepted payment methods as `paymentMethods`) |
@@ -146,9 +156,9 @@ Filters apply as you choose them, with no Apply button (`src/components/FilterTo
 
 ## PostHog
 
-The dashboard's **On the website** section and the one on each task and user query PostHog from the Next.js server (`src/server/posthog.ts` and `/api/admin/posthog/*`). The personal API key is never `NEXT_PUBLIC_`. Every read asks the API first whether the sign-in is an admin's (`src/server/adminCheck.ts`): the cookie alone proves nothing.
+The website's numbers on Home, and the analytics of each task and person, come from PostHog through the Next.js server (`src/server/posthog.ts` and `/api/admin/posthog/*`). The personal API key is never `NEXT_PUBLIC_`. Every read asks the API first whether the sign-in is an admin's (`src/server/adminCheck.ts`): the cookie alone proves nothing.
 
-They count only people who accept analytics. The phone app uses other event names for most things (it shares `apple_login_success`, `job_done_success` and `order_confirm_success`), so the dashboard says that most of what people do there is not counted yet. The dashboard loads each part on its own, so slow or failed website numbers never hold up **Needs you**, and a failure is said as a failure, never as 0. Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
+They count only people who accept analytics. The phone app uses other event names for most things (it shares `apple_login_success`, `job_done_success` and `order_confirm_success`), so Home says that most of what people do there is not counted yet. Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
 
 ## Admin MCP
 
@@ -183,7 +193,7 @@ The admin MCP needs no setting of its own: assistants use keys made on the AI ke
 bun install
 cp .env.example .env.local
 # fill NEXT_PUBLIC_GOOGLE_CLIENT_ID (+ GRAPHQL URL if not prod)
-# fill POSTHOG_* for dashboard / detail analytics
+# fill POSTHOG_* for the analytics on Home, tasks and people
 # fill NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN for the Tasks pin map
 bun run codegen
 bun run dev

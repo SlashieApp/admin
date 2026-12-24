@@ -1,9 +1,11 @@
 import 'server-only'
 
+import type { VisitDay } from '@/lib/dashboardCharts'
 import { hogqlString } from '@/lib/hogql'
 import type { AdminOpsRange } from '@/lib/opsRange'
-import { rangeToHogqlWhere } from '@/lib/opsRange'
+import { periodDays, rangeToHogqlWhere } from '@/lib/opsRange'
 import { DASHBOARD_PRODUCT_EVENTS } from '@/lib/posthogEvents'
+import { daysBetween, londonToday } from '@/lib/workingDays'
 
 import { assertAdmin, type CheckedAdmin } from './adminCheck'
 
@@ -97,16 +99,12 @@ export type ProductMetricRow = {
   users: number
 }
 
-export type ProductDayRow = {
-  day: string
-  users: number
-}
-
 export type ProductDashboardMetrics = {
   configured: boolean
   error?: string
   totals: ProductMetricRow[]
-  dau: ProductDayRow[]
+  /** Every day of the period, oldest first, each with the day it is compared with. */
+  dau: VisitDay[]
 }
 
 /** For the admin `token` signs in. Throws `AdminRefused` for anyone else, as the two below do. */
@@ -123,6 +121,10 @@ export async function fetchDashboardProductMetrics(
     ', ',
   )
   const where = rangeToHogqlWhere(range)
+  // Back to the first day of the period before: never more than three months.
+  const today = londonToday()
+  const days = periodDays(range, today)
+  const daysBack = daysBetween(days[0].before ?? days[0].day, today) + 1
 
   try {
     const [totals, dau] = await Promise.all([
@@ -138,15 +140,26 @@ export async function fetchDashboardProductMetrics(
       ),
       runHogql(
         admin,
-        `SELECT toDate(timestamp) AS day, count(DISTINCT distinct_id) AS users
+        `SELECT toDate(toTimeZone(timestamp, 'Europe/London')) AS day,
+                count(DISTINCT distinct_id) AS users
          FROM events
-         WHERE ${where}
+         WHERE timestamp >= now() - INTERVAL ${daysBack} DAY
            AND event = '$pageview'
          GROUP BY day
-         ORDER BY day ASC`,
+         ORDER BY day ASC
+         LIMIT 100`,
         'admin-dashboard-dau',
       ),
     ])
+
+    const visitors = new Map(
+      dau.rows.map((row) => [
+        String(row[0] ?? '').slice(0, 10),
+        Number(row[1] ?? 0),
+      ]),
+    )
+    // A day without visitors has no row. It is a 0, and not a day to leave out.
+    const on = (day: string) => ({ day, users: visitors.get(day) ?? 0 })
 
     return {
       configured: true,
@@ -155,9 +168,9 @@ export async function fetchDashboardProductMetrics(
         count: Number(row[1] ?? 0),
         users: Number(row[2] ?? 0),
       })),
-      dau: dau.rows.map((row) => ({
-        day: String(row[0] ?? ''),
-        users: Number(row[1] ?? 0),
+      dau: days.map(({ day, before }) => ({
+        ...on(day),
+        before: before === null ? null : on(before),
       })),
     }
   } catch (error) {
