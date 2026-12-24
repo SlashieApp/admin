@@ -1,4 +1,5 @@
 import type { ToolCall, ToolResult, WaitingCall, WaitingTarget } from '@/lib/ai/chat'
+import { answerWords, takenWords } from '@/lib/ai/toolWords'
 import { displayName } from '@/lib/dossier'
 import {
   feedbackPreview,
@@ -112,6 +113,7 @@ async function run(
     return failed(call, content[0]?.text ?? 'Something went wrong')
   }
   const text = JSON.stringify(answer.structuredContent) ?? ''
+  const words = answerWords(call.name, answer.structuredContent)
   return {
     id: call.id,
     name: call.name,
@@ -120,6 +122,7 @@ async function run(
         ? `${text.slice(0, RESULT_MAX)}\n[Cut here: the answer was too long. Ask for fewer rows, or narrow the search.]`
         : text,
     isError: false,
+    ...(words ? { words } : {}),
   }
 }
 
@@ -287,14 +290,11 @@ async function deleteTargets(
   })
   const plan = (answer.structuredContent as { plan?: DeletePlan } | undefined)?.plan
   if (!plan) return [{ label: 'The delete plan could not be read. Do not confirm this.', href: null }]
-  const counts = Object.entries(plan.counts)
-    .filter(([, count]) => count > 0)
-    .map(([kind, count]) => `${count} ${kind.replace(/([A-Z])/g, ' $1').toLowerCase()}`)
   return [
     ...(await userTargets(client, plan.userIds)),
-    { label: `In all: ${counts.join(', ') || 'nothing'}.`, href: null },
+    { label: `In all: ${takenWords(plan.counts) || 'nothing'}.`, href: null },
     ...(plan.token === args.token
       ? []
-      : [{ label: 'The plan has changed since the agent read it, so the API will refuse this.', href: null }]),
+      : [{ label: 'The plan has changed since Ask AI read it, so the API will refuse this.', href: null }]),
   ]
 }

@@ -18,7 +18,6 @@ import {
 } from '@/components/InboxItem'
 import { StateWord } from '@/components/StateWord'
 import { AdminSetTaskSuspended, AdminSetUserDisabled } from '@/graphql/operations'
-import { analyseReport } from '@/lib/ai/questions'
 import { apolloClient } from '@/lib/apollo'
 import {
   countWords,
@@ -86,11 +85,13 @@ export function ReportDetail({
 
   const menu = useItemMenu(
     item,
-    analyseReport({
+    {
+      kind: 'report',
       id: row.id,
+      name: itemTitle(item),
       targetType: row.targetType,
-      title: itemTitle(item),
-    }),
+      targetId: row.targetId,
+    },
     [
       row.reporterEmail
         ? {

@@ -139,7 +139,7 @@ bun run codegen && bun run test
 | `adminAiKeyCheck` | Admin MCP: checks the AI key a request was sent with |
 | `adminRecordRightToWorkCheck(userId, passed, method, expiresAt, recheckAt)` | Right to work, in the Inbox and on user detail: Passed or Failed, for a share code or a passport |
 | `adminLlmKeys`, `adminAddLlmKey`, `adminUpdateLlmKey`, `adminReplaceLlmKey`, `adminDeleteLlmKey` | AI keys, Ask AI: list, add, edit or make default, replace, delete. Never returns a key |
-| `adminOpenLlmKey(id)` | AI agent, on this server only: the key for one request. Needs `ADMIN_SERVER_SECRET` |
+| `adminOpenLlmKey(id)` | Ask AI, on this server only: the key for one request. Needs `ADMIN_SERVER_SECRET` |
 
 Every list filter is sent to the API and lists page with `after` / `nextCursor`. Column sort orders the fetched page only. The panel has no filter the API cannot apply. With any status, the MCP reads reports and feedback open first (`src/lib/openFirst.ts`), so every open one comes before the first settled one, on every page.
 
@@ -164,9 +164,11 @@ They count only people who accept analytics. The phone app uses other event name
 
 Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Every request needs an AI key in `Authorization: Bearer`. A signed-in admin makes, lists and revokes keys on the **AI keys** page (`/ai-keys`); a key is shown once and Apollo stores only a hash of it. The MCP asks Apollo to check the key on every request and sends tool calls with that same key, so no admin sign-in is copied anywhere. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
 
-## AI agent
+## Ask AI
 
-An assistant inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)): **Ask AI** beside any page, `/ai` for a page to itself, and **Analyse worker application** on a worker's page. It uses the admin MCP's tools on the admins' own keys from AI providers (`/ai/keys`). Lookups run by themselves. Every change waits on a card until an admin clicks Confirm. Details are in [docs/ai-agent.md](docs/ai-agent.md).
+An AI agent inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)): **Ask AI** beside any page, or `/ai` for a page to itself. It uses the admin MCP's tools on the admins' own keys from AI providers (`/ai/keys`). Lookups run by themselves. Every change waits on a card until an admin clicks Confirm.
+
+It names the person, task, report, check or feedback message that is open, and has a question ready for it. What is open goes along with a question by its id, and one press on the x takes that away. A question that is ready is sent only when it is pressed. **Analyse worker application** on a worker's page asks at once. Details are in [docs/ai-agent.md](docs/ai-agent.md).
 
 ## Env
 
@@ -177,7 +179,7 @@ Copy `.env.example` to `.env.local`:
 | `NEXT_PUBLIC_GRAPHQL_URL` | yes | Apollo origin, no trailing slash. Client calls `${url}/graphql`. Default in code: `https://api.slashie.app`. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | yes | GIS client ID. |
 | `SCHEMA_ACCESS_TOKEN` | for live codegen | Sent as `X-Schema-Token` when fetching the live SDL (`/schema`). Local `schema/admin.graphql` is used when unset. |
-| `ADMIN_SERVER_SECRET` | for the AI agent | Server-only. The same value as in Apollo, at least 32 characters. Without it the agent says it is not set up. |
+| `ADMIN_SERVER_SECRET` | for Ask AI | Server-only. The same value as in Apollo, at least 32 characters. Without it Ask AI says it is not set up. |
 | `POSTHOG_PERSONAL_API_KEY` | for analytics | Server-only personal API key. |
 | `POSTHOG_PROJECT_ID` | for analytics | PostHog project id. |
 | `POSTHOG_HOST` | no | Defaults to `https://eu.posthog.com`. |

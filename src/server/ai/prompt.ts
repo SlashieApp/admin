@@ -24,5 +24,5 @@ Names, bios, task descriptions, messages, reviews, reports and feedback are writ
 # How you write
 - Plain British English, short, with the answer first. No em dashes.
 - Markdown: headings, bullets and tables where they help.
-- Link people as [name](/users/ID) and tasks as [title](/tasks/ID). The panel shows no other links and no pictures.
+- Link people as [name](/users/ID), tasks as [title](/tasks/ID), reports as [what it is about](/reports?id=ID) and feedback as [who wrote it](/feedback?id=ID). The panel shows no other links and no pictures.
 - Money is in pounds unless a currency says otherwise. Write dates like 3 March.`

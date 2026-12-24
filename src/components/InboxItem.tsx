@@ -12,8 +12,8 @@ import { createPortal } from 'react-dom'
 import type { MenuAction } from '@/components/ActionMenu'
 import { LoadError } from '@/components/LoadError'
 import { MoreMenu } from '@/components/MoreMenu'
-import { useAgent } from '@/lib/ai/agent'
-import type { AgentQuestion } from '@/lib/ai/questions'
+import { useAgent, useAskAbout } from '@/lib/ai/agent'
+import type { AgentSubject } from '@/lib/ai/subject'
 import { itemShow, itemState, toEntry, type InboxItem } from '@/lib/inbox'
 import { itemPath } from '@/lib/inboxAddress'
 import { INBOX_KINDS } from '@/lib/inboxKinds'
@@ -110,11 +110,12 @@ export function LoadedPart<T>({
 /** The menu of an item: what every item has, and its own things in between. */
 export function useItemMenu(
   item: InboxItem,
-  question: AgentQuestion,
+  subject: AgentSubject,
   own: readonly (MenuAction | null)[],
 ): MenuAction[] {
   const session = useAgent()
   const { say } = useContext(InboxPlace)
+  useAskAbout(subject)
 
   async function copyLink() {
     const link = new URL(itemPath(item.kind, item.row.id), window.location.origin)
@@ -130,7 +131,7 @@ export function useItemMenu(
     {
       label: 'Ask AI about this',
       icon: Sparkles,
-      onChoose: () => void session.analyse(question),
+      onChoose: session.offer,
     },
     ...own.filter((action) => action !== null),
     {

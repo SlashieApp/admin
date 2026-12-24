@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useId } from 'react'
+import { useEffect } from 'react'
 
+import { ModelPill, PickPill } from '@/components/ai/ModelField'
 import { useAgent, useAgentState } from '@/lib/ai/agent'
-import { ModelField } from '@/components/ai/ModelField'
 import { activeKey, activeModel } from '@/lib/ai/agentSession'
 import { PROVIDER_LABELS } from '@/lib/ai/providers'
 
@@ -12,21 +12,26 @@ export function AgentPicker() {
   const session = useAgent()
   const state = useAgentState()
   const key = activeKey(state)
-  const keyId = useId()
   const id = key?.id
 
   useEffect(() => {
     if (id) void session.loadModels()
   }, [id, session])
 
+  if (!state.keys && !state.keysError) {
+    return (
+      <div className="agent-picks" aria-hidden>
+        <span className="agent-pick is-bone" />
+        <span className="agent-pick is-bone" />
+      </div>
+    )
+  }
   if (!key) return null
   return (
-    <div className="agent-picker">
-      <div className="field">
-        <label htmlFor={keyId}>Key</label>
+    <div className="agent-picks">
+      <PickPill name={key.label}>
         <select
-          id={keyId}
-          className="input"
+          aria-label="Key"
           value={key.id}
           onChange={(event) => session.pickKey(event.target.value)}
         >
@@ -36,8 +41,8 @@ export function AgentPicker() {
             </option>
           ))}
         </select>
-      </div>
-      <ModelField
+      </PickPill>
+      <ModelPill
         // Another key has other models, so a half-typed id does not carry over.
         key={key.id}
         value={activeModel(state)}

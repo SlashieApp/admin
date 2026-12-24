@@ -23,6 +23,8 @@ export type AgentChatState = {
   busy: 'thinking' | 'changing' | null
   error: string | null
   notice: ChatNotice | null
+  /** This one is new, and the one before it can still be brought back. */
+  hasLast: boolean
 }
 
 export type AgentChat = {
@@ -36,6 +38,8 @@ export type AgentChat = {
   /** Try again, or carry on from where it stopped. */
   goOn(): Promise<void>
   restart(): void
+  /** Puts back what `restart` cleared, until something is asked in the new chat. */
+  bringBack(): void
 }
 
 type Needs = {
@@ -54,6 +58,7 @@ const EMPTY: AgentChatState = {
   busy: null,
   error: null,
   notice: null,
+  hasLast: false,
 }
 
 const DECLINED = 'The admin declined this. Nothing was changed.'
@@ -67,6 +72,7 @@ const PASSED_OVER =
  */
 export function createAgentChat({ ask, makeChange, choice, changed }: Needs): AgentChat {
   let state = EMPTY
+  let last: AgentChatState | null = null
   let asking = new AbortController()
   const listeners = new Set<() => void>()
 
@@ -78,11 +84,13 @@ export function createAgentChat({ ask, makeChange, choice, changed }: Needs): Ag
   /** Asks step after step until there is an answer, a card, or a reason to stop. */
   async function run(...said: ChatMessage[]) {
     const mine = (asking = new AbortController())
+    last = null
     set({
       messages: [...state.messages, ...said],
       busy: 'thinking',
       error: null,
       notice: null,
+      hasLast: false,
     })
     for (let step = 0; step < MAX_STEPS; step += 1) {
       let reply: ChatReply
@@ -130,11 +138,12 @@ export function createAgentChat({ ask, makeChange, choice, changed }: Needs): Ag
     })
   }
 
-  const declined = ({ call }: WaitingCall, text: string): ToolResult => ({
+  const declined = ({ call, targets }: WaitingCall, text: string): ToolResult => ({
     id: call.id,
     name: call.name,
     text,
     isError: true,
+    targets,
     declined: true,
   })
 
@@ -167,7 +176,7 @@ export function createAgentChat({ ask, makeChange, choice, changed }: Needs): Ag
       const card = waitingFor(callId)
       if (!card) return
       set({ busy: 'changing' })
-      settle(await makeChange(card.call))
+      settle({ ...(await makeChange(card.call)), targets: card.targets })
       changed()
       await goOnIfAnswered()
     },
@@ -195,7 +204,17 @@ export function createAgentChat({ ask, makeChange, choice, changed }: Needs): Ag
       // A change on its way cannot be called back, so its result is not lost.
       if (state.busy === 'changing') return
       asking.abort()
-      set(EMPTY)
+      if (state.messages.length > 0) {
+        last = state.busy ? { ...state, busy: null, notice: 'stopped' } : state
+      }
+      set({ ...EMPTY, hasLast: last !== null })
+    },
+
+    bringBack() {
+      if (!last || state.messages.length > 0) return
+      const before = last
+      last = null
+      set(before)
     },
   }
 }

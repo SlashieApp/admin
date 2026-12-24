@@ -4,7 +4,7 @@ import { Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { useAgent, useAgentState } from '@/lib/ai/agent'
+import { useAgent, useIsAgentOpen } from '@/lib/ai/agent'
 import { AGENT_PATH } from '@/lib/ai/context'
 
 /**
@@ -13,7 +13,7 @@ import { AGENT_PATH } from '@/lib/ai/context'
  */
 export function AgentButton({ compact = false }: { compact?: boolean }) {
   const session = useAgent()
-  const { open } = useAgentState()
+  const open = useIsAgentOpen()
   const pathname = usePathname()
   const onItsPage = pathname === AGENT_PATH
 

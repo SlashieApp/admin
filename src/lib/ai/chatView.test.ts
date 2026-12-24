@@ -12,6 +12,7 @@ const EMPTY: AgentChatState = {
   busy: null,
   error: null,
   notice: null,
+  hasLast: false,
 }
 const lookup: ToolCall = { id: 'a', name: 'get_user', args: { id: 'u1' } }
 const change: ToolCall = { id: 'b', name: 'set_user_disabled', args: { id: 'u1', disabled: true } }

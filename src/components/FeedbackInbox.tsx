@@ -17,7 +17,6 @@ import {
   Said,
   useItemMenu,
 } from '@/components/InboxItem'
-import { analyseFeedback } from '@/lib/ai/questions'
 import { shortWhen } from '@/lib/dossier'
 import {
   categoryLabel,
@@ -88,11 +87,12 @@ export function FeedbackDetail({
   }
   const menu = useItemMenu(
     item,
-    analyseFeedback({
+    {
+      kind: 'feedback',
       id: row.id,
-      category: row.category,
       name: submitterLabel(row),
-    }),
+      category: row.category,
+    },
     [
       reply.isMailed ? null : markReplied,
       row.status === 'REVIEWED'

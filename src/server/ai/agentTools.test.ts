@@ -91,7 +91,19 @@ describe('runRead', () => {
       name: 'get_user',
       text: JSON.stringify({ user: WREN }),
       isError: false,
+      words: 'Wren Example',
     })
+  })
+
+  it('counts what was found in the whole answer, not in what is left of it', async () => {
+    const items = Array.from({ length: 90 }, (_, index) => ({
+      id: `u${index}`,
+      bio: 'x'.repeat(1000),
+    }))
+    const { client } = fakeClient({ AdminUsers: { adminUsers: { items, nextCursor: 'u89' } } })
+    const result = await runRead(client, { id: 'c1', name: 'list_users', args: {} })
+    expect(result.text).toMatch(/cut here/i)
+    expect(result.words).toBe('90 people, and there are more')
   })
 
   it('refuses a tool that changes something, without calling the API', async () => {
@@ -294,7 +306,7 @@ describe('describeWaiting: what the confirmation card shows', () => {
     })
     expect(card.targets.map((target) => target.label)).toEqual([
       'Wren Example, wren@example.com',
-      'In all: 1 users, 2 tasks, 3 messages.',
+      'In all: 1 user, 2 tasks, 3 messages.',
     ])
   })
 

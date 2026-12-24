@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { AgentDrawer } from '@/components/ai/AgentDrawer'
 import { BareMenu, BottomBar, SideMenu } from '@/components/SideMenu'
 import { NOTICES_ID } from '@/components/UndoNotice'
-import { useAgent, useAgentState } from '@/lib/ai/agent'
+import { useAgent, useIsAgentOpen } from '@/lib/ai/agent'
 import { AGENT_PATH } from '@/lib/ai/context'
 import { backStep } from '@/lib/backStep'
 import { readFolded, saveFolded } from '@/lib/foldedMenu'
@@ -25,7 +25,7 @@ const MAIN_ID = 'main-content'
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const session = useAgent()
-  const { open } = useAgentState()
+  const open = useIsAgentOpen()
   const hasRoom = useMediaQuery(AGENT_BESIDE)
   const reduceMotion = usePrefersReducedMotion()
   const main = useRef<HTMLElement>(null)

@@ -50,7 +50,7 @@ export function handleConfirm(request: Request, access: AgentAccess): Promise<Re
   return answer(async () => {
     const body = await ownJson(request)
     if (!isRecord(body) || !isCall(body.call)) {
-      throw new AgentError('This change could not be read. Ask the agent again.', 400)
+      throw new AgentError('This change could not be read. Ask for it again.', 400)
     }
     const token = await signedIn(access)
     return { result: await runConfirmed(access.clientFor(token), body.call) }

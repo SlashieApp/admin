@@ -28,7 +28,7 @@ export const CHAT_NOTICES: Record<ChatNotice, { words: string; action: string | 
   },
   stopped: { words: 'Stopped.', action: 'Go on' },
   'many-steps': {
-    words: `The agent has taken ${MAX_STEPS} steps without an answer.`,
+    words: `It has taken ${MAX_STEPS} steps without an answer.`,
     action: 'Let it go on',
   },
 }

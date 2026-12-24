@@ -10,7 +10,7 @@ import { AgentError } from './errors'
 const SECRET_SETTING = 'ADMIN_SERVER_SECRET'
 const SECRET_HEADER = 'x-admin-server-secret'
 
-const NOT_SET_UP = `The AI agent is not set up on this server yet. It needs the ${SECRET_SETTING} setting, with the same value in the API and in the admin panel.`
+const NOT_SET_UP = `Ask AI is not set up on this server yet. It needs the ${SECRET_SETTING} setting, with the same value in the API and in the admin panel.`
 
 const REASONS: Record<string, [message: string, status: number]> = {
   LLM_KEY_SERVER_ONLY: [NOT_SET_UP, 503],

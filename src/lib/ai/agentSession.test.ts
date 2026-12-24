@@ -1,9 +1,16 @@
 import { LlmProvider } from '@codegen/schema'
 import { describe, expect, it, vi } from 'vitest'
 
-import { activeKey, activeModel, createAgentSession } from './agentSession'
-import type { ChatRequest, ModelChoice } from './chat'
+import {
+  activeKey,
+  activeModel,
+  createAgentSession,
+  offeredNow,
+  subjectNow,
+} from './agentSession'
+import type { ChatReply, ChatRequest, ModelChoice, ToolCall, ToolResult } from './chat'
 import type { LlmKey } from './llmKeys'
+import { readyQuestion, type AgentSubject } from './subject'
 
 function key(id: string, more: Partial<LlmKey> = {}): LlmKey {
   return {
@@ -22,6 +29,8 @@ function key(id: string, more: Partial<LlmKey> = {}): LlmKey {
 }
 
 const QUESTION = { label: 'Analyse Wren’s worker application', text: 'Review u1.' }
+const WREN: AgentSubject = { kind: 'worker', id: 'u1', name: 'Wren Example' }
+const TASK: AgentSubject = { kind: 'task', id: 't1', name: 'Hang an example door' }
 
 function setUp(keys: LlmKey[]) {
   const asked: ChatRequest[] = []
@@ -29,7 +38,7 @@ function setUp(keys: LlmKey[]) {
   const needs = {
     loadKeys: vi.fn(async () => list),
     loadModels: vi.fn(async (): Promise<ModelChoice[]> => [{ id: 'm1', label: 'M1' }]),
-    ask: vi.fn(async (request: ChatRequest) => {
+    ask: vi.fn(async (request: ChatRequest): Promise<ChatReply> => {
       asked.push(request)
       return {
         message: {
@@ -44,7 +53,7 @@ function setUp(keys: LlmKey[]) {
         stop: 'done' as const,
       }
     }),
-    makeChange: vi.fn(),
+    makeChange: vi.fn<(call: ToolCall) => Promise<ToolResult>>(),
     context: () => 'Today is Tuesday.',
     changed: vi.fn(),
   }
@@ -157,11 +166,111 @@ describe('asking', () => {
   })
 })
 
-describe('a question from a button', () => {
-  it('opens the agent and runs at once when a model is known', async () => {
+describe('what is open', () => {
+  it('is what the page says it is, until that page is left', () => {
+    const { session } = setUp([])
+    const leave = session.setAbout(WREN)
+    expect(subjectNow(session.state())).toBe(WREN)
+    leave()
+    expect(subjectNow(session.state())).toBeNull()
+  })
+
+  it('is what was opened last, also when the page before says goodbye after that', () => {
+    const { session } = setUp([])
+    const leave = session.setAbout(WREN)
+    session.setAbout(TASK)
+    leave()
+    expect(subjectNow(session.state())).toBe(TASK)
+  })
+
+  it('can be taken away, and stays away when it is opened again', () => {
+    const { session } = setUp([])
+    const leave = session.setAbout(WREN)
+    session.dropAbout()
+    expect(subjectNow(session.state())).toBeNull()
+    leave()
+    session.setAbout(TASK)
+    expect(subjectNow(session.state())).toBe(TASK)
+    session.setAbout({ ...WREN, kind: 'check' })
+    expect(subjectNow(session.state())).toBeNull()
+  })
+})
+
+describe('a question that is offered', () => {
+  it('opens the agent and sends nothing before it is pressed', async () => {
+    const { asked, session } = setUp([key('a', { isDefault: true, defaultModel: 'm1' })])
+    await session.loadKeys()
+    session.setAbout(TASK)
+    session.offer()
+    const question = offeredNow(session.state(), false)
+    expect(session.state().open).toBe(true)
+    expect(question).toEqual(readyQuestion(TASK))
+    expect(asked).toEqual([])
+    await session.askReady(question!)
+    expect(asked[0]?.messages).toEqual([
+      { role: 'user', ...readyQuestion(TASK), context: 'Today is Tuesday.' },
+    ])
+    expect(offeredNow(session.state(), false)).toBeNull()
+  })
+
+  it('goes on in the chat there is, and leaves what is being typed', async () => {
+    const { asked, session } = setUp([key('a', { isDefault: true, defaultModel: 'm1' })])
+    await session.loadKeys()
+    await session.ask('Something else')
+    session.setDraft('Half a')
+    session.setAbout(TASK)
+    session.offer()
+    await session.askReady(readyQuestion(TASK))
+    expect(asked[1]?.messages).toHaveLength(3)
+    expect(session.state().draft).toBe('Half a')
+  })
+
+  it('takes back what had been taken away, and nothing else', () => {
+    const { session } = setUp([])
+    session.setAbout(WREN)
+    session.dropAbout()
+    session.setAbout(TASK)
+    session.offer()
+    session.setAbout(WREN)
+    expect(subjectNow(session.state())).toBeNull()
+    session.offer()
+    expect(subjectNow(session.state())).toBe(WREN)
+  })
+
+  it('shows beside what it is about, and on the agent’s own page', () => {
+    const { session } = setUp([])
+    const leave = session.setAbout(TASK)
+    session.offer()
+    const now = (onItsPage: boolean) => offeredNow(session.state(), onItsPage)?.label
+    expect(now(false)).toBe('Look into Hang an example door')
+    leave()
+    expect(now(false)).toBeUndefined()
+    expect(now(true)).toBe('Look into Hang an example door')
+    session.setAbout(WREN)
+    expect(now(false)).toBeUndefined()
+  })
+
+  it('goes with what it is about, with a new chat and with another question', async () => {
+    const { session } = setUp([key('a', { isDefault: true, defaultModel: 'm1' })])
+    await session.loadKeys()
+    session.setAbout(TASK)
+    session.offer()
+    session.dropAbout()
+    expect(session.state().offered).toBeNull()
+    session.offer()
+    session.newChat()
+    expect(session.state().offered).toBeNull()
+    session.offer()
+    await session.ask('Something else')
+    expect(session.state().offered).toBeNull()
+  })
+})
+
+describe('a question that is asked at once', () => {
+  it('opens the agent and runs when a model is known', async () => {
     const { asked, session } = setUp([key('a', { isDefault: true, defaultModel: 'm1' })])
     await session.analyse(QUESTION)
-    expect(session.state()).toMatchObject({ open: true, queued: null })
+    expect(session.state()).toMatchObject({ open: true, offered: null })
     expect(asked[0]?.messages).toEqual([
       { role: 'user', text: 'Review u1.', label: QUESTION.label, context: 'Today is Tuesday.' },
     ])
@@ -175,32 +284,67 @@ describe('a question from a button', () => {
     expect(asked[1]?.messages).toHaveLength(1)
   })
 
-  it('waits for a model when none is known, and starts when told to', async () => {
+  it('is offered while no model is known, and asked when it is pressed', async () => {
     const { asked, session } = setUp([key('a', { isDefault: true })])
     await session.analyse(QUESTION)
-    expect(session.state()).toMatchObject({ open: true, queued: QUESTION })
+    expect(session.state().open).toBe(true)
+    expect(offeredNow(session.state(), false)).toBe(QUESTION)
+    await session.askReady(QUESTION)
+    expect(offeredNow(session.state(), false)).toBe(QUESTION)
     session.pickModel('m1')
     expect(asked).toEqual([])
-    await session.startQueued()
+    await session.askReady(QUESTION)
     expect(asked).toHaveLength(1)
-    expect(session.state().queued).toBeNull()
+    expect(session.state().offered).toBeNull()
   })
 
-  it('waits when there is no key yet', async () => {
+  it('is offered when there is no key yet', async () => {
     const { asked, session } = setUp([])
     await session.analyse(QUESTION)
-    expect(session.state()).toMatchObject({ open: true, queued: QUESTION, keys: [] })
+    expect(session.state()).toMatchObject({ open: true, keys: [] })
+    expect(offeredNow(session.state(), false)).toBe(QUESTION)
     expect(asked).toEqual([])
   })
 
-  it('is dropped by a new chat and by another message', async () => {
-    const { session } = setUp([key('a', { isDefault: true })])
+  it('is not asked when it was taken away while the keys loaded', async () => {
+    const { asked, needs, session } = setUp([])
+    let answer: (keys: LlmKey[]) => void = () => {}
+    needs.loadKeys.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    session.setAbout(WREN)
+    const asking = session.analyse(QUESTION)
+    session.dropAbout()
+    answer([key('a', { isDefault: true, defaultModel: 'm1' })])
+    await asking
+    expect(asked).toEqual([])
+  })
+
+  it('waits while a change is being made, so its result is not lost', async () => {
+    const { asked, needs, session } = setUp([
+      key('a', { isDefault: true, defaultModel: 'm1' }),
+    ])
+    const call = { id: 'c1', name: 'set_user_disabled', args: {} }
+    needs.ask.mockResolvedValueOnce({
+      message: {
+        role: 'assistant',
+        provider: LlmProvider.Openai,
+        raw: [],
+        text: '',
+        calls: [call],
+      },
+      results: [],
+      waiting: [{ call, title: 'x', danger: true, targets: [] }],
+      stop: 'tools',
+    })
+    let made: (result: ToolResult) => void = () => {}
+    needs.makeChange.mockReturnValueOnce(new Promise((resolve) => (made = resolve)))
+    await session.loadKeys()
+    await session.ask('Disable them')
+    const confirming = session.chat.confirm('c1')
     await session.analyse(QUESTION)
-    session.newChat()
-    expect(session.state().queued).toBeNull()
-    await session.analyse(QUESTION)
-    session.pickModel('m1')
-    await session.ask('Something else')
-    expect(session.state().queued).toBeNull()
+    expect(offeredNow(session.state(), false)).toBe(QUESTION)
+    made({ id: 'c1', name: call.name, text: '{}', isError: false })
+    await confirming
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.messages).toHaveLength(3)
   })
 })

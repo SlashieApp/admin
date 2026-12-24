@@ -1762,19 +1762,6 @@ button.find-row {
   background: var(--brand-pressed);
 }
 
-/* Words only, for the way out beside a button that does something. */
-.btn-ghost,
-.btn-ghost:hover {
-  border-color: transparent;
-  background: transparent;
-}
-
-@media (hover: hover) {
-  .btn-ghost:hover {
-    background: var(--bg-muted);
-  }
-}
-
 .btn-danger {
   border-color: var(--danger-line);
   color: var(--danger);
@@ -1866,7 +1853,7 @@ button.find-row {
 @media (any-pointer: coarse) {
   .table-link,
   .inline-link,
-  .agent-answer a {
+  .agent-picks .link-button {
     position: relative;
     margin: -14px -4px;
     padding: 14px 4px;
@@ -5793,11 +5780,16 @@ path.visits-now {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
+  /* For a window too short for the chat: far zoomed in, all of it scrolls. */
+  overflow: hidden auto;
   background: var(--bg-elev);
   animation: agent-in 240ms var(--ease);
+}
+
+.agent-drawer > .agent {
+  min-height: 15rem;
 }
 
 @keyframes agent-in {
@@ -5820,6 +5812,7 @@ path.visits-now {
   .agent-drawer {
     left: auto;
     width: 25rem;
+    padding-left: 0;
     box-shadow: var(--floating);
   }
 }
@@ -5854,89 +5847,222 @@ path.visits-now {
 
 .agent-drawer-head {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+  padding: 12px 12px 12px 18px;
+  border-bottom: 1px solid var(--hair);
 }
 
 .agent-drawer-head h2 {
   margin-right: auto;
 }
 
-/* As high as the window, so the message box is always in reach. */
+/* As high as the window, so the field is always in reach. */
 .agent-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   height: calc(100vh - var(--bar) - 16px);
   height: calc(100dvh - var(--bar) - var(--kb, 0px) - 16px);
   min-height: 20rem;
   margin-bottom: calc(16px - var(--foot));
 }
 
-.agent {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 12px;
+/* The keyboard leaves a phone on its side less than that. */
+[data-keyboard] :is(.agent-page, .agent-drawer > .agent) {
   min-height: 0;
 }
 
-.agent-page .agent {
-  width: min(100%, 47.5rem);
-  margin-inline: auto;
+.agent {
+  --edge: 0px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.agent-picker {
+/* The card is as wide as the page, and the chat in it no wider than a text. */
+.agent-page > .agent {
+  --edge: calc((100% - 45rem) / 2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.agent-picks {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  flex: none;
+  /* The longer of the two names gets more of the room. */
+  grid-template-columns: repeat(2, minmax(0, auto));
+  gap: 8px;
+  padding: 10px max(14px, var(--edge));
+  border-bottom: 1px solid var(--hair);
 }
 
-/* The chat lies on the page itself, so the only box in it is a question to the admin. */
+.agent-page .agent-picks {
+  padding-top: 14px;
+  border-bottom: 0;
+}
+
+.agent-picks > p {
+  grid-column: 1 / -1;
+}
+
+.agent-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--h);
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: border-color 120ms var(--ease);
+}
+
+@media (hover: hover) {
+  .agent-pick:hover {
+    border-color: var(--line-hover);
+  }
+}
+
+.agent-pick:has(select:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-pick.is-bone {
+  border-color: transparent;
+  background: var(--bg-muted);
+}
+
+.agent-pick > .cut {
+  flex: 1 1 auto;
+}
+
+.agent-pick > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.agent-pick > select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font: 400 var(--field-text) / 1.25rem var(--font);
+  cursor: pointer;
+}
+
+.agent-pick.is-typed {
+  padding-right: 0;
+}
+
+.agent-pick > input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: var(--h);
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 400 var(--field-text) / 1.25rem var(--font);
+}
+
+.agent-pick > button,
+.agent-tag > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--h);
+  height: var(--h);
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  outline-offset: -2px;
+}
+
+/* The fields of the chat have a box: a message is written in one, as in the product. */
+.agent-pick:has(input:focus),
+.agent-composer:has(textarea:focus) {
+  border-color: var(--link);
+  box-shadow: 0 0 0 1px var(--link);
+  /* Not drawn, except where the system draws its own colours and no shadows. */
+  outline: 2px solid transparent;
+}
+
+.agent-pick > input::placeholder,
+.agent-composer > textarea::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+
 .agent-log {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  padding: 8px 0 16px;
+  padding: 18px max(18px, var(--edge)) 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  outline-offset: -3px;
 }
 
 /* A flex column would squash what is in it before it scrolls. */
 .agent-log > * {
   flex: none;
-  scroll-margin: 16px;
 }
 
-.agent-welcome ul {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+.agent-asks {
+  display: grid;
+  justify-items: start;
   gap: 8px;
-  margin: 16px 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.agent-welcome .btn {
+/* A long question takes two lines. */
+button.agent-ask {
+  padding: 6px 14px;
   border-radius: 22px;
+  line-height: 1.25rem;
   text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.agent-ask[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.agent-last {
+  align-self: flex-start;
+  min-height: 1.5rem;
 }
 
 .agent-question {
-  align-self: flex-end;
+  width: fit-content;
   max-width: 85%;
+  margin-left: auto;
   padding: 9px 14px;
   border-radius: 16px 16px 4px;
   background: var(--bg-muted);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.agent-page .agent-question {
-  background: var(--line);
 }
 
 .agent-answer {
@@ -5964,10 +6090,10 @@ path.visits-now {
 
 .agent-answer :is(h1, h2, h3, h4) {
   margin: 20px 0 4px;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.375rem;
+  line-height: 1.25rem;
 }
 
 .agent-answer a {
@@ -6010,24 +6136,28 @@ path.visits-now {
   color: var(--subtle);
 }
 
-.agent-thinking {
+.agent-busy {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 1.75rem;
   color: var(--muted);
+  font-size: 0.8125rem;
 }
 
-.agent-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--focus);
-  animation: agent-pulse 1.2s ease-in-out infinite;
+.agent-ring {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--focus);
+  border-radius: 50%;
+  animation: agent-turn 900ms linear infinite;
 }
 
-@keyframes agent-pulse {
-  50% {
-    opacity: 0.25;
+@keyframes agent-turn {
+  to {
+    rotate: 1turn;
   }
 }
 
@@ -6035,8 +6165,22 @@ path.visits-now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  font-size: 0.8125rem;
+}
+
+.agent-stopped.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.agent-stopped > p {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* One line for each thing the agent did. What exactly is folded away. */
@@ -6045,11 +6189,16 @@ path.visits-now {
   font-size: 0.8125rem;
 }
 
-.agent-tool summary {
+/* A row of them is one thing to skim. */
+.agent-tool + .agent-tool {
+  margin-top: -8px;
+}
+
+.agent-tool > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 2rem;
+  min-height: 1.75rem;
   cursor: pointer;
   list-style: none;
 }
@@ -6058,27 +6207,83 @@ path.visits-now {
   display: none;
 }
 
-.agent-tool summary svg {
+.agent-tool svg {
   flex: none;
 }
 
+.agent-tool .is-ok {
+  color: var(--ok);
+}
+
+.agent-tool .is-bad {
+  color: var(--danger);
+}
+
+.agent-tool-more {
+  transition: rotate 160ms var(--ease);
+}
+
+.agent-tool[open] .agent-tool-more {
+  rotate: 180deg;
+}
+
 @media (hover: hover) {
-  .agent-tool summary:hover span:not(.pill) {
+  .agent-tool > summary:hover {
+    color: var(--text);
+  }
+}
+
+.agent-tool-details {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 6px 24px;
+}
+
+.agent-rows {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.agent-rows > div {
+  display: contents;
+}
+
+.agent-rows dt {
+  min-width: 5rem;
+  color: var(--subtle);
+}
+
+.agent-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-data > summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 1.5rem;
+  color: var(--link);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+@media (hover: hover) {
+  .agent-data > summary:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
 }
 
-.agent-tool-details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 4px 0 8px 22px;
-}
-
-.agent-tool-details pre {
+.agent-data > pre {
   max-height: 13.75rem;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 10px 12px;
   overflow: auto;
   border-radius: 8px;
@@ -6090,42 +6295,21 @@ path.visits-now {
   white-space: pre-wrap;
 }
 
-.agent-args {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-}
-
-.agent-args div {
-  display: grid;
-  grid-template-columns: 7.25rem minmax(0, 1fr);
-  gap: 16px;
-}
-
-.agent-args dt {
-  color: var(--muted);
-}
-
-.agent-args dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 /* A question to the admin. Nothing happens until it is answered. */
 .agent-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  gap: 10px;
   padding: 16px;
   border: 1px solid var(--text);
   border-radius: var(--radius);
-  background: var(--bg-elev);
 }
 
-.agent-card-targets {
-  display: flex;
-  flex-direction: column;
+.agent-card h3 {
+  font-size: 1rem;
+}
+
+.agent-targets {
+  display: grid;
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -6133,62 +6317,196 @@ path.visits-now {
   overflow-wrap: anywhere;
 }
 
-.agent-composer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.agent-because {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.agent-card > p {
+  text-wrap: pretty;
+}
+
+.agent-card .confirm-actions {
+  margin-top: 4px;
+}
+
+.agent-foot {
+  flex: none;
+  padding: 8px max(14px, var(--edge)) max(14px, env(safe-area-inset-bottom));
+}
+
+.agent-page .agent-foot {
+  padding-bottom: 14px;
+}
+
+[data-keyboard] .agent-foot {
+  padding-bottom: 8px;
+}
+
+.agent-about {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-items: end;
+  padding-bottom: 10px;
 }
 
-/* The one field with a box: a message is written in a rounded one, as in the product. */
-.agent-composer .textarea {
-  min-height: var(--h);
-  max-height: 10rem;
-  padding: 7px 16px;
+/* What goes along with a question. */
+.agent-tag {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding-left: 12px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.agent-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 5px 5px 16px;
   border: 1px solid var(--line-strong);
-  border-radius: 22px;
+  border-radius: calc(var(--h) / 2 + 6px);
   background: var(--bg-elev);
-  resize: none;
-}
-
-@media (any-pointer: coarse) {
-  .agent-composer .textarea {
-    padding-block: 11px;
-  }
-}
-
-/* A browser that cannot grow the box with the words gets two lines from the start. */
-@supports not (field-sizing: content) {
-  .agent-composer .textarea {
-    min-height: 4rem;
-  }
 }
 
 @media (hover: hover) {
-  .agent-composer .textarea:hover {
+  .agent-composer:hover {
     border-color: var(--line-hover);
   }
 }
 
-.agent-composer .textarea:focus-visible {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 1px var(--focus);
+.agent-composer > textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--h);
+  max-height: 10rem;
+  padding: calc((var(--h) - 1.25rem) / 2) 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 400 var(--field-text) / 1.25rem var(--font);
+  resize: none;
+  /* Grows with what is typed, where the browser can. */
+  field-sizing: content;
 }
 
-.agent-send {
-  width: var(--h);
-  padding: 0;
+/* Elsewhere it has two lines from the start. */
+@supports not (field-sizing: content) {
+  .agent-composer > textarea {
+    min-height: 4rem;
+  }
 }
 
-.agent-new {
-  justify-self: start;
-  min-height: 1.5rem;
+/* Green once there is something to send. */
+.agent-composer > [type='submit']:not(:disabled) {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.agent-composer > [type='submit']:not(:disabled):active {
+  background: var(--brand-pressed);
+}
+
+.agent-composer > [type='submit']:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .agent-composer > [type='submit']:not(:disabled):hover {
+    background: var(--brand-hover);
+  }
 }
 
 @media (any-pointer: coarse) {
-  .agent-tool summary,
-  .agent-new {
+  .agent-tool > summary,
+  .agent-data > summary,
+  .agent-last {
     min-height: var(--h);
+  }
+
+  /*
+   * Links on lines this close to each other cannot have 44 as well: the one below
+   * would lie over the one above. Each has all of its line.
+   */
+  .agent-answer {
+    line-height: 1.5rem;
+  }
+
+  .agent-answer li + li {
+    margin-top: 4px;
+  }
+
+  .agent-answer a {
+    position: relative;
+    margin-inline: -4px;
+    padding: 3px 4px;
+  }
+
+  /* What a finger presses here does not reach over the chat below. */
+  .agent-picks > p {
+    padding-bottom: 8px;
+  }
+
+  /* On a card they are a list, and that has the room. */
+  .agent-targets {
+    gap: 0;
+    margin-block: -13px;
+  }
+
+  .agent-targets > li {
+    padding-block: 13px;
+  }
+
+  /* Not over the line that opens and folds these. */
+  .agent-tool-details > .agent-targets {
+    margin-top: -4px;
+  }
+}
+
+/* A short window: every line goes to the chat, and to the field while one types. */
+@media (height < 34em) {
+  .agent-page {
+    gap: 8px;
+  }
+
+  .agent-drawer-head {
+    padding-block: 4px;
+  }
+
+  .agent-picks,
+  .agent-page .agent-picks {
+    padding-block: 6px;
+  }
+
+  .agent-log {
+    padding-block: 10px 8px;
+  }
+
+  .agent-about {
+    padding-bottom: 6px;
+  }
+
+  .agent-foot,
+  .agent-page .agent-foot {
+    padding-block: 4px 8px;
+  }
+
+  [data-keyboard] .agent-picks {
+    display: none;
+  }
+}
+
+/* A phone on its side, with its keyboard open: only the chat and the field. */
+@media (height < 26em) {
+  [data-keyboard] :is(.agent-drawer-head, .agent-page > .head) {
+    display: none;
   }
 }
 
@@ -6251,8 +6569,16 @@ path.visits-now {
 
   .layer-panel,
   .agent-drawer,
+  .agent-question,
+  .agent-stopped,
+  .agent-tag,
   .notice {
     border: 1px solid CanvasText;
+  }
+
+  .agent-ring {
+    border-color: GrayText;
+    border-top-color: Highlight;
   }
 }
 
@@ -6271,11 +6597,20 @@ path.visits-now {
     --foot: 0px;
   }
 
+  /* What lies over the page and dims it would leave every sheet blank. */
+  .shell[data-agent='over']::after,
+  .layer[open],
   .menu,
   .bar,
   .head .round,
   .head-tools,
   .agent-drawer,
+  .agent-page > .head > .btn,
+  .agent-picks,
+  .agent-foot,
+  .agent-tool-more,
+  .agent-data:not([open]),
+  .agent-card .confirm-actions,
   .notice-region,
   .filters,
   .table-pager-controls,
@@ -6316,5 +6651,29 @@ path.visits-now {
   .home-visits [role='region'] {
     max-height: none;
     overflow: visible;
+  }
+
+  .agent-page,
+  .agent-page > .agent,
+  .agent-log {
+    display: block;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+  }
+
+  .agent-page > .agent,
+  .agent-log > * + * {
+    margin-top: 12px;
+  }
+
+  .agent-data > pre {
+    max-height: none;
+    padding-inline: 0;
+  }
+
+  .agent-question {
+    border: 1px solid var(--line-strong);
   }
 }

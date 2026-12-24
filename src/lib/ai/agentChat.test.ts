@@ -18,11 +18,12 @@ const change = (id: string): ToolCall => ({
   args: { id: 'u1', disabled: true },
 })
 const found = (id: string): ToolResult => ({ id, name: 'get_user', text: '{}', isError: false })
+const WREN = { label: 'Wren Example', href: '/users/u1' }
 const card = (call: ToolCall): WaitingCall => ({
   call,
   title: 'Disable or re-enable a user',
   danger: true,
-  targets: [],
+  targets: [WREN],
 })
 
 function says(text: string, calls: ToolCall[] = []): AssistantMessage {
@@ -138,9 +139,10 @@ describe('a change', () => {
     expect(makeChange).toHaveBeenCalledWith(change('b'))
     expect(changed).toHaveBeenCalledTimes(1)
     expect(asked).toHaveLength(2)
+    // Who it was about stays with it: the card is gone.
     expect(asked[1]?.messages.at(-1)).toMatchObject({
       role: 'tools',
-      results: [{ id: 'b', isError: false }],
+      results: [{ id: 'b', isError: false, targets: [WREN] }],
     })
     expect(chat.state().waiting).toEqual([])
   })
@@ -159,6 +161,7 @@ describe('a change', () => {
           name: 'set_user_disabled',
           text: 'The admin declined this. Nothing was changed.',
           isError: true,
+          targets: [WREN],
           declined: true,
         },
       ],
@@ -282,7 +285,35 @@ describe('when it does not go to plan', () => {
       busy: null,
       error: null,
       notice: null,
+      hasLast: true,
     })
+  })
+
+  it('brings back the chat before, until something is asked in the new one', async () => {
+    const { chat } = setUp(done('First.'), done('Second.'))
+    await chat.send({ text: 'One' })
+    const before = chat.state()
+    chat.restart()
+    expect(chat.state()).toMatchObject({ messages: [], hasLast: true })
+    // Pressed twice, there is still one to bring back.
+    chat.restart()
+    chat.bringBack()
+    expect(chat.state()).toEqual(before)
+    chat.restart()
+    await chat.send({ text: 'Two' })
+    expect(chat.state().hasLast).toBe(false)
+    chat.bringBack()
+    expect(chat.state().messages).toHaveLength(2)
+    expect(chat.state().messages[0]).toMatchObject({ text: 'Two' })
+  })
+
+  it('brings back a chat that was thinking as one that was stopped', async () => {
+    const { chat } = setUp(() => new Promise<ChatReply>(() => {}))
+    void chat.send({ text: 'One' })
+    chat.restart()
+    chat.bringBack()
+    expect(chat.state()).toMatchObject({ busy: null, notice: 'stopped', hasLast: false })
+    expect(chat.state().messages).toHaveLength(1)
   })
 
   it('does not restart in the middle of a change', async () => {

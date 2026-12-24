@@ -30,8 +30,7 @@ import { TaskEditForm } from '@/components/TaskEditForm'
 import { TaskPhotos } from '@/components/TaskPhotos'
 import { TimeLine } from '@/components/TimeLine'
 import { UndoNotice } from '@/components/UndoNotice'
-import { useAgent } from '@/lib/ai/agent'
-import { analyseTask } from '@/lib/ai/questions'
+import { useAgent, useAskAbout } from '@/lib/ai/agent'
 import {
   activityFromDossier,
   countWords,
@@ -150,6 +149,7 @@ function TaskPage({
   const [editing, setEditing] = useState(opensForm)
   const [asks, setAsks] = useState(false)
   const [suspending, setSuspending] = useState(false)
+  useAskAbout({ kind: 'task', id, name: title })
 
   const bySlashie = isSuspendedBySlashie(task.suspension)
   const byPoster = Boolean(task.suspension?.posterSuspended)
@@ -185,7 +185,7 @@ function TaskPage({
     {
       label: 'Ask AI about this task',
       icon: Sparkles,
-      onChoose: () => void session.analyse(analyseTask({ id, title })),
+      onChoose: session.offer,
     },
     {
       label: 'Copy task id',

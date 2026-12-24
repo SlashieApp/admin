@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -19,6 +20,7 @@ import {
 } from './agentSession'
 import { chatContext } from './context'
 import { fetchLlmKeys } from './llmKeysApi'
+import { openNow, type AgentSubject } from './subject'
 
 const AgentContext = createContext<AgentSession | null>(null)
 
@@ -31,7 +33,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       loadModels,
       ask: askAgent,
       makeChange,
-      context: () => chatContext(window.location.pathname, new Date()),
+      context: (state) =>
+        chatContext(openNow(state, window.location.pathname), new Date()),
       changed: refresh,
     }),
   )
@@ -49,12 +52,33 @@ export function useAgentState(): AgentSessionState {
   return useSyncExternalStore(subscribe, state, state)
 }
 
+/** Its drawer. Not `useAgentState`, or the frame would follow each letter typed. */
+export function useIsAgentOpen(): boolean {
+  const { subscribe, state } = useAgent()
+  const isOpen = () => state().open
+  return useSyncExternalStore(subscribe, isOpen, isOpen)
+}
+
 /**
  * Goes up with every change the agent made. A page puts it in the effect that
  * loads its data, so it never shows old data beside the chat.
  */
 export function useAgentChanges(): number {
-  return useAgentState().changes
+  const { subscribe, state } = useAgent()
+  const changes = () => state().changes
+  return useSyncExternalStore(subscribe, changes, changes)
+}
+
+/**
+ * For what an admin can ask about: a page or an open item says what it is.
+ * While it is on the page, a question goes along with its id, and Ask AI shows
+ * that it does.
+ */
+export function useAskAbout(subject: AgentSubject) {
+  const session = useAgent()
+  // Made anew each time the page is drawn, so it is known by what is in it.
+  const known = JSON.stringify(subject)
+  useEffect(() => session.setAbout(JSON.parse(known)), [known, session])
 }
 
 export function useAgentChat(): AgentChatState {

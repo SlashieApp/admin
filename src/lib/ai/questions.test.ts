@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { ADMIN_MCP_TOOLS } from '@/server/mcp/tools'
 
-import { chatContext } from './context'
 import {
   analyseFeedback,
   analyseReport,
@@ -21,22 +20,6 @@ function expectLookUpsOnly(question: AgentQuestion, atLeast: number) {
     expect(lookups.map((tool) => tool.name)).toContain(name)
   }
 }
-
-describe('chatContext', () => {
-  const now = new Date('2026-12-22T23:30:00Z')
-
-  it('tells the model the day in the UK and the page the admin has open', () => {
-    expect(chatContext('/users/u1', now)).toBe(
-      'Today is Tuesday 22 December 2026. The admin has /users/u1 open in the panel.',
-    )
-  })
-
-  it('leaves the agent’s own page out', () => {
-    expect(chatContext('/ai', now)).toBe('Today is Tuesday 22 December 2026.')
-    // The chat can be open beside its keys.
-    expect(chatContext('/ai/keys', now)).toContain('/ai/keys')
-  })
-})
 
 describe('analyseWorkerApplication', () => {
   const question = analyseWorkerApplication({ id: 'u1', name: 'Wren Example' })

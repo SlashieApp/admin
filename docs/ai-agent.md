@@ -1,4 +1,4 @@
-# AI agent
+# Ask AI, the panel's AI agent
 
 The AI agent inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)). An admin asks it something, it looks things up with the [admin MCP](admin-mcp.md)'s own tools, and it changes nothing without a click. It runs on the admins' own keys from AI providers.
 
@@ -11,18 +11,26 @@ Two kinds of key, do not mix them up:
 
 ## Where it is
 
-- **Ask AI** in the menu (the sparkle in the header on a phone) opens the agent in a drawer beside any page. `/ai` shows the same chat with a page to itself.
-- **Analyse with AI** is a button for any page: `src/components/ai/AnalyseWithAi.tsx` takes a question from `src/lib/ai/questions.ts`, opens the agent and asks it in a new chat. The first one is **Analyse worker application** on a worker's `/users/[id]`: profile, categories and skills, right to work and tax details, quotes, jobs, reviews, reports and feedback, answered under In short, Completeness, Red flags and anomalies, Questions to ask, and Recommended next step.
+- **Ask AI** in the menu (the sparkle in the header on a phone) opens the agent in a drawer: beside the page from 72em, over it below that. `/ai` shows the same chat with a page to itself.
 - The key and the model are picked above the chat and can change in the middle of it.
+- **New chat** keeps the one before until something is asked: **Back to the last chat**.
 
-To add another button, write the question in `questions.ts` (what to look up, the headings to answer under) and put `<AnalyseWithAi question={…}>` on the page.
+## What is open, and the questions that are ready
+
+- **It says what is open.** A person, a task, and an open report, check or feedback message in the Inbox say what they are with `useAskAbout` (`src/lib/ai/agent.tsx`). Above the field stands "About this task: …", and with a question its id goes along, never its name. On any other page the page's address goes along.
+- **The x takes it away.** Then only the day goes along with a question, not the address either, until one opens something else or asks about it again. On `/ai` nothing is open, so there it is always only the day (`openNow` in `src/lib/ai/subject.ts`).
+- **A question is ready for each of them** (`src/lib/ai/questions.ts`): what to look up, and the headings to answer under. In a new chat it is the first of the questions one can press. **Ask AI about this**, **about them** or **about this task**, in the menu with three dots, opens the agent with it (`session.offer()`). Nothing is sent before it is pressed.
+- **Analyse worker application** on a worker's `/users/[id]` asks at once, in a new chat (`session.analyse()`): profile, categories and skills, right to work and tax details, quotes, jobs, reviews, reports and feedback, answered under In short, Completeness, Red flags and anomalies, Questions to ask, and Recommended next step.
+
+For something new to ask about: write its question in `questions.ts`, give it a kind in `subject.ts` (its page, its words, its question, and what the model is told is open), and put `useAskAbout({ kind, id, name })` on its page.
 
 ## Looking up and changing
 
-- **A tool that only reads runs by itself** (`readOnlyHint` in `src/server/mcp/tools.ts`). Each lookup is a line in the chat, with what was asked and what came back when it is opened.
+- **A tool that only reads runs by itself** (`readOnlyHint` in `src/server/mcp/tools.ts`). Each lookup is a line in the chat. Opened, it says what was asked for and what was found, and all of the data is one fold further.
 - **Every other tool waits.** The chat shows a card with what would change, for whom, and every value it would send. It runs only on **Confirm**. **Don't do it**, or writing something else, tells the model no. This covers every write tool, also the ones an outside assistant may run without asking.
 - **The model cannot confirm.** `confirm` is taken out of the tools it is given and out of what it sends, and is added on the server after the click (`src/server/ai/agentTools.ts`). A new tool in the MCP is in the agent at once, and waits unless it is marked read only.
 - **Names on a card are looked up**, never the model's word for them.
+- An answered card becomes a line, which keeps who it was about, every value and the result.
 - The words on lines and cards are in `src/lib/ai/toolWords.ts`. A test fails when a tool has none.
 - After a change the page beside the chat loads again (`useAgentChanges`), and keeps what someone was typing in it.
 - After 12 steps without an answer the agent stops and asks to go on.

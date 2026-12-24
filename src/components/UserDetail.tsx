@@ -33,11 +33,8 @@ import { UndoNotice } from '@/components/UndoNotice'
 import { RightToWorkCard, WaitingCheck } from '@/components/WorkerRightToWork'
 import { proAction, ProCard, ProSheet } from '@/components/WorkerUnlimited'
 import { deletionNotice } from '@/lib/accountDeletion'
-import { useAgent } from '@/lib/ai/agent'
-import {
-  analysePerson,
-  analyseWorkerApplication,
-} from '@/lib/ai/questions'
+import { useAgent, useAskAbout } from '@/lib/ai/agent'
+import { analyseWorkerApplication } from '@/lib/ai/questions'
 import {
   countWords,
   displayName,
@@ -138,6 +135,7 @@ function PersonPage({
   const [sheet, setSheet] = useState<'edit' | 'pro' | null>(null)
   const [asks, setAsks] = useState<'disable' | 'end-pro' | null>(null)
   const [doing, setDoing] = useState<'disable' | 'end-pro' | null>(null)
+  useAskAbout({ kind: worker ? 'worker' : 'person', id, name })
 
   async function run(what: 'disable' | 'end-pro', act: () => Promise<string>) {
     setDoing(what)
@@ -188,16 +186,18 @@ function PersonPage({
       icon: Megaphone,
       href: `/announcements?to=${id}`,
     },
-    {
-      label: worker ? 'Analyse worker application' : 'Ask AI about them',
-      icon: Sparkles,
-      onChoose: () =>
-        void session.analyse(
-          worker
-            ? analyseWorkerApplication({ id, name })
-            : analysePerson({ id, name }),
-        ),
-    },
+    worker
+      ? {
+          label: 'Analyse worker application',
+          icon: Sparkles,
+          onChoose: () =>
+            void session.analyse(analyseWorkerApplication({ id, name })),
+        }
+      : {
+          label: 'Ask AI about them',
+          icon: Sparkles,
+          onChoose: session.offer,
+        },
     {
       label: 'Copy user id',
       icon: Copy,

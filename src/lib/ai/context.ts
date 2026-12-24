@@ -8,9 +8,9 @@ export const PROVIDER_KEYS_PATH = '/ai/keys'
 
 /**
  * What goes along with the admin's message, for the model only: the day in the
- * UK, and the page they have open, so "this worker" means something.
+ * UK, and what they have open (`openNow`), so "this worker" means something.
  */
-export function chatContext(pathname: string, now: Date): string {
+export function chatContext(open: string | null, now: Date): string {
   // Without the comma British dates put after the weekday in some places.
   const today = new Intl.DateTimeFormat('en-GB', {
     weekday: 'long',
@@ -21,9 +21,6 @@ export function chatContext(pathname: string, now: Date): string {
   })
     .format(now)
     .replace(',', '')
-  const page =
-    pathname === AGENT_PATH
-      ? ''
-      : ` The admin has ${pathname} open in the panel.`
+  const page = open ? ` The admin has ${open} open in the panel.` : ''
   return `Today is ${today}.${page}`
 }

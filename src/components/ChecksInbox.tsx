@@ -13,7 +13,6 @@ import {
   LoadedPart,
   useItemMenu,
 } from '@/components/InboxItem'
-import { analyseWorkerApplication } from '@/lib/ai/questions'
 import { displayName, inWords, shortDay, shortWhen } from '@/lib/dossier'
 import {
   itemSentAt,
@@ -67,17 +66,13 @@ export function CheckDetail({
   // A provider sends its own result, so there is nothing to record then.
   const record = panel.record?.direct ? null : panel.record
 
-  const menu = useItemMenu(
-    item,
-    analyseWorkerApplication({ id: row.id, name }),
-    [
-      {
-        label: `Write to ${name}`,
-        icon: Mail,
-        href: mailLink(row.email),
-      },
-    ],
-  )
+  const menu = useItemMenu(item, { kind: 'check', id: row.id, name }, [
+    {
+      label: `Write to ${name}`,
+      icon: Mail,
+      href: mailLink(row.email),
+    },
+  ])
 
   return (
     <>

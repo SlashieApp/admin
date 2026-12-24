@@ -22,6 +22,10 @@ export type ToolResult = {
   name: string
   text: string
   isError: boolean
+  /** What came of it in a few words, for the admin (`answerWords`). */
+  words?: string
+  /** Who or what a change was about, kept from its card. */
+  targets?: WaitingTarget[]
   /** The admin said no, or wrote something else instead of answering the card. */
   declined?: true
 }

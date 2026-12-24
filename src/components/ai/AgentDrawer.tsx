@@ -1,15 +1,16 @@
 'use client'
 
-import { X } from 'lucide-react'
+import { Maximize2, Sparkles, SquarePen, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 
-import { useAgent } from '@/lib/ai/agent'
+import { useAgent, useAgentChat } from '@/lib/ai/agent'
 import { AGENT_PATH } from '@/lib/ai/context'
 import { backStep } from '@/lib/backStep'
 import { rememberFocus } from '@/lib/focusBack'
 import { PHONE } from '@/lib/frame'
+import { useKeptFocus } from '@/lib/useKeptFocus'
 import { useLayerLinks } from '@/lib/useLayerLinks'
 
 // Loaded when the agent is first opened, so no page pays for it before.
@@ -23,17 +24,20 @@ const AgentPanel = dynamic(() =>
  */
 export function AgentDrawer({ beside }: { beside: boolean }) {
   const session = useAgent()
-  const drawer = useRef<HTMLElement>(null)
+  const { messages, busy } = useAgentChat()
+  // "New chat" goes away once it is pressed.
+  const drawer = useKeptFocus<HTMLElement>()
   const onLink = useLayerLinks(session.close)
 
-  // Focus goes in when the drawer opens, and back to where it was after.
-  useEffect(() => {
+  // Focus goes in when the drawer opens, and back to where it was after. The
+  // panel's own effects come later, and may give it to something in here.
+  useLayoutEffect(() => {
     const box = drawer.current
     if (!box) return
     const giveBack = rememberFocus(box)
     box.focus()
     return giveBack
-  }, [])
+  }, [drawer])
 
   // Over the page it keeps the focus, and a phone's Back closes it.
   useEffect(() => {
@@ -41,7 +45,7 @@ export function AgentDrawer({ beside }: { beside: boolean }) {
     if (beside || !box) return
     if (!box.contains(document.activeElement)) box.focus()
     if (window.matchMedia(PHONE).matches) return backStep.cover(session.close)
-  }, [beside, session])
+  }, [beside, drawer, session])
 
   return (
     <aside
@@ -57,9 +61,25 @@ export function AgentDrawer({ beside }: { beside: boolean }) {
       onClickCapture={beside ? undefined : onLink}
     >
       <div className="agent-drawer-head">
+        <Sparkles size={18} aria-hidden />
         <h2>Ask AI</h2>
-        <Link href={AGENT_PATH} className="table-link">
-          Open as a page
+        {messages.length > 0 ? (
+          <button
+            type="button"
+            className="round"
+            aria-label="New chat"
+            aria-disabled={busy === 'changing' || undefined}
+            onClick={session.newChat}
+          >
+            <SquarePen size={18} aria-hidden />
+          </button>
+        ) : null}
+        <Link
+          href={AGENT_PATH}
+          className="round"
+          aria-label="Open Ask AI as a page"
+        >
+          <Maximize2 size={16} aria-hidden />
         </Link>
         <button
           type="button"
