@@ -87,8 +87,11 @@ function parsed(text: string): string {
   }
 }
 
-/** Pages of this panel that hold what an answer may point at. */
-const LINKABLE = /^\/(users|tasks|reports|feedback)(\/|$)/
+/**
+ * Pages of this panel that hold what an answer may point at. The API's prompt
+ * teaches the model the same ones.
+ */
+const LINKABLE = /^\/(users|tasks|inbox|feedback|reports|wiki|issues)(\/|$)/
 
 /**
  * The link if an answer may have it, else null. An answer can repeat what a

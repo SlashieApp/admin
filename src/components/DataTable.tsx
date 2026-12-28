@@ -54,7 +54,7 @@ export function DataTable<T>({
   footer,
 }: {
   /** Which list it is for the styles: they hold the widths of its columns. */
-  name: 'tasks' | 'people'
+  name: 'tasks' | 'people' | 'issues'
   label: string
   /** Null until the first answer. */
   rows: T[] | null

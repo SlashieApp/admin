@@ -36,12 +36,13 @@ export type InboxView = {
 }
 
 /**
- * Each tab has the address it had as a page of its own. They are all the same
- * page now, so going from one to the other asks nothing of the web server.
+ * Each tab has an address. They are all the same page, so going from one to the
+ * other asks nothing of the web server. `/reports` is another page: the
+ * progress of the work on Slashie.
  */
 export const INBOX_PATHS: Record<InboxTab, string> = {
   all: '/inbox',
-  reports: '/reports',
+  reports: '/inbox/reports',
   checks: '/checks',
   feedback: '/feedback',
 }

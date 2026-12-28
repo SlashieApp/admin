@@ -1,6 +1,12 @@
+import { getAuthToken } from '@/lib/authCookie'
+import { graphqlOrigin } from '@/lib/env'
+
 import type { ChatReply, ChatRequest, ModelChoice, ToolCall, ToolResult } from './chat'
 
-/** The panel's own server, which holds the keys while it works (`/api/ai`). */
+/**
+ * The agent is in Slashie's API (`/ai` there), which holds the providers' keys.
+ * The panel sends the admin's own sign-in with each question.
+ */
 
 const UNSURE =
   'No answer came back, so this may or may not have happened. Check before you try again.'
@@ -21,28 +27,29 @@ class AnswerError extends Error {
 }
 
 export function askAgent(request: ChatRequest, signal: AbortSignal): Promise<ChatReply> {
-  return call<ChatReply>('/api/ai/chat', { ...post(request), signal })
+  return call<ChatReply>('/ai/chat', { ...post(request), signal })
 }
 
 export async function loadModels(keyId: string): Promise<ModelChoice[]> {
-  const url = `/api/ai/models?key=${encodeURIComponent(keyId)}`
-  return (await call<{ models: ModelChoice[] }>(url)).models
+  const path = `/ai/models?key=${encodeURIComponent(keyId)}`
+  return (await call<{ models: ModelChoice[] }>(path)).models
 }
 
 /**
  * Makes one confirmed change. It never throws: whatever happened is a result
- * the admin and the model both read. Only a clear "no" from our server means
- * that nothing changed.
+ * the admin and the model both read. Only a clear "no" from the API means that
+ * nothing changed.
  */
 export async function makeChange(change: ToolCall): Promise<ToolResult> {
   try {
     const { result } = await call<{ result: ToolResult }>(
-      '/api/ai/confirm',
+      '/ai/confirm',
       post({ call: change }),
     )
     return result
   } catch (error) {
-    const turnedAway = error instanceof AnswerError && error.status < 500
+    const turnedAway =
+      error instanceof AnswerError && error.status >= 400 && error.status < 500
     return {
       id: change.id,
       name: change.name,
@@ -60,17 +67,35 @@ function post(body: unknown): RequestInit {
   }
 }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers)
+  headers.set('authorization', `Bearer ${getAuthToken() ?? ''}`)
   let response: Response
+  let text: string
   try {
-    response = await fetch(url, init)
+    response = await fetch(`${graphqlOrigin()}${path}`, { ...init, headers })
+    text = await response.text()
   } catch {
     throw new Error('No connection. Check it and try again.')
   }
-  if (response.ok) return (await response.json()) as T
-  const body = (await response.json().catch(() => null)) as { error?: string } | null
+  const body = parsed(text)
+  // An answer that takes long starts as a 200 before anyone knows how it ends,
+  // so a late error is known only by what it says.
+  if (response.ok && body && body.error === undefined) return body as T
   throw new AnswerError(
-    body?.error ?? HOST_WORDS[response.status] ?? 'Something went wrong. Try again.',
+    typeof body?.error === 'string'
+      ? body.error
+      : (HOST_WORDS[response.status] ?? 'Something went wrong. Try again.'),
     response.status,
   )
+}
+
+/** Null for anything that is not one of the API's own answers. */
+function parsed(text: string): { error?: unknown } | null {
+  try {
+    const body: unknown = JSON.parse(text)
+    return typeof body === 'object' ? body : null
+  } catch {
+    return null
+  }
 }

@@ -85,7 +85,7 @@ export type VisitDay = {
   day: string
   users: number
   /** Null where the month before was shorter. */
-  before: { day: string; users: number } | null
+  before?: { day: string; users: number } | null
 }
 
 /** "23 Dec" for `2026-12-23`, wherever it is read. */

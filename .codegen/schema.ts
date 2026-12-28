@@ -109,6 +109,21 @@ export type AdminAiKey = {
   revokedBy?: Maybe<Scalars['String']['output']>;
 };
 
+/** What someone did, or what was done with a task, in the last 30 days. */
+export type AdminAnalytics = {
+  configured: Scalars['Boolean']['output'];
+  counts: Array<AdminEventCount>;
+  error?: Maybe<Scalars['String']['output']>;
+  /** The last 40, newest first. */
+  events: Array<AdminAnalyticsEvent>;
+};
+
+export type AdminAnalyticsEvent = {
+  distinctId: Scalars['String']['output'];
+  event: Scalars['String']['output'];
+  timestamp: Scalars['String']['output'];
+};
+
 /**
  * Segments an admin may target. Unioned with explicit `userIds`. There is no
  * all-users value: omitting both targets is rejected.
@@ -178,6 +193,13 @@ export type AdminDeleteResult = {
   userIds: Array<Scalars['ID']['output']>;
 };
 
+export type AdminEventCount = {
+  count: Scalars['Int']['output'];
+  event: Scalars['String']['output'];
+  /** How many different people. */
+  users: Scalars['Int']['output'];
+};
+
 /**
  * Templated ops reply for a feedback row. Not sent automatically — copy and
  * personalise before sending.
@@ -200,6 +222,60 @@ export type AdminFeedbackSummary = {
   total: Scalars['Int']['output'];
 };
 
+export type AdminIssue = {
+  /** GitHub names. */
+  assignees: Array<Scalars['String']['output']>;
+  author?: Maybe<Scalars['String']['output']>;
+  closedAt?: Maybe<Scalars['DateTime']['output']>;
+  column: AdminIssueColumn;
+  comments: Scalars['Int']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  /** `repo#number`. */
+  id: Scalars['ID']['output'];
+  /** Closed as not planned: in `DONE`, but nobody did it. */
+  isNotPlanned: Scalars['Boolean']['output'];
+  /** Without the `status:` labels, which are the column. */
+  labels: Array<AdminIssueLabel>;
+  number: Scalars['Int']['output'];
+  repo: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type AdminIssueBoard = {
+  /** At most a minute old. */
+  fetchedAt: Scalars['DateTime']['output'];
+  /** True when a repository has more issues than are read (500). */
+  isCut: Scalars['Boolean']['output'];
+  /**
+   * Every open issue of every repository, and those closed in the last 30 days.
+   * Last changed first. Pull requests are left out.
+   */
+  issues: Array<AdminIssue>;
+  /** Every repository that was read, by name. */
+  repos: Array<Scalars['String']['output']>;
+};
+
+/**
+ * Where an issue stands, by its label: `status: in progress`, `status: blocked`
+ * or `status: in review`. An open issue without one is `TODO`, a closed one is
+ * `DONE`.
+ */
+export enum AdminIssueColumn {
+  Blocked = 'BLOCKED',
+  Done = 'DONE',
+  InProgress = 'IN_PROGRESS',
+  InReview = 'IN_REVIEW',
+  Todo = 'TODO'
+}
+
+export type AdminIssueLabel = {
+  /** Six hex digits, no `#`. */
+  color: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
 /**
  * An AI provider's API key for the agent in the admin panel (BE-174): Slashie's
  * own account at Anthropic, OpenAI and so on. Not an `AdminAiKey`, which lets
@@ -214,8 +290,8 @@ export type AdminLlmKey = {
   addedBy: Scalars['String']['output'];
   createdAt: Scalars['DateTime']['output'];
   /**
-   * The model a new chat starts with, by the provider's own name for it. Null:
-   * none chosen.
+   * The model a new chat starts with, by the provider's own name for it. An
+   * Anthropic key without one says Claude Sonnet. Null: none chosen.
    */
   defaultModel?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -229,15 +305,6 @@ export type AdminLlmKey = {
   provider: LlmProvider;
   /** When the key was last swapped for a new one (`adminReplaceLlmKey`). */
   replacedAt?: Maybe<Scalars['DateTime']['output']>;
-};
-
-export type AdminOpenLlmKeyPayload = {
-  /**
-   * The whole key. For the admin panel's server only; never send it to a
-   * browser and never log it.
-   */
-  key: Scalars['String']['output'];
-  llmKey: AdminLlmKey;
 };
 
 /**
@@ -341,6 +408,66 @@ export type AdminPro = {
   /** When it ends; null for no end. */
   until?: Maybe<Scalars['DateTime']['output']>;
 };
+
+export type AdminProgress = {
+  /** When it was read from GitHub. At most a minute old. */
+  fetchedAt: Scalars['DateTime']['output'];
+  /** Blocked first, then at risk, then by priority. */
+  reports: Array<AdminProgressReport>;
+};
+
+export type AdminProgressItem = {
+  /** Null for a line without a checkbox. */
+  done?: Maybe<Scalars['Boolean']['output']>;
+  /** Markdown on one line. Can hold `[[wikilinks]]`. */
+  text: Scalars['String']['output'];
+};
+
+export enum AdminProgressPriority {
+  High = 'HIGH',
+  Low = 'LOW',
+  Medium = 'MEDIUM'
+}
+
+/**
+ * One page of `06-Progress/` in the wiki. What the page leaves out is null or
+ * empty, never guessed.
+ */
+export type AdminProgressReport = {
+  blocked: Array<AdminProgressItem>;
+  /** Ticked boxes on the whole page, of `boxesTotal`. */
+  boxesDone: Scalars['Int']['output'];
+  boxesTotal: Scalars['Int']['output'];
+  domain?: Maybe<Scalars['String']['output']>;
+  doneLately: Array<AdminProgressItem>;
+  /**
+   * Not updated for 14 days or more, or no date on the page. False once the
+   * status is `DONE`.
+   */
+  isOld: Scalars['Boolean']['output'];
+  /** `YYYY-MM-DD`, as written on the page. */
+  lastUpdated?: Maybe<Scalars['String']['output']>;
+  next: Array<AdminProgressItem>;
+  now: Array<AdminProgressItem>;
+  owner?: Maybe<Scalars['String']['output']>;
+  /** Path in the wiki, for `adminWikiFile`. */
+  path: Scalars['String']['output'];
+  priority?: Maybe<AdminProgressPriority>;
+  status?: Maybe<AdminProgressStatus>;
+  summary?: Maybe<Scalars['String']['output']>;
+  tags: Array<Scalars['String']['output']>;
+  title: Scalars['String']['output'];
+  /** The page on GitHub. */
+  url: Scalars['String']['output'];
+};
+
+export enum AdminProgressStatus {
+  AtRisk = 'AT_RISK',
+  Blocked = 'BLOCKED',
+  Done = 'DONE',
+  OnTrack = 'ON_TRACK',
+  Paused = 'PAUSED'
+}
 
 /** One review as ops see it, hidden or not (BE-184). */
 export type AdminReview = {
@@ -576,6 +703,175 @@ export type AdminUpdateUserInput = {
   /** Display name (`User.profile.name`). */
   name?: InputMaybe<Scalars['String']['input']>;
   phoneVerified?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type AdminVisitDay = {
+  /** The day it is compared with. Null where the month before was shorter. */
+  before?: Maybe<AdminVisitors>;
+  day: Scalars['String']['output'];
+  users: Scalars['Int']['output'];
+};
+
+export type AdminVisitors = {
+  /** `YYYY-MM-DD`, a day in London. */
+  day: Scalars['String']['output'];
+  users: Scalars['Int']['output'];
+};
+
+export type AdminWebsiteStats = {
+  /** False when this server has no PostHog key. Then everything else is empty. */
+  configured: Scalars['Boolean']['output'];
+  /** Why PostHog did not answer, when it did not. */
+  error?: Maybe<Scalars['String']['output']>;
+  totals: Array<AdminEventCount>;
+  /** Every day of the period, oldest first. */
+  visitors: Array<AdminVisitDay>;
+};
+
+export type AdminWeeklyAnalysis = {
+  analysis?: Maybe<AdminWeeklyAnalysisResult>;
+  /**
+   * Why the last try failed: `ANTHROPIC_NOT_CONFIGURED`,
+   * `GITHUB_NOT_CONFIGURED`, `GITHUB_ACCESS_REFUSED`, `GITHUB_UNAVAILABLE`,
+   * `ANALYSIS_NOTHING_TO_READ` or `ANALYSIS_FAILED`.
+   */
+  error?: Maybe<Scalars['String']['output']>;
+  /** More than 7 days old, or none yet. */
+  isDue: Scalars['Boolean']['output'];
+  state: AdminWeeklyAnalysisState;
+};
+
+/** Written by AI from the progress pages. Advice to check, not a decision. */
+export type AdminWeeklyAnalysisResult = {
+  generatedAt: Scalars['DateTime']['output'];
+  /** The model that wrote it. */
+  model: Scalars['String']['output'];
+  /** Most important first, at most 5. */
+  priorities: Array<AdminWeeklyPriority>;
+  /** At most 5. */
+  risks: Array<AdminWeeklyRisk>;
+  summary: Scalars['String']['output'];
+};
+
+export enum AdminWeeklyAnalysisState {
+  /**
+   * The last try failed, see `error`. `analysis` is the one before, if there is
+   * one.
+   */
+  Failed = 'FAILED',
+  /** None has been written yet. */
+  None = 'NONE',
+  Ready = 'READY',
+  /** One is being written now. `analysis` is the one before, if there is one. */
+  Writing = 'WRITING'
+}
+
+export type AdminWeeklyPriority = {
+  /** The `domain` of the progress page it is about, when it is about one. */
+  domain?: Maybe<Scalars['String']['output']>;
+  nextStep: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+  why: Scalars['String']['output'];
+};
+
+export type AdminWeeklyRisk = {
+  domain?: Maybe<Scalars['String']['output']>;
+  title: Scalars['String']['output'];
+  why: Scalars['String']['output'];
+};
+
+export type AdminWikiEntry = {
+  path: Scalars['String']['output'];
+  /** In bytes. */
+  size: Scalars['Int']['output'];
+};
+
+export type AdminWikiFile = {
+  /** Obsidian Markdown, without the YAML block. */
+  body: Scalars['String']['output'];
+  path: Scalars['String']['output'];
+  properties: Array<AdminWikiProperty>;
+  repo: AdminWikiRepo;
+  title: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type AdminWikiMatch = {
+  /** Up to 3 lines that hold the words. */
+  excerpts: Array<Scalars['String']['output']>;
+  path: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+};
+
+/** One line of a page's YAML block. */
+export type AdminWikiProperty = {
+  name: Scalars['String']['output'];
+  values: Array<Scalars['String']['output']>;
+};
+
+/** A repository of notes that the API may read. */
+export enum AdminWikiRepo {
+  Marketing = 'MARKETING',
+  Wiki = 'WIKI'
+}
+
+export type AdminWikiTree = {
+  fetchedAt: Scalars['DateTime']['output'];
+  /** Every Markdown file, by path. */
+  files: Array<AdminWikiEntry>;
+  repo: AdminWikiRepo;
+  /** The repository on GitHub. */
+  url: Scalars['String']['output'];
+};
+
+export type AskAiAboutTaskInput = {
+  categories?: InputMaybe<Array<Scalars['String']['input']>>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  /** The last turns, oldest first. Only the newest 8 are read. */
+  history?: InputMaybe<Array<AskAiTurn>>;
+  language?: UserLanguage;
+  /** At most 1,000 characters. */
+  question: Scalars['String']['input'];
+  /** What is in the form now. */
+  title?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type AskAiAboutThreadInput = {
+  /** The last turns, oldest first. Only the newest 8 are read. */
+  history?: InputMaybe<Array<AskAiTurn>>;
+  language?: UserLanguage;
+  /** At most 1,000 characters. */
+  question: Scalars['String']['input'];
+  threadId: Scalars['ID']['input'];
+};
+
+export enum AskAiRole {
+  Ai = 'AI',
+  You = 'YOU'
+}
+
+export type AskAiTaskReply = {
+  /** A description to put in the form, when it wrote one. */
+  description?: Maybe<Scalars['String']['output']>;
+  /** Up to 3 things to ask next, in the person's own words. */
+  suggestions: Array<Scalars['String']['output']>;
+  text: Scalars['String']['output'];
+  /** A title to put in the form, when it wrote one. */
+  title?: Maybe<Scalars['String']['output']>;
+};
+
+export type AskAiThreadReply = {
+  /** A message to put in the message box, when it wrote one. Never sent by itself. */
+  message?: Maybe<Scalars['String']['output']>;
+  /** Up to 3 things to ask next, in the person's own words. */
+  suggestions: Array<Scalars['String']['output']>;
+  text: Scalars['String']['output'];
+};
+
+/** One turn of the conversation so far. The client keeps it; the API does not. */
+export type AskAiTurn = {
+  role: AskAiRole;
+  text: Scalars['String']['input'];
 };
 
 export type AskWorkerToQuotePayload = {
@@ -1075,15 +1371,6 @@ export type Mutation = {
   /** Ops soft-hide. Keeps the row. Does not add the author review-then-delete flag. */
   adminHideReview: Review;
   /**
-   * Hands the admin panel's server the key itself, to call the provider with
-   * (BE-174), and marks it as used. Needs an admin's sign-in and the header
-   * `x-admin-server-secret`; without that header it is `LLM_KEY_SERVER_ONLY`, so
-   * a browser that holds the same sign-in cannot read a key back. Other errors:
-   * `LLM_KEY_NOT_FOUND`, `LLM_KEY_STORAGE_UNAVAILABLE`, `LLM_KEY_UNREADABLE`
-   * (stored under an encryption key this server no longer has).
-   */
-  adminOpenLlmKey: AdminOpenLlmKeyPayload;
-  /**
    * Records the result of a right to work check an admin did: a share code
    * checked on gov.uk (BE-158), or a British or Irish passport seen on a call or
    * in person (BE-174). Keeps who checked it and when. `expiresAt` is the end of
@@ -1106,6 +1393,12 @@ export type Mutation = {
    * `INVALID_RIGHT_TO_WORK_RECHECK`.
    */
   adminRecordRightToWorkCheck: User;
+  /**
+   * Writes the weekly analysis again now. Answers at once, usually with the state
+   * `WRITING`; one that is being written already is left to finish. Signed-in
+   * admins only: a request made with an AI key gets `AI_KEY_NOT_ALLOWED`.
+   */
+  adminRefreshWeeklyAnalysis: AdminWeeklyAnalysis;
   /**
    * Swaps the key itself for a new one from the same provider (BE-174). The old
    * one is gone for good; label, default model and default stay.
@@ -1187,6 +1480,20 @@ export type Mutation = {
   adminUpdateTask: Task;
   /** God-mode user update for ops. Safe fields only (name, contact, verification). */
   adminUpdateUser: User;
+  /**
+   * Helps write a task, before it is posted. Slashie Pro only. Errors:
+   * `ASK_AI_OFF`, `PRO_REQUIRED`, `ASK_AI_QUESTION_REQUIRED`,
+   * `ASK_AI_QUESTION_TOO_LONG`, `ASK_AI_RATE_LIMITED` (10 a minute),
+   * `ASK_AI_DAILY_LIMIT` (100 a day), `ASK_AI_REFUSED` (the model will not help
+   * with this), `ASK_AI_UNAVAILABLE` (try again).
+   */
+  askAiAboutTask: AskAiTaskReply;
+  /**
+   * Helps with one conversation: what was agreed, or what to answer. It reads the
+   * task and the last messages that the viewer can see. Slashie Pro only. Errors:
+   * as `askAiAboutTask`, and `FORBIDDEN` when the thread is not the viewer's.
+   */
+  askAiAboutThread: AskAiThreadReply;
   /**
    * Ask a worker to quote on one of the viewer's own OPEN tasks. The worker gets
    * a `QUOTE_INVITED` flash in the task's thread plus push; the owner sees the
@@ -1478,7 +1785,9 @@ export type Mutation = {
    * the result. It waits as `PENDING`, in place of a share code that was
    * waiting. Asked again while it waits, it changes nothing. Asked while a
    * verified right is due a recheck, it is kept as a renewal and the worker
-   * stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_ALREADY_VERIFIED`.
+   * stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_PASSPORT_UNAVAILABLE`
+   * (`rightToWork.passportAvailable` is false; nothing changed),
+   * `RIGHT_TO_WORK_ALREADY_VERIFIED`.
    */
   requestWorkerManualRightToWorkCheck: Worker;
   /**
@@ -1725,11 +2034,6 @@ export type MutationAdminHideReviewArgs = {
 };
 
 
-export type MutationAdminOpenLlmKeyArgs = {
-  id: Scalars['ID']['input'];
-};
-
-
 export type MutationAdminRecordRightToWorkCheckArgs = {
   expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   method?: InputMaybe<RightToWorkMethod>;
@@ -1811,6 +2115,16 @@ export type MutationAdminUpdateTaskArgs = {
 export type MutationAdminUpdateUserArgs = {
   id: Scalars['ID']['input'];
   input: AdminUpdateUserInput;
+};
+
+
+export type MutationAskAiAboutTaskArgs = {
+  input: AskAiAboutTaskInput;
+};
+
+
+export type MutationAskAiAboutThreadArgs = {
+  input: AskAiAboutThreadInput;
 };
 
 
@@ -3025,6 +3339,8 @@ export type Query = {
    * `id` (BE-184) returns only that message. Not an id: `FEEDBACK_INVALID_ID`.
    */
   adminFeedbacks: FeedbackPage;
+  /** The issue board, read from GitHub. Read only. Errors: as `adminProgress`. */
+  adminIssueBoard: AdminIssueBoard;
   /**
    * The AI providers' keys for the agent in the admin panel, newest first
    * (BE-174). Signed-in admins only: a request made with an AI key gets
@@ -3038,6 +3354,14 @@ export type Query = {
    * returned on the payload for the client toggle.
    */
   adminOpsSummary: AdminOpsSummary;
+  /** What one person did, by user id and, when given, by email address. */
+  adminPersonAnalytics: AdminAnalytics;
+  /**
+   * The progress pages of the wiki (`06-Progress/`), read from GitHub. Errors:
+   * `GITHUB_NOT_CONFIGURED`, `GITHUB_ACCESS_REFUSED` (the token is wrong, has run
+   * out or may not read the repository), `GITHUB_UNAVAILABLE`.
+   */
+  adminProgress: AdminProgress;
   /**
    * Ops trust-report inbox. Newest first. Omit `status` to include every
    * status (OPEN, REVIEWED, ACTIONED, DISMISSED). Filter `targetType: TASK`
@@ -3065,6 +3389,7 @@ export type Query = {
    * quotes, orders, and activity (flashes + timeline). Throws TASK_NOT_FOUND.
    */
   adminTask: AdminTaskDossier;
+  adminTaskAnalytics: AdminAnalytics;
   /**
    * Ops task search. Requires `@admin` (auth + @slashie.app + active Admin row).
    * Newest first. Empty or omitted `filter.search` returns the newest tasks.
@@ -3087,6 +3412,29 @@ export type Query = {
    * `worker.verification.rightToWork` says which. False or omitted does nothing.
    */
   adminUsers: UserPage;
+  /** What people do on the website and in the app, from PostHog. */
+  adminWebsiteStats: AdminWebsiteStats;
+  /**
+   * The weekly AI analysis of the progress pages. Reading it starts a new one
+   * when it is due and none is being written, so ask again while the state is
+   * `WRITING`.
+   */
+  adminWeeklyAnalysis: AdminWeeklyAnalysis;
+  /**
+   * One file of `adminWikiTree`, by its exact path. Errors: as `adminProgress`,
+   * and `WIKI_FILE_NOT_FOUND`.
+   */
+  adminWikiFile: AdminWikiFile;
+  /**
+   * Files that hold every word of `query` in their path or text, best first.
+   * `first` is at most 50. Errors: as `adminProgress`, and
+   * `WIKI_SEARCH_TOO_SHORT` (under 2 characters).
+   */
+  adminWikiSearch: Array<AdminWikiMatch>;
+  /** The files of a notes repository. Errors: as `adminProgress`. */
+  adminWikiTree: AdminWikiTree;
+  /** Whether Ask AI is switched on here. False: do not show it to anyone. */
+  askAiEnabled: Scalars['Boolean']['output'];
   /**
    * Check a promo code for the signed-in account before Checkout (BE-140).
    * Slashie Pro belongs to the account (BE-145), so no worker profile is needed
@@ -3256,6 +3604,12 @@ export type QueryAdminOpsSummaryArgs = {
 };
 
 
+export type QueryAdminPersonAnalyticsArgs = {
+  email?: InputMaybe<Scalars['String']['input']>;
+  userId: Scalars['ID']['input'];
+};
+
+
 export type QueryAdminReportsArgs = {
   about?: InputMaybe<Scalars['ID']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
@@ -3286,6 +3640,11 @@ export type QueryAdminTaskArgs = {
 };
 
 
+export type QueryAdminTaskAnalyticsArgs = {
+  taskId: Scalars['ID']['input'];
+};
+
+
 export type QueryAdminTasksArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   filter?: InputMaybe<AdminTaskFilter>;
@@ -3303,6 +3662,29 @@ export type QueryAdminUsersArgs = {
   isWorker?: InputMaybe<Scalars['Boolean']['input']>;
   rightToWorkWaiting?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryAdminWebsiteStatsArgs = {
+  range: AdminOpsRange;
+};
+
+
+export type QueryAdminWikiFileArgs = {
+  path: Scalars['String']['input'];
+  repo?: AdminWikiRepo;
+};
+
+
+export type QueryAdminWikiSearchArgs = {
+  first?: Scalars['Int']['input'];
+  query: Scalars['String']['input'];
+  repo?: AdminWikiRepo;
+};
+
+
+export type QueryAdminWikiTreeArgs = {
+  repo?: AdminWikiRepo;
 };
 
 
@@ -5156,7 +5538,12 @@ export type WorkerRightToWorkCheck = {
   expiresAt?: Maybe<Scalars['DateTime']['output']>;
   /** How the check `status` speaks of is done. Null: nothing sent yet. */
   method?: Maybe<RightToWorkMethod>;
-  /** False until a passport provider is connected. */
+  /**
+   * Whether the worker can ask for a manual check of a British or Irish passport
+   * now (`requestWorkerManualRightToWorkCheck`, BE-179). While false, clients
+   * offer the share code only. A check through a provider is
+   * `workerVerificationSettings.passportProviderAvailable`.
+   */
   passportAvailable: Scalars['Boolean']['output'];
   /**
    * What is waiting to be checked now (BE-174): a first check, or one that
@@ -5680,21 +6067,6 @@ export type AdminReportedPersonQueryVariables = Exact<{
 
 export type AdminReportedPersonQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, deletionScheduledFor?: any | null, tasksPosted: Array<{ id: string }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null }, worker?: { id: string, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null }> } };
 
-export type AdminUserForAssistantQueryVariables = Exact<{
-  id: Scalars['ID']['input'];
-}>;
-
-
-export type AdminUserForAssistantQuery = { adminUsers: { items: Array<{ id: string, email: string, emailVerified: boolean, phoneVerified: boolean, createdAt: any, disabled: boolean, deletionScheduledFor?: any | null, worker?: { id: string, publishState: WorkerPublishState, hiddenForVerification: boolean, profileGaps: Array<WorkerProfileGap>, qualifications: Array<string>, travelRadiusMiles?: number | null, portfolioUrls: Array<string>, quotesSentCount: number, completedJobsCount: number, userId: string, legalName?: string | null, tagline?: string | null, bio?: string | null, primaryCategory?: WorkerPrimaryCategory | null, yearsExperience?: number | null, isVerified: boolean, identityVerification: IdentityVerificationStatus, skills: Array<string>, phoneVerified: boolean, emailVerified: boolean, memberSince?: any | null, serviceAreaLabel?: string | null, setupProgress?: { isComplete: boolean, currentSubStep: string } | null, verification?: { gateEnabled: boolean, missing: Array<WorkerVerificationCheck>, complete: boolean, taxDetails: { dateOfBirthOnFile: boolean, complete: boolean, kind?: WorkerTaxDetailsKind | null }, identity: { status: WorkerCheckStatus }, rightToWork: { status: WorkerCheckStatus, method?: RightToWorkMethod | null, pendingMethod?: RightToWorkMethod | null, submittedAt?: any | null, checkedAt?: any | null, expiresAt?: any | null, recheckAt?: any | null, recheckDue: boolean, renewalPending: boolean } } | null, membership: { planName: string, subscriptionStatus: WorkerSubscriptionStatus, trialEndsAt?: any | null, currentPeriodEnd?: any | null, cancelAtPeriodEnd: boolean, hasPro: boolean, quotesUsedThisMonth: number, freeQuotesPerMonth: number }, adminPro?: { until?: any | null, grantedAt: any, grantedBy?: string | null } | null, profile: { name?: string | null, avatarUrl?: string | null, contactNumber?: string | null }, ratingSummary: { average?: number | null, count: number } } | null, tasksPosted: Array<{ id: string, title: string, status: TaskStatus, categories: Array<string> }>, profile: { name?: string | null, contactNumber?: string | null, avatarUrl?: string | null } }> } };
-
-export type AdminWorkerHistoryQueryVariables = Exact<{
-  id: Scalars['ID']['input'];
-  first: Scalars['Int']['input'];
-}>;
-
-
-export type AdminWorkerHistoryQuery = { adminUsers: { items: Array<{ id: string, worker?: { id: string, quotesSentCount: number, completedJobsCount: number, adminQuotes: Array<{ id: string, status: QuoteStatus, message?: string | null, createdAt: any, closedAt?: any | null, price?: { amount: number, currency: Currency } | null, task: { id: string, title: string, categories: Array<string>, status: TaskStatus } }>, completedJobs: Array<{ taskId: string, title: string, categories: Array<string>, areaLabel?: string | null, completedAt: any, rating?: number | null }>, ratingSummary: { average?: number | null, count: number }, reviews: Array<{ id: string, stars: number, comment?: string | null, jobTitle?: string | null, createdAt: any }> } | null }> } };
-
 export type AdminUpdateTaskMutationVariables = Exact<{
   id: Scalars['ID']['input'];
   input: AdminUpdateTaskInput;
@@ -5808,16 +6180,6 @@ export type AdminUpdateReportStatusMutation = { adminUpdateReportStatus: { id: s
 
 export type FeedbackFieldsFragment = { id: string, userId?: string | null, email: string, name?: string | null, category: FeedbackCategory, rating?: number | null, message: string, pageUrl?: string | null, path?: string | null, userAgent?: string | null, status: FeedbackStatus, ackEmailSentAt?: any | null, createdAt: any, updatedAt: any };
 
-export type AdminCheckQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type AdminCheckQuery = { adminFeedbackSummary: { total: number } };
-
-export type AdminFeedbackSummaryQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type AdminFeedbackSummaryQuery = { adminFeedbackSummary: { total: number, open: number, reviewed: number, replied: number } };
-
 export type AdminFeedbacksQueryVariables = Exact<{
   id?: InputMaybe<Scalars['ID']['input']>;
   status?: InputMaybe<FeedbackStatus>;
@@ -5864,13 +6226,6 @@ export type AdminWaitingCountsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AdminWaitingCountsQuery = { adminOpsSummary: { openReports: number, rightToWorkWaiting: number }, adminFeedbackSummary: { open: number } };
 
-export type AdminWaitingQueryVariables = Exact<{
-  first: Scalars['Int']['input'];
-}>;
-
-
-export type AdminWaitingQuery = { adminOpsSummary: { openReports: number, rightToWorkWaiting: number }, adminFeedbackSummary: { open: number }, adminReports: { items: Array<{ id: string, targetId: string, targetType: ReportTargetType, reason: ReportReason, details?: string | null, status: ReportStatus, targetUrl?: string | null, createdAt: any, updatedAt: any, reporterUserId: string, reporterEmail?: string | null, targetLabel?: string | null, reporter?: { id: string, email: string, profile: { name?: string | null } } | null }> }, adminUsers: { items: Array<{ id: string, email: string, profile: { name?: string | null } }> }, adminFeedbacks: { items: Array<{ id: string, userId?: string | null, email: string, name?: string | null, category: FeedbackCategory, rating?: number | null, message: string, pageUrl?: string | null, path?: string | null, userAgent?: string | null, status: FeedbackStatus, ackEmailSentAt?: any | null, createdAt: any, updatedAt: any }> } };
-
 export type PopularTaskCategoriesQueryVariables = Exact<{
   first?: InputMaybe<Scalars['Int']['input']>;
 }>;
@@ -5898,11 +6253,6 @@ export type AdminRevokeAiKeyMutationVariables = Exact<{
 
 
 export type AdminRevokeAiKeyMutation = { adminRevokeAiKey: { id: string, name: string, last4: string, madeBy: string, createdAt: any, lastUsedAt?: any | null, revokedAt?: any | null, revokedBy?: string | null } };
-
-export type AdminAiKeyCheckQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type AdminAiKeyCheckQuery = { adminAiKeyCheck: { id: string, name: string } };
 
 export type LlmKeyFieldsFragment = { id: string, provider: LlmProvider, label: string, last4: string, defaultModel?: string | null, isDefault: boolean, addedBy: string, createdAt: any, replacedAt?: any | null, lastUsedAt?: any | null };
 
@@ -5941,26 +6291,73 @@ export type AdminDeleteLlmKeyMutationVariables = Exact<{
 
 export type AdminDeleteLlmKeyMutation = { adminDeleteLlmKey: string };
 
-export type AdminOpenLlmKeyMutationVariables = Exact<{
-  id: Scalars['ID']['input'];
+export type AdminWebsiteStatsQueryVariables = Exact<{
+  range: AdminOpsRange;
 }>;
 
 
-export type AdminOpenLlmKeyMutation = { adminOpenLlmKey: { key: string, llmKey: { id: string, provider: LlmProvider, label: string, defaultModel?: string | null } } };
+export type AdminWebsiteStatsQuery = { adminWebsiteStats: { configured: boolean, error?: string | null, totals: Array<{ event: string, count: number, users: number }>, visitors: Array<{ day: string, users: number, before?: { day: string, users: number } | null }> } };
 
-export type AdminDeleteCountsFieldsFragment = { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number };
+export type AnalyticsFieldsFragment = { configured: boolean, error?: string | null, events: Array<{ timestamp: string, event: string, distinctId: string }>, counts: Array<{ event: string, count: number, users: number }> };
 
-export type AdminDeletePlanQueryVariables = Exact<{
-  input: AdminDeleteInput;
+export type AdminPersonAnalyticsQueryVariables = Exact<{
+  userId: Scalars['ID']['input'];
+  email?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type AdminDeletePlanQuery = { adminDeletePlan: { userIds: Array<string>, taskIds: Array<string>, blockingTaskIds: Array<string>, token: string, counts: { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number } } };
+export type AdminPersonAnalyticsQuery = { adminPersonAnalytics: { configured: boolean, error?: string | null, events: Array<{ timestamp: string, event: string, distinctId: string }>, counts: Array<{ event: string, count: number, users: number }> } };
 
-export type AdminDeleteForGoodMutationVariables = Exact<{
-  input: AdminDeleteInput;
-  token: Scalars['String']['input'];
+export type AdminTaskAnalyticsQueryVariables = Exact<{
+  taskId: Scalars['ID']['input'];
 }>;
 
 
-export type AdminDeleteForGoodMutation = { adminDeleteForGood: { userIds: Array<string>, taskIds: Array<string>, storedFilesRemoved: boolean, counts: { users: number, workers: number, tasks: number, quotes: number, orders: number, quoteInvitations: number, threads: number, messages: number, reviews: number, reports: number, feedbacks: number, savedWorkers: number, blocks: number, pushTokens: number } } };
+export type AdminTaskAnalyticsQuery = { adminTaskAnalytics: { configured: boolean, error?: string | null, events: Array<{ timestamp: string, event: string, distinctId: string }>, counts: Array<{ event: string, count: number, users: number }> } };
+
+export type ProgressItemFieldsFragment = { text: string, done?: boolean | null };
+
+export type AdminProgressQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminProgressQuery = { adminProgress: { fetchedAt: any, reports: Array<{ path: string, title: string, domain?: string | null, status?: AdminProgressStatus | null, priority?: AdminProgressPriority | null, owner?: string | null, lastUpdated?: string | null, isOld: boolean, summary?: string | null, boxesDone: number, boxesTotal: number, now: Array<{ text: string, done?: boolean | null }>, next: Array<{ text: string, done?: boolean | null }>, blocked: Array<{ text: string, done?: boolean | null }>, doneLately: Array<{ text: string, done?: boolean | null }> }> } };
+
+export type WeeklyAnalysisFieldsFragment = { state: AdminWeeklyAnalysisState, isDue: boolean, error?: string | null, analysis?: { summary: string, generatedAt: any, priorities: Array<{ title: string, why: string, nextStep: string, domain?: string | null }>, risks: Array<{ title: string, why: string, domain?: string | null }> } | null };
+
+export type AdminWeeklyAnalysisQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminWeeklyAnalysisQuery = { adminWeeklyAnalysis: { state: AdminWeeklyAnalysisState, isDue: boolean, error?: string | null, analysis?: { summary: string, generatedAt: any, priorities: Array<{ title: string, why: string, nextStep: string, domain?: string | null }>, risks: Array<{ title: string, why: string, domain?: string | null }> } | null } };
+
+export type AdminRefreshWeeklyAnalysisMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminRefreshWeeklyAnalysisMutation = { adminRefreshWeeklyAnalysis: { state: AdminWeeklyAnalysisState, isDue: boolean, error?: string | null, analysis?: { summary: string, generatedAt: any, priorities: Array<{ title: string, why: string, nextStep: string, domain?: string | null }>, risks: Array<{ title: string, why: string, domain?: string | null }> } | null } };
+
+export type AdminWikiTreeQueryVariables = Exact<{
+  repo: AdminWikiRepo;
+}>;
+
+
+export type AdminWikiTreeQuery = { adminWikiTree: { repo: AdminWikiRepo, url: string, files: Array<{ path: string }> } };
+
+export type AdminWikiFileQueryVariables = Exact<{
+  repo: AdminWikiRepo;
+  path: Scalars['String']['input'];
+}>;
+
+
+export type AdminWikiFileQuery = { adminWikiFile: { repo: AdminWikiRepo, path: string, title: string, body: string, url: string, properties: Array<{ name: string, values: Array<string> }> } };
+
+export type AdminWikiSearchQueryVariables = Exact<{
+  repo: AdminWikiRepo;
+  query: Scalars['String']['input'];
+}>;
+
+
+export type AdminWikiSearchQuery = { adminWikiSearch: Array<{ path: string, title: string, excerpts: Array<string> }> };
+
+export type AdminIssueBoardQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminIssueBoardQuery = { adminIssueBoard: { fetchedAt: any, isCut: boolean, repos: Array<string>, issues: Array<{ id: string, repo: string, number: number, title: string, url: string, column: AdminIssueColumn, isNotPlanned: boolean, assignees: Array<string>, comments: number, updatedAt: any, closedAt?: any | null, labels: Array<{ name: string, color: string }> }> } };

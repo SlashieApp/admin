@@ -12,10 +12,10 @@ import type { FormProblem } from '@/lib/useFormValues'
 export const AI_KEY_NAME_MAX = 60
 
 /** Where an assistant sends MCP requests. */
-export const AI_KEY_MCP_URL = 'https://admin.slashie.app/api/mcp'
+export const AI_KEY_MCP_URL = 'https://api.slashie.app/mcp'
 
 /** The host a Claude Code cloud environment saves the key for. */
-export const AI_KEY_MCP_HOST = 'admin.slashie.app'
+export const AI_KEY_MCP_HOST = 'api.slashie.app'
 
 /** The header a key goes in. Never the address or a query string. */
 export const AI_KEY_HEADER = 'Authorization'
@@ -28,6 +28,7 @@ export const AI_KEY_CAN_DO = [
   'Read the dashboard, tasks (with their quotes and bookings), users and workers, reports and feedback.',
   'Edit a task or a user, suspend or unsuspend a task, and disable or re-enable a user.',
   'Give or end Slashie Pro, record the result of a right to work check, set the status of a report or a feedback item, and send an announcement.',
+  'Search and read the wiki and the marketing plan. It cannot change them.',
 ] as const
 
 export const AI_KEY_CANNOT_DO =

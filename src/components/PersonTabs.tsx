@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import { LoadError } from '@/components/LoadError'
-import { personDidPath, WhatTheyDid } from '@/components/PostHogAnalytics'
+import { WhatPersonDid } from '@/components/PostHogAnalytics'
 import { RowCard, SmallList } from '@/components/RowCard'
 import { Count, Segmented, type TabCount } from '@/components/Segmented'
 import { StateWord } from '@/components/StateWord'
@@ -106,7 +106,7 @@ export function PersonTabs({ person }: { person: Person }) {
       ) : null}
       {tab === 'activity' ? (
         <div className="card">
-          <WhatTheyDid path={personDidPath(person.id, person.email)} />
+          <WhatPersonDid id={person.id} email={person.email} />
         </div>
       ) : null}
     </div>

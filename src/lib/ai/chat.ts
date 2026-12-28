@@ -22,7 +22,7 @@ export type ToolResult = {
   name: string
   text: string
   isError: boolean
-  /** What came of it in a few words, for the admin (`answerWords`). */
+  /** What came of it in a few words, for the admin. The API sends them. */
   words?: string
   /** Who or what a change was about, kept from its card. */
   targets?: WaitingTarget[]

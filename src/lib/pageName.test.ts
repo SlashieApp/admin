@@ -6,7 +6,8 @@ describe('pageName: what Back says it leads to', () => {
   it('has the words of the menu', () => {
     expect(pageName('/dashboard')).toBe('Home')
     expect(pageName('/inbox')).toBe('Inbox')
-    expect(pageName('/reports')).toBe('Inbox')
+    expect(pageName('/inbox/reports')).toBe('Inbox')
+    expect(pageName('/reports')).toBe('Reports')
     expect(pageName('/tasks')).toBe('Tasks')
     expect(pageName('/users')).toBe('People')
     expect(pageName('/ai-keys')).toBe('AI keys')

@@ -5825,6 +5825,784 @@ path.visits-now {
 }
 
 /*
+ * Reports (`ProgressReports`): what the AI makes of the week, then a card for
+ * each part of the work, in as many columns as fit.
+ */
+.week-sum {
+  max-width: 48rem;
+  padding: 0 16px 16px;
+  text-wrap: pretty;
+}
+
+.week {
+  display: grid;
+  border-top: 1px solid var(--hair);
+}
+
+.week > section {
+  padding: 14px 16px 16px;
+}
+
+.week > section + section {
+  border-top: 1px solid var(--hair);
+}
+
+@container main (width >= 52rem) {
+  .week {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  .week > section + section {
+    border-top: 0;
+    border-left: 1px solid var(--hair);
+  }
+}
+
+.week h3,
+.work-items > h3 {
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.week :is(ol, ul) {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week li {
+  position: relative;
+  max-width: 40rem;
+  overflow-wrap: anywhere;
+}
+
+.week li > strong {
+  font-weight: 600;
+}
+
+.week li > p {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+/* The order matters here, so each has its number. */
+.week ol > li {
+  padding-left: 34px;
+  counter-increment: week;
+}
+
+.week ol > li::before {
+  content: counter(week);
+  position: absolute;
+  top: -2px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.week-next {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.week .quiet-link {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--link);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.week-wait {
+  padding: 0 16px 16px;
+}
+
+.work {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 16px;
+}
+
+/* A line of the analysis leads to it. On a phone the head stays over the page. */
+.work-part {
+  min-width: 0;
+  border-radius: var(--radius);
+  scroll-margin-top: calc(var(--h) + 32px);
+}
+
+.work-part:target {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Cards in one row end at one line, with the way to the page at their foot. */
+.work-part > .card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.work-sum {
+  padding: 0 16px 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.work-boxes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 14px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.work-line {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.work-line > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--focus);
+}
+
+.work-items {
+  padding: 12px 16px;
+  border-top: 1px solid var(--hair);
+}
+
+.work-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-fold > .work-list {
+  padding-bottom: 14px;
+}
+
+.work-list > li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.work-list > li > span {
+  min-width: 0;
+}
+
+.work-list > li > svg {
+  flex: none;
+  color: var(--line-hover);
+  translate: 0 2px;
+}
+
+.work-list > .is-done {
+  color: var(--muted);
+}
+
+.work-list > .is-done > svg {
+  color: var(--focus);
+}
+
+.work a:not(.link-button) {
+  color: var(--link);
+  font-weight: 500;
+}
+
+.work-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: auto;
+}
+
+.work-wait {
+  padding: 16px;
+}
+
+/*
+ * The wiki (`Wiki`): the pages on the left, and the open one beside them from
+ * 56rem. In a narrower page one of the two has all of it (`data-open`).
+ */
+.wiki {
+  display: grid;
+  gap: 16px;
+}
+
+.wiki-side,
+.wiki-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.wiki-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-height: var(--h);
+}
+
+@container main (width < 56rem) {
+  .wiki[data-open] > .wiki-side,
+  .wiki:not([data-open]) > .wiki-open {
+    display: none;
+  }
+
+  /* The page to begin with is not beside the list here, so it is not the open one. */
+  .wiki:not([data-open]) .wiki-row[aria-current] {
+    background: none;
+    font-weight: 400;
+  }
+}
+
+@container main (width >= 56rem) {
+  .wiki {
+    grid-template-columns: 17rem minmax(0, 1fr);
+  }
+
+  .wiki-back {
+    display: none;
+  }
+
+  /* Its own scroll, so the list is still there at the end of a long page. */
+  .wiki-side {
+    position: sticky;
+    top: 16px;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-self: start;
+    max-height: calc(100dvh - 32px);
+  }
+
+  .wiki-side > .card {
+    overflow: hidden auto;
+  }
+}
+
+.wiki-tree {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+/* What is in a folder starts under its name. */
+.wiki-tree .wiki-tree {
+  padding: 0 0 4px 14px;
+}
+
+.wiki-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--h);
+  padding: 4px 8px 4px 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  outline-offset: -2px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.wiki-folder {
+  padding-left: 8px;
+  font-weight: 500;
+}
+
+.wiki-folder > svg {
+  flex: none;
+  color: var(--subtle);
+  transition: rotate 200ms var(--ease);
+}
+
+.wiki-folder[aria-expanded='true'] > svg {
+  rotate: 90deg;
+}
+
+@media (hover: hover) {
+  .wiki-row:hover {
+    background: var(--bg);
+  }
+}
+
+.wiki-row[aria-current] {
+  background: var(--bg-muted);
+  font-weight: 500;
+}
+
+.wiki-found {
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.wiki-found > li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--hair);
+}
+
+.wiki-found > li:has([aria-current]) {
+  background: var(--bg-muted);
+}
+
+.wiki-found > li:has(.row-name:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .wiki-found > li:hover {
+    background: var(--bg);
+  }
+}
+
+.wiki-found p {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--subtle);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+mark {
+  border-radius: 3px;
+  background: var(--warn-line);
+  color: inherit;
+}
+
+.wiki-wait {
+  padding: 16px;
+}
+
+/* A page of the wiki, to read. */
+.doc-head {
+  display: grid;
+  gap: 4px;
+  padding: 18px 20px 16px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.doc-head > h2 {
+  font-size: 1.375rem;
+  letter-spacing: -0.015em;
+  line-height: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* The lines at the top of a page (YAML), each with its values as pills. */
+.doc-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.doc-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.doc-facts dt {
+  margin-right: 2px;
+  color: var(--subtle);
+}
+
+.doc-facts dd {
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.doc {
+  max-width: 50rem;
+  padding: 18px 20px 24px;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.doc > :first-child {
+  margin-top: 0;
+}
+
+.doc > :last-child {
+  margin-bottom: 0;
+}
+
+.doc :is(p, ul, ol, pre, blockquote, .callout, .agent-table) {
+  margin: 0 0 14px;
+}
+
+.doc :is(ul, ol) {
+  padding-left: 24px;
+}
+
+.doc li > :is(p, ul, ol) {
+  margin-bottom: 4px;
+}
+
+.doc li + li {
+  margin-top: 4px;
+}
+
+/* A list of things to do: the box is in the place of the dot. */
+.doc .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.doc .contains-task-list .contains-task-list {
+  padding-left: 24px;
+}
+
+.doc input[type='checkbox'] {
+  margin: 0 6px 0 0;
+  accent-color: var(--link);
+}
+
+/* What a link in another page leads to stays clear of a phone's head. */
+.doc :is(h2, h3, h4, h5, h6) {
+  margin: 26px 0 8px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  scroll-margin-top: calc(var(--h) + 24px);
+}
+
+.doc :is(h2, h3) {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.doc h4 {
+  font-size: 1rem;
+}
+
+.doc :is(h5, h6) {
+  font-size: 0.875rem;
+}
+
+.doc a {
+  color: var(--link);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .doc a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.doc-missing {
+  color: var(--muted);
+  text-decoration: underline dotted var(--line-hover);
+  text-underline-offset: 3px;
+}
+
+.doc :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-muted);
+  font-size: 0.8125rem;
+}
+
+.doc pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.doc hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.doc blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+
+.doc-out {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 1.5rem;
+}
+
+@media (any-pointer: coarse) {
+  .doc-out,
+  .work-foot > .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--h);
+    margin-block: -10px;
+  }
+}
+
+/* `> [!note] Name` in the wiki: a box with its name on top, by what it is for. */
+.callout {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.callout.is-ok {
+  border-color: #bfe9d3;
+  background: var(--ok-soft);
+}
+
+.callout.is-warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.callout.is-bad {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.doc .callout > .callout-name {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.callout.is-ok > .callout-name {
+  color: var(--ok);
+}
+
+.callout.is-warn > .callout-name {
+  color: var(--warn);
+}
+
+.callout.is-bad > .callout-name {
+  color: var(--danger);
+}
+
+summary.callout-name {
+  cursor: pointer;
+}
+
+details.callout:not([open]) > .callout-name {
+  margin-bottom: 0;
+}
+
+.doc .callout > :last-child {
+  margin-bottom: 0;
+}
+
+/*
+ * Issues (`Issues`): a column for each state. They share the page where all five
+ * fit, and else they scroll to the side, with a part of the next one in view.
+ */
+.board {
+  display: grid;
+  grid-auto-columns: min(17rem, 82cqi);
+  grid-auto-flow: column;
+  gap: 12px;
+  align-items: start;
+  margin-inline: calc(-1 * var(--gut));
+  padding-inline: var(--gut);
+  overflow-x: auto;
+  scroll-padding-inline: var(--gut);
+  scroll-snap-type: x proximity;
+}
+
+@container main (width >= 70rem) {
+  .board {
+    grid-auto-columns: minmax(12.5rem, 1fr);
+    max-width: none;
+  }
+}
+
+.board-column {
+  min-width: 0;
+  padding: 0 8px 8px;
+  border-radius: var(--radius);
+  background: var(--bg-muted);
+  scroll-snap-align: start;
+}
+
+.board-column > h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 6px;
+  font-size: 0.8125rem;
+}
+
+.board-column > ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-none {
+  padding: 4px 6px 8px;
+  color: var(--subtle);
+  font-size: 0.8125rem;
+}
+
+.board-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  font-size: 0.8125rem;
+}
+
+.board-card .row-name {
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+}
+
+.board-card:has(.row-name:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .board-card:hover {
+    border-color: var(--line-hover);
+  }
+}
+
+.issue-id {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-labels > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* The colour that the label has in GitHub. */
+.issue-labels > li > span {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-hover);
+}
+
+.board-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.board-foot > span:has(svg) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+@container list (width < 46rem) {
+  .is-issues .col-labels {
+    display: none;
+  }
+
+  .is-issues :is(.col-state, .col-updated) {
+    justify-self: end;
+  }
+
+  .is-issues :is(.col-assignee, .col-updated) {
+    color: var(--subtle);
+  }
+}
+
+@container list (width >= 46rem) {
+  .is-issues tr {
+    grid-template-columns: minmax(0, 1.5fr) 7.5rem minmax(0, 1fr) 8rem 6.75rem;
+  }
+
+  /* Without a button in it, as nobody sorts by labels. */
+  .is-issues th.col-labels {
+    padding: 0 12px;
+  }
+}
+
+/*
  * Ask AI (BE-174): all of a phone, over the right side of a wider screen, and
  * from 72em a third column beside the page.
  */

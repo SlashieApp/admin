@@ -1,3 +1,5 @@
+import { WIKI_PATH } from '@/lib/wiki'
+
 export const AGENT_PATH = '/ai'
 
 /** AI keys: the ones for assistants outside this panel. */
@@ -23,4 +25,12 @@ export function chatContext(open: string | null, now: Date): string {
     .replace(',', '')
   const page = open ? ` The admin has ${open} open in the panel.` : ''
   return `Today is ${today}.${page}`
+}
+
+/** The open page. Of the wiki, which has one address, also which page of it. */
+export function openAddress({
+  pathname,
+  search,
+}: Pick<Location, 'pathname' | 'search'>): string {
+  return pathname === WIKI_PATH ? pathname + search : pathname
 }

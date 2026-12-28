@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     'next-env.d.ts',
     '.codegen/**',
     'coverage/**',
+    '.open-next/**',
+    '.wrangler/**',
   ]),
 ])
 

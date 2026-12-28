@@ -1,6 +1,6 @@
 # Slashie Admin
 
-Private ops panel for the Slashie marketplace. Google sign-in, a Home that opens on what needs a person, an inbox of reports, checks and feedback, tasks, people, and task and user edits via Apollo `@admin` APIs ([BE-42](https://linear.app/slashie/issue/BE-42), [BE-43](https://linear.app/slashie/issue/BE-43), [BE-44](https://linear.app/slashie/issue/BE-44)).
+Private ops panel for the Slashie marketplace. Google sign-in, a Home that opens on what needs a person, an inbox of reports, checks and feedback, tasks, people, task and user edits, how the work on Slashie is going, the wiki and the GitHub issues, all via Apollo `@admin` APIs ([BE-42](https://linear.app/slashie/issue/BE-42), [BE-43](https://linear.app/slashie/issue/BE-43), [BE-44](https://linear.app/slashie/issue/BE-44)).
 
 Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-on-login-task-dossier-user-searchmanagement), [FE-157](https://linear.app/slashie/issue/FE-157/admin-dashboard-weekly-report-posthog-on-detail-pages), [FE-158](https://linear.app/slashie/issue/FE-158/admin-ui-slashie-brand-charts-mobile-responsive-layout), [FE-160](https://linear.app/slashie/issue/FE-160/admin-panel-reports-inbox-all-reported-tasks), [FE-165](https://linear.app/slashie/issue/FE-165/admin-product-feedback-inbox-draft-reply), [FE-170](https://linear.app/slashie/issue/FE-170/admin-practical-dashboard-paginated-filterable-tables-full-bleed-shell), [FE-171](https://linear.app/slashie/issue/FE-171/admin-tasks-map-pins-area-browse-task-detail-tabs-live-links), [FE-203](https://linear.app/slashie/issue/FE-203/fix-admin-panel-api-out-of-sync-panel-too-old), [FE-385](https://linear.app/slashie/issue/FE-385) (task suspension, API [BE-108](https://linear.app/slashie/issue/BE-108)), [FE-699](https://linear.app/slashie/issue/FE-699) (opens on what needs a person), [BE-174](https://linear.app/slashie/issue/BE-174) (manual right to work check, AI agent).
 
@@ -10,7 +10,8 @@ Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-
 - Bun
 - Apollo Client 4 against `NEXT_PUBLIC_GRAPHQL_URL/graphql`
 - Google Identity Services (`@react-oauth/google`) → existing `loginWithMethod(GOOGLE)` mutation (same JWT cookie convention as `SlashieApp/web`)
-- Server-only PostHog Query API (personal key never sent to the browser)
+- Cloudflare Workers, with [OpenNext](https://opennext.js.org/cloudflare)
+- No secret of its own: what needs a key (AI, GitHub, PostHog) runs in the API
 
 ## Auth
 
@@ -23,11 +24,11 @@ Tickets: [FE-156](https://linear.app/slashie/issue/FE-156/admin-panel-all-tasks-
 7. When the panel opens it asks the API who is signed in (`src/lib/auth.tsx`). Only a refusal forgets the session (`isSessionOver` in `src/lib/session.ts`). After any other fault, such as no connection for a moment, the panel says that it could not check, with Try again.
 8. Signing in opens the page that was opened first (`src/components/AuthGate.tsx`). It is kept in the tab's memory and never read from the address, so a link cannot choose where signing in leads. After logging out it is Home.
 
-Add this app’s origin (local + Vercel) to the Google OAuth client’s **Authorized JavaScript origins**. Reusing the web client ID is fine.
+Add this app’s origin (local and `https://admin.slashie.app`) to the Google OAuth client’s **Authorized JavaScript origins**. Reusing the web client ID is fine.
 
 ## Nav
 
-**Home | Inbox | Tasks | People**, then **Announcements | AI keys**, and **Ask AI**, which opens the agent beside any page. The entries are in `src/lib/nav.ts`: a new page is one line there. `/` opens Home (an old link to `/` with task filters goes to the same filters on `/tasks`).
+**Home | Inbox | Tasks | People**, then **Announcements | Reports | Wiki | Issues | AI keys**, and **Ask AI**, which opens the agent beside any page. The entries are in `src/lib/nav.ts`: a new page is one line there. `/` opens Home (an old link to `/` with task filters goes to the same filters on `/tasks`).
 
 - **The menu** has its words where the window is wide, icons where it is not (with the words under them for a finger), and on a phone it is a bar at the foot with the four daily pages and **More**. A wide menu can be folded; the browser remembers it. When a new version of the panel is out, **Update** is in it (see [The installed app](#the-installed-app)).
 - **Search** (Ctrl K, or ⌘ K) finds people by name, email or id, tasks by title or id, and the pages of the panel. It opens with what was opened last, kept in the tab's memory only (`src/components/QuickSearch.tsx`). Its field and its rows are `FindBox`, which `PersonPicker` also uses, to pick one person instead of opening them.
@@ -37,7 +38,7 @@ Add this app’s origin (local + Vercel) to the Google OAuth client’s **Author
 - **An address with no page** says so, with a way to Home (`src/app/not-found.tsx`).
 - **A page that breaks** says so in its own place, with Try again, and the menu stays (`src/app/error.tsx`). When what is round the pages breaks, `src/app/global-error.tsx` brings a page of its own. Both give the words of the fault, small, for whoever has to mend it.
 
-`/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/users/[id]` is [one person](#a-person), and `/tasks/[id]` [one task](#a-task). `/announcements` sends a Slashie announcement to chosen people or cohorts (`?to=<user id>` starts with that person). `/ai` is the panel's own AI agent. `/ai-keys` and `/ai/keys` are the two tabs of [AI keys](#ai-keys).
+`/tasks` is a list, or the same tasks on a Mapbox map (`view=map`). The filters of a list are in its address, so it can be shared. People covers workers too: Everyone, Workers or Not workers (`isWorker`). `/inbox`, `/inbox/reports`, `/checks` and `/feedback` are the Inbox, each on its own tab. `/reports`, `/wiki` and `/issues` are about [the work itself](#reports-wiki-and-issues). `/users/[id]` is [one person](#a-person), and `/tasks/[id]` [one task](#a-task). `/announcements` sends a Slashie announcement to chosen people or cohorts (`?to=<user id>` starts with that person). `/ai` is the panel's own AI agent. `/ai-keys` and `/ai/keys` are the two tabs of [AI keys](#ai-keys).
 
 ## The installed app
 
@@ -81,7 +82,7 @@ How it fits every width ([FE-722](https://linear.app/slashie/issue/FE-722)):
 
 ## The Inbox
 
-Reports, right to work checks and feedback are one list with a tab for each kind and one for all of them ([FE-724](https://linear.app/slashie/issue/FE-724)). `/inbox`, `/reports`, `/checks` and `/feedback` are the same page (`src/components/Inbox.tsx`), so changing the tab asks nothing of the web server. What is shown is in the address, so it can be shared, and links from before still work: `status`, `targetType`, `category` and `id`. The old list of waiting checks (`/users?rtw=waiting`) goes to `/checks`.
+Reports, right to work checks and feedback are one list with a tab for each kind and one for all of them ([FE-724](https://linear.app/slashie/issue/FE-724)). `/inbox`, `/inbox/reports`, `/checks` and `/feedback` are the same page (`src/components/Inbox.tsx`), so changing the tab asks nothing of the web server. What is shown is in the address, so it can be shared: `status`, `targetType`, `category` and `id`. The reports tab was `/reports` until December 2026: that address is now the progress page. The old list of waiting checks (`/users?rtw=waiting`) goes to `/checks`.
 
 - **Due:** 1 working day for a report, 2 for a check, 10 for feedback (`src/lib/inbox.ts`), counted in London without weekends and bank holidays (`src/lib/workingDays.ts`). What is past its day comes first and is marked. A renewed check has a group of its own, "Date not known", because the API does not say when it was sent ([BE-186](https://linear.app/slashie/issue/BE-186)).
 - **Waiting, seen, settled:** something seen and not finished (`REVIEWED`, with **Mark as reviewed** in the menu of an open item) has its own line under the list. Settled ones are under Show. The API has no list of recorded checks, so only those recorded in this visit are there.
@@ -112,17 +113,26 @@ Reports, right to work checks and feedback are one list with a tab for each kind
 - **Edit** sends only what was changed (`src/lib/taskInput.ts`), so it does not put back what the customer changed in the meantime. What is wrong is said at its field, also when the API finds it. A new status leaves the quotes and bookings as they are, and nobody is told.
 - **Old links** still work. The page had tabs once: `?tab=quotes` and `?tab=activity` go to that part, and `?tab=admin` opens the form. The address is then the task's own.
 
+## Reports, Wiki and Issues
+
+Three pages to read, about the work on Slashie itself. The API reads them from GitHub with its own tokens and keeps each answer for a few minutes, so a page says when it was read. Nothing can be changed here. When GitHub does not answer, or its token is missing, the page says so (`src/lib/githubErrors.ts`).
+
+- **Reports** (`/reports`, `ProgressReports.tsx`) is a card for each page in the wiki's `06-Progress/`: how it stands, what is blocked, what is happening now and next, and how many of its boxes are ticked. The ones in trouble come first. A page nobody touched lately says so.
+- **This week**, on top of it (`WeeklyAnalysisCard.tsx`), is what an AI makes of those pages: a summary, what to do first and what could go wrong. The API writes it once a week. **Write it again** asks for a new one, which takes a minute or two, and the page looks again by itself until it is there (`useWeeklyAnalysis.ts`).
+- **Wiki** (`/wiki`, `Wiki.tsx`) has the pages of the wiki, and of marketing on its own tab: the folders, a search through the words, and the open page. Which page is open is in the address (`?path=`), and `?page=NAME` finds one by its name, as a `[[link]]` does. The page is Obsidian's kind of Markdown (`src/lib/wikiMarkdown.ts`): the lines at its top are pills, and callouts, `[[links]]`, `==marked==` words and ticked boxes look as they do there. A link to a page that is gone is dotted and leads nowhere. HTML in a page is left out, and a picture is a link to GitHub, as the repository is private.
+- **Issues** (`/issues`, `Issues.tsx`) has the issues of every repository, as a board with a column for each state, or as a list (`view=list`). The state comes from the `status:` label. The filters are repository, label, assignee and state, and are in the address. Closed ones stay for 30 days. An issue opens on GitHub.
+
 ## AI keys
 
 Two kinds of key on one page with a tab for each ([FE-730](https://linear.app/slashie/issue/FE-730)). Each tab has its own address, and changing it asks nothing of the web server (`src/components/AiKeys.tsx`).
 
-- **Outside assistants** (`/ai-keys`, BE-165, FE-658, `OutsideKeys.tsx`): keys Slashie gives out, so an assistant outside the panel can use the [admin MCP](#admin-mcp). A signed-in admin names a key (1 to 60 characters), confirms, and sees it once, with **Copy key**. It is kept in the page's memory only, until **Done** or another page: never in the browser's storage, a log or an address. Revoking asks first and is final. A revoked key stays in the list, under the ones that work, with when and by whom. Beside the list: what a key can do, what it cannot, and how an assistant uses it.
+- **Outside assistants** (`/ai-keys`, BE-165, FE-658, `OutsideKeys.tsx`): keys Slashie gives out, so an assistant outside the panel can use the [admin MCP](docs/admin-mcp.md) at `https://api.slashie.app/mcp`. A signed-in admin names a key (1 to 60 characters), confirms, and sees it once, with **Copy key**. It is kept in the page's memory only, until **Done** or another page: never in the browser's storage, a log or an address. Revoking asks first and is final. A revoked key stays in the list, under the ones that work, with when and by whom. Beside the list: what a key can do, what it cannot, and how an assistant uses it.
 - **Ask AI** (`/ai/keys`, BE-174, `ai/ProviderKeys.tsx`): Slashie's own keys at AI providers, which Ask AI runs on. After a key is added its default model is asked for next, from the provider's own list. A model's id can be typed when the list does not have it. Edit, Replace key, Make default and Delete are in the menu of each key. When the default key is deleted, the API makes the newest of the others the default. The key itself is never shown again, only its last 4 characters. The API stores a key without trying it: one that does not work shows when its models are asked for.
 - **When the answer to a new key gets lost**, it can be there all the same. So the form says that, and the list is read again.
 
 ## GraphQL
 
-Operations live in `src/graphql/operations.ts`, one per screen, matching the live Apollo schema. There are no fallback queries: if an `@admin` field is missing or changed, the screen shows the API error. Fix the operation or open a `BE-*` ticket; do not work around it in the panel.
+Operations live in `src/graphql/operations.ts`, one per screen, matching the live Apollo schema. There are no fallback queries: if an `@admin` field is missing or changed, the screen shows the API error. Fix the operation or open an issue in `apollo`; do not work around it in the panel.
 
 `schema/admin.graphql` is a committed snapshot of the live SDL (`${NEXT_PUBLIC_GRAPHQL_URL}/schema` with `X-Schema-Token`). `bun run codegen` uses the live SDL when `SCHEMA_ACCESS_TOKEN` is set, otherwise the snapshot. `src/graphql/operations.test.ts` validates every operation against the snapshot, so refresh it whenever apollo changes:
 
@@ -150,12 +160,16 @@ bun run codegen && bun run test
 | `adminFeedbacks(id, status, category, first, after)`, `adminUpdateFeedbackStatus`, `adminFeedbackDraftReply` (query) | The Inbox: feedback |
 | `adminSendSystemFlash(input): AdminSendSystemFlashPayload` | Announcements: Check recipients (`dryRun: true`), then Send (`dryRun: false`) after a confirm step |
 | `adminAiKeys`, `adminCreateAiKey(name)`, `adminRevokeAiKey(id)` | AI keys, Outside assistants: list, make (the key comes back once), revoke for good. Signed-in admins only |
-| `adminAiKeyCheck` | Admin MCP: checks the AI key a request was sent with |
 | `adminRecordRightToWorkCheck(userId, passed, method, expiresAt, recheckAt)` | Right to work, in the Inbox and on user detail: Passed or Failed, for a share code or a passport |
 | `adminLlmKeys`, `adminAddLlmKey`, `adminUpdateLlmKey`, `adminReplaceLlmKey`, `adminDeleteLlmKey` | AI keys, Ask AI: list, add, edit or make default, replace, delete. Never returns a key |
-| `adminOpenLlmKey(id)` | Ask AI, on this server only: the key for one request. Needs `ADMIN_SERVER_SECRET` |
+| `adminWebsiteStats(range)` | Home: people on the website and the visits of each day |
+| `adminPersonAnalytics(userId, email)`, `adminTaskAnalytics(taskId)` | What one person did on the website, and what was done on one task |
+| `adminProgress` | Reports: the progress pages |
+| `adminWeeklyAnalysis`, `adminRefreshWeeklyAnalysis` | Reports: This week, and Write it again |
+| `adminWikiTree(repo)`, `adminWikiFile(repo, path)`, `adminWikiSearch(repo, query)` | Wiki |
+| `adminIssueBoard` | Issues. The filters work on this one answer |
 
-Every list filter is sent to the API and lists page with `after` / `nextCursor`. Column sort orders the fetched page only. The panel has no filter the API cannot apply. With any status, the MCP reads reports and feedback open first (`src/lib/openFirst.ts`), so every open one comes before the first settled one, on every page.
+Every list filter is sent to the API and lists page with `after` / `nextCursor`. Column sort orders the fetched page only. The panel has no filter the API cannot apply.
 
 Filters apply as you choose them, with no Apply button (`src/components/FilterToolbar.tsx`). A typed field waits for a short pause, or Enter. Each filter is a button that opens its choices, says what is on, and has a cross to take that off. A page with less room than they need (49.5rem) has one round button instead, with all of them in a sheet from the foot, and small tags for what is on. Typing on in one field is one step for Back, and so is one visit to the sheet. The old rows stay, dimmed, until the new ones arrive, and a list that fails to load says so with Try again.
 
@@ -170,17 +184,17 @@ Filters apply as you choose them, with no Apply button (`src/components/FilterTo
 
 ## PostHog
 
-The website's numbers on Home, and the analytics of each task and person, come from PostHog through the Next.js server (`src/server/posthog.ts` and `/api/admin/posthog/*`). The personal API key is never `NEXT_PUBLIC_`. Every read asks the API first whether the sign-in is an admin's (`src/server/adminCheck.ts`): the cookie alone proves nothing.
+The website's numbers on Home, and the analytics of each task and person, come from PostHog through the API (`adminWebsiteStats`, `adminPersonAnalytics`, `adminTaskAnalytics`). The personal API key is a setting of the API, and this panel never sees it.
 
 They count only people who accept analytics. The phone app uses other event names for most things (it shares `apple_login_success`, `job_done_success` and `order_confirm_success`), so Home says that most of what people do there is not counted yet. Task analytics match `properties.task_id` (live) and `properties.taskId`. User analytics use `distinct_id` = user id, then email.
 
 ## Admin MCP
 
-Remote MCP for an assistant, at `POST /api/mcp` (production: `https://admin.slashie.app/api/mcp`). Streamable HTTP, stateless JSON, no session. It exposes the same reads and writes as this panel and calls the same Apollo operations. Every request needs an AI key in `Authorization: Bearer`. A signed-in admin makes, lists and revokes keys on the **AI keys** page (`/ai-keys`); a key is shown once and Apollo stores only a hash of it. The MCP asks Apollo to check the key on every request and sends tool calls with that same key, so no admin sign-in is copied anywhere. Details, the tool list, and the client snippet are in [docs/admin-mcp.md](docs/admin-mcp.md).
+The MCP for assistants outside the panel runs in the API, at `https://api.slashie.app/mcp`. Its keys are made on the **AI keys** page (`/ai-keys`). More in [docs/admin-mcp.md](docs/admin-mcp.md).
 
 ## Ask AI
 
-An AI agent inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)): **Ask AI** beside any page, or `/ai` for a page to itself. It uses the admin MCP's tools on the admins' own keys from AI providers (`/ai/keys`). Lookups run by themselves. Every change waits on a card until an admin clicks Confirm.
+An AI agent inside the panel ([BE-174](https://linear.app/slashie/issue/BE-174)): **Ask AI** beside any page, or `/ai` for a page to itself. It runs in the API (`/ai/*`) and uses the admin MCP's tools, on the admins' own keys from AI providers (`/ai/keys`). Lookups run by themselves. Every change waits on a card until an admin clicks Confirm.
 
 It names the person, task, report, check or feedback message that is open, and has a question ready for it. What is open goes along with a question by its id, and one press on the x takes that away. A question that is ready is sent only when it is pressed. **Analyse worker application** on a worker's page asks at once. Details are in [docs/ai-agent.md](docs/ai-agent.md).
 
@@ -192,16 +206,12 @@ Copy `.env.example` to `.env.local`:
 | --- | --- | --- |
 | `NEXT_PUBLIC_GRAPHQL_URL` | yes | Apollo origin, no trailing slash. Client calls `${url}/graphql`. Default in code: `https://api.slashie.app`. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | yes | GIS client ID. |
-| `SCHEMA_ACCESS_TOKEN` | for live codegen | Sent as `X-Schema-Token` when fetching the live SDL (`/schema`). Local `schema/admin.graphql` is used when unset. |
-| `ADMIN_SERVER_SECRET` | for Ask AI | Server-only. The same value as in Apollo, at least 32 characters. Without it Ask AI says it is not set up. |
-| `POSTHOG_PERSONAL_API_KEY` | for analytics | Server-only personal API key. |
-| `POSTHOG_PROJECT_ID` | for analytics | PostHog project id. |
-| `POSTHOG_HOST` | no | Defaults to `https://eu.posthog.com`. |
+| `SCHEMA_ACCESS_TOKEN` | on your own machine, for live codegen | Sent as `X-Schema-Token` when fetching the live SDL (`/schema`). Local `schema/admin.graphql` is used when unset. |
 | `NEXT_PUBLIC_APP_URL` | no | Public Slashie origin for live task links. Defaults to `https://slashie.app`. |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | for Tasks map | Same Mapbox token as `SlashieApp/web`. Map shows a placeholder without it. |
 | `NEXT_PUBLIC_MAPBOX_STYLE_LIGHT` | no | Defaults to `mapbox://styles/mapbox/streets-v12`. |
 
-The admin MCP needs no setting of its own: assistants use keys made on the AI keys page. `ADMIN_MCP_TOKEN` and `ADMIN_GRAPHQL_TOKEN` are no longer read and can be removed from Vercel.
+The panel has no secret. On Cloudflare each `NEXT_PUBLIC_` value is a **build variable**: the build writes it into the panel, so a change needs a new build.
 
 ## Run
 
@@ -209,7 +219,6 @@ The admin MCP needs no setting of its own: assistants use keys made on the AI ke
 bun install
 cp .env.example .env.local
 # fill NEXT_PUBLIC_GOOGLE_CLIENT_ID (+ GRAPHQL URL if not prod)
-# fill POSTHOG_* for the analytics on Home, tasks and people
 # fill NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN for the Tasks pin map
 bun run codegen
 bun run dev
@@ -222,8 +231,21 @@ bun run lint
 bun run build
 ```
 
-## Deploy (Vercel)
+`bun run preview` builds the Worker and runs it on your own machine, as Cloudflare would.
 
-Create a Vercel project from this repo. Set the env vars above for Production / Preview. Framework preset: Next.js. Install command: `bun install`.
+## Deploy (Cloudflare Workers)
 
-After deploy, add the Vercel URL to the Google OAuth authorized JavaScript origins.
+The Worker is `slashie-admin` (`wrangler.jsonc`), at `admin.slashie.app`. A push to `main` builds and deploys it through Workers Builds:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npx opennextjs-cloudflare build` |
+| Deploy command | `npx opennextjs-cloudflare deploy` |
+| Build variables | The `NEXT_PUBLIC_` values above |
+| Variables and secrets of the Worker | None |
+
+- **Deploy with that command, not with `wrangler deploy`.** It also puts the pages made at build time into the Worker's files. Without them each page is made again on every request.
+- **No page may count on `revalidate`:** those files change with a deploy only (`open-next.config.ts`).
+- **Security headers** for every page are in `next.config.ts`. No other site can show the panel in a frame.
+- The custom domain is set in the Cloudflare dashboard. The Worker has no `workers.dev` address.
+- Its address has to be in the Google OAuth client's authorized JavaScript origins, or nobody can sign in.

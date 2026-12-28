@@ -1,18 +1,14 @@
-import { countWords, displayName, inWords, type Named } from '@/lib/dossier'
+import { inWords } from '@/lib/dossier'
 import {
   categoryLabel,
   feedbackStatusLabel,
-  feedbackWords,
   type FeedbackCategory,
-  type FeedbackRow,
   type FeedbackStatus,
 } from '@/lib/feedback'
 import { periodLabel, type AdminOpsRange } from '@/lib/opsRange'
 import {
   reportStatusLabel,
   reportTypeLabel,
-  reportWords,
-  type ReportRow,
   type ReportStatus,
   type ReportTargetType,
 } from '@/lib/reports'
@@ -22,135 +18,42 @@ import { taskBudgetTypeLabel, taskStatusLabel } from '@/lib/taskList'
 import type { ToolCall, WaitingCall } from './chat'
 
 /**
- * What each tool is called on screen (BE-174). A new admin MCP tool needs one
- * entry here; a test says which one is missing.
+ * What each tool is called on screen (BE-174). The tools are the API's
+ * (`src/services/adminMcp/tools.ts` in SlashieApp/apollo), and so are the words
+ * for what came of one. A new tool there needs one entry here: without it the
+ * chat shows the tool's own name.
  */
-
-/** As much of the tools' answers as is said in words. */
-type Answer = {
-  /** Of the one row a list was asked for. */
-  id?: string
-  items?: unknown[]
-  nextCursor?: string | null
-  range?: AdminOpsRange
-  opsError?: string | null
-  product?: { configured?: boolean; error?: string }
-  dossier?: { task?: { title?: string | null } | null }
-  categories?: unknown[]
-  user?: Named
-  quotesSentCount?: number
-  completedJobsCount?: number
-  reviewsCount?: number
-  summary?: { open: number; total: number }
-  draft?: { subject: string }
-  configured?: boolean
-  error?: string
-  counts?: { count: number }[]
-  plan?: { counts: Record<string, number> }
-  message?: string
-  sent?: boolean
-  recipientCount?: number
-}
 
 type Lookup = {
   did: string
-  found: (answer: Answer) => string
   /** The same for one row of a list, by its id. */
-  one?: { did: string; found: (row: unknown) => string }
+  one?: string
 }
 
-/** Tools that only read: a line of what was done, and what came of it. */
+/** Tools that only read: a line of what was done. */
 const LOOKUPS: Record<string, Lookup> = {
-  ops_summary: {
-    did: 'Read the numbers on Home',
-    found({ range = 'LAST_7_DAYS', opsError, product }) {
-      const missing = [
-        ...(opsError ? ['Slashie’s own'] : []),
-        ...(product?.error || product?.configured === false ? ['the website’s'] : []),
-      ]
-      return missing.length > 0
-        ? `${periodLabel(range)}, without ${missing.join(' and ')} numbers`
-        : periodLabel(range)
-    },
-  },
-  list_tasks: { did: 'Searched the tasks', found: page('task') },
-  get_task: {
-    did: 'Read a task',
-    found: ({ dossier }) => dossier?.task?.title?.trim() || 'Untitled task',
-  },
-  list_task_categories: {
-    did: 'Read the list of categories',
-    found: ({ categories = [] }) => countWords(categories.length, 'category', 'categories'),
-  },
-  list_users: { did: 'Searched for people', found: page('person', 'people') },
-  get_user: {
-    did: 'Read a person’s account',
-    found: ({ user }) => displayName(user),
-  },
-  get_worker_history: {
-    did: 'Read a worker’s quotes, jobs and reviews',
-    found: ({ quotesSentCount = 0, completedJobsCount = 0, reviewsCount = 0 }) =>
-      [
-        countWords(quotesSentCount, 'quote'),
-        countWords(completedJobsCount, 'finished job'),
-        countWords(reviewsCount, 'review'),
-      ].join(', '),
-  },
-  list_reports: {
-    did: 'Searched the reports',
-    found: page('report'),
-    one: { did: 'Read a report', found: (row) => reportWords(row as ReportRow) },
-  },
-  feedback_summary: {
-    did: 'Read the feedback counts',
-    found: ({ summary }) =>
-      `${summary?.open ?? 0} open, of ${countWords(summary?.total ?? 0, 'message')}`,
-  },
+  ops_summary: { did: 'Read the numbers on Home' },
+  list_tasks: { did: 'Searched the tasks' },
+  get_task: { did: 'Read a task' },
+  list_task_categories: { did: 'Read the list of categories' },
+  list_users: { did: 'Searched for people' },
+  get_user: { did: 'Read a person’s account' },
+  get_worker_history: { did: 'Read a worker’s quotes, jobs and reviews' },
+  list_reports: { did: 'Searched the reports', one: 'Read a report' },
+  feedback_summary: { did: 'Read the feedback counts' },
   list_feedback: {
     did: 'Searched the feedback',
-    found: page('message'),
-    one: {
-      did: 'Read a feedback message',
-      found: (row) => feedbackWords(row as FeedbackRow),
-    },
+    one: 'Read a feedback message',
   },
-  feedback_draft_reply: {
-    did: 'Read a draft reply. Nothing was sent',
-    found: ({ draft }) => (draft ? `“${draft.subject}”` : 'No draft'),
-  },
-  task_analytics: { did: 'Read a task’s analytics', found: events },
-  user_analytics: { did: 'Read a person’s analytics', found: events },
+  feedback_draft_reply: { did: 'Read a draft reply. Nothing was sent' },
+  task_analytics: { did: 'Read a task’s analytics' },
+  user_analytics: { did: 'Read a person’s analytics' },
+  wiki_list_files: { did: 'Read the list of wiki pages' },
+  wiki_search_files: { did: 'Searched the wiki' },
+  wiki_read_file: { did: 'Read a wiki page' },
   delete_plan: {
     did: 'Worked out what a deletion would take. Nothing was deleted',
-    found: ({ plan }) => (plan && takenWords(plan.counts)) || 'Nothing',
   },
-}
-
-/** A page of a list. */
-function page(one: string, many = `${one}s`) {
-  return ({ items = [], nextCursor }: Answer): string => {
-    if (items.length === 0) return `No ${many}`
-    return `${countWords(items.length, one, many)}${nextCursor ? ', and there are more' : ''}`
-  }
-}
-
-/** What someone did on the website, or what was done with a task. */
-function events({ configured, error, counts = [] }: Answer): string {
-  if (configured === false) return 'Nothing. Analytics is not set up on this server'
-  if (error) return 'Nothing. The analytics could not be read'
-  const all = counts.reduce((sum, { count }) => sum + count, 0)
-  return all > 0 ? countWords(all, 'event') : 'Nothing yet'
-}
-
-/** What a deletion takes: "2 users, 1 saved worker". Empty: nothing. */
-export function takenWords(counts: Record<string, number>): string {
-  return Object.entries(counts)
-    .filter(([, count]) => count > 0)
-    .map(([kind, count]) => {
-      const many = spoken(kind).toLowerCase()
-      return countWords(count, many.replace(/s$/, ''), many)
-    })
-    .join(', ')
 }
 
 type ChangeWords = {
@@ -264,7 +167,7 @@ export const TOOL_NAMES = {
 export function lookupWords({ name, args }: Pick<ToolCall, 'name' | 'args'>): string {
   if (!Object.hasOwn(LOOKUPS, name)) return name
   const { did, one } = LOOKUPS[name]
-  return one && args.id ? one.did : did
+  return one && args.id ? one : did
 }
 
 /** A tool that has no words yet shows its own title. */
@@ -277,23 +180,6 @@ export function changeWords({
   return { title, done: title, danger, ...words }
 }
 
-/**
- * What a tool's answer comes down to, for the admin. It has to be worked out
- * from the whole answer: what the model gets can be cut.
- */
-export function answerWords(name: string, answer: unknown): string | undefined {
-  const all = (answer ?? {}) as Answer
-  if (Object.hasOwn(LOOKUPS, name)) {
-    const { found, one } = LOOKUPS[name]
-    if (!one || !all.id) return found(all)
-    return all.items?.length ? one.found(all.items[0]) : 'Nothing with this id'
-  }
-  if (name !== 'send_announcement') return all.message
-  // The tool's own message tells an assistant how to send it for real.
-  const people = countWords(all.recipientCount ?? 0, 'person', 'people')
-  return all.sent ? `Sent to ${people}.` : `Nothing was sent. ${people} would get it.`
-}
-
 const ASKED: Record<string, string> = {
   isWorker: 'worker',
   rightToWorkWaiting: 'waiting for a check',
@@ -302,6 +188,8 @@ const ASKED: Record<string, string> = {
   budgetMax: 'budget to',
   bbox: 'area on the map',
   range: 'period',
+  query: 'words',
+  path: 'page',
 }
 
 /** What a look-up asked for: "kind: person, status: open". Empty: everything. */
@@ -328,6 +216,8 @@ function codeWords(tool: string, key: string, code: unknown): string | undefined
   // The model wrote it, so it can be anything.
   if (typeof code !== 'string') return undefined
   switch (key) {
+    case 'repo':
+      return { wiki: 'Wiki', marketing: 'Marketing' }[code]
     case 'range':
       return periodLabel(code as AdminOpsRange) || undefined
     case 'targetType':

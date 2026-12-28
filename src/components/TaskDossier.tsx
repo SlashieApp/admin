@@ -20,7 +20,7 @@ import { Header } from '@/components/Header'
 import { LoadError } from '@/components/LoadError'
 import { MoreMenu } from '@/components/MoreMenu'
 import { PersonLine } from '@/components/PersonLine'
-import { taskDidPath, WhatTheyDid } from '@/components/PostHogAnalytics'
+import { WhatWasDone } from '@/components/PostHogAnalytics'
 import { useOpened } from '@/components/QuickSearch'
 import { RecordPart } from '@/components/RecordPart'
 import { Rows } from '@/components/RowCard'
@@ -315,7 +315,7 @@ function TaskPage({
               ) : null
             }
           >
-            <WhatTheyDid path={taskDidPath(id)} />
+            <WhatWasDone taskId={id} />
           </Card>
         </RecordPart>
       </div>

@@ -561,96 +561,6 @@ export const AdminReportedPerson = gql`
   }
 `
 
-/**
- * What an assistant reads about a person (admin MCP `get_user`, BE-174):
- * the user page without the share code and the date of birth, plus how
- * finished the worker's profile is.
- */
-export const AdminUserForAssistant = gql`
-  ${USER_DETAIL_FIELDS}
-  query AdminUserForAssistant($id: ID!) {
-    adminUsers(id: $id, first: 1) {
-      items {
-        ...UserDetailFields
-        worker {
-          id
-          publishState
-          hiddenForVerification
-          profileGaps
-          setupProgress {
-            isComplete
-            currentSubStep
-          }
-          qualifications
-          travelRadiusMiles
-          portfolioUrls
-          quotesSentCount
-          completedJobsCount
-          verification {
-            gateEnabled
-            missing
-            taxDetails {
-              dateOfBirthOnFile
-            }
-          }
-        }
-      }
-    }
-  }
-`
-
-/** A worker's quotes, finished jobs and reviews, newest first (BE-174). */
-export const AdminWorkerHistory = gql`
-  query AdminWorkerHistory($id: ID!, $first: Int!) {
-    adminUsers(id: $id, first: 1) {
-      items {
-        id
-        worker {
-          id
-          quotesSentCount
-          adminQuotes(first: $first) {
-            id
-            status
-            message
-            createdAt
-            closedAt
-            price {
-              amount
-              currency
-            }
-            task {
-              id
-              title
-              categories
-              status
-            }
-          }
-          completedJobsCount
-          completedJobs(first: $first) {
-            taskId
-            title
-            categories
-            areaLabel
-            completedAt
-            rating
-          }
-          ratingSummary {
-            average
-            count
-          }
-          reviews {
-            id
-            stars
-            comment
-            jobTitle
-            createdAt
-          }
-        }
-      }
-    }
-  }
-`
-
 export const AdminUpdateTask = gql`
   ${TASK_LIST_FIELDS}
   mutation AdminUpdateTask($id: ID!, $input: AdminUpdateTaskInput!) {
@@ -870,26 +780,6 @@ const FEEDBACK_FIELDS = gql`
   }
 `
 
-/** The smallest read only an admin gets. `assertAdmin` asks it (BE-175). */
-export const AdminCheck = gql`
-  query AdminCheck {
-    adminFeedbackSummary {
-      total
-    }
-  }
-`
-
-export const AdminFeedbackSummary = gql`
-  query AdminFeedbackSummary {
-    adminFeedbackSummary {
-      total
-      open
-      reviewed
-      replied
-    }
-  }
-`
-
 export const AdminFeedbacks = gql`
   ${FEEDBACK_FIELDS}
   query AdminFeedbacks(
@@ -1076,19 +966,6 @@ export const AdminRevokeAiKey = gql`
   ${AI_KEY_FIELDS}
 `
 
-/**
- * The key this request was made with. The admin MCP sends it with an
- * assistant's key as the bearer value, to check the key (BE-165).
- */
-export const AdminAiKeyCheck = gql`
-  query AdminAiKeyCheck {
-    adminAiKeyCheck {
-      id
-      name
-    }
-  }
-`
-
 const LLM_KEY_FIELDS = gql`
   fragment LlmKeyFields on AdminLlmKey {
     id
@@ -1147,69 +1024,209 @@ export const AdminDeleteLlmKey = gql`
   }
 `
 
-/**
- * The key itself, for this app's own server only (`server/ai/llmKey`). The API
- * refuses it without the header that proves the caller is that server.
- */
-export const AdminOpenLlmKey = gql`
-  mutation AdminOpenLlmKey($id: ID!) {
-    adminOpenLlmKey(id: $id) {
-      key
-      llmKey {
+/** What people do on the website and in the app, from PostHog. */
+export const AdminWebsiteStats = gql`
+  query AdminWebsiteStats($range: AdminOpsRange!) {
+    adminWebsiteStats(range: $range) {
+      configured
+      error
+      totals {
+        event
+        count
+        users
+      }
+      visitors {
+        day
+        users
+        before {
+          day
+          users
+        }
+      }
+    }
+  }
+`
+
+const ANALYTICS_FIELDS = gql`
+  fragment AnalyticsFields on AdminAnalytics {
+    configured
+    error
+    events {
+      timestamp
+      event
+      distinctId
+    }
+    counts {
+      event
+      count
+      users
+    }
+  }
+`
+
+export const AdminPersonAnalytics = gql`
+  query AdminPersonAnalytics($userId: ID!, $email: String) {
+    adminPersonAnalytics(userId: $userId, email: $email) {
+      ...AnalyticsFields
+    }
+  }
+  ${ANALYTICS_FIELDS}
+`
+
+export const AdminTaskAnalytics = gql`
+  query AdminTaskAnalytics($taskId: ID!) {
+    adminTaskAnalytics(taskId: $taskId) {
+      ...AnalyticsFields
+    }
+  }
+  ${ANALYTICS_FIELDS}
+`
+
+const PROGRESS_ITEM_FIELDS = gql`
+  fragment ProgressItemFields on AdminProgressItem {
+    text
+    done
+  }
+`
+
+/** The progress pages of the wiki, the most urgent first. */
+export const AdminProgress = gql`
+  query AdminProgress {
+    adminProgress {
+      fetchedAt
+      reports {
+        path
+        title
+        domain
+        status
+        priority
+        owner
+        lastUpdated
+        isOld
+        summary
+        now {
+          ...ProgressItemFields
+        }
+        next {
+          ...ProgressItemFields
+        }
+        blocked {
+          ...ProgressItemFields
+        }
+        doneLately {
+          ...ProgressItemFields
+        }
+        boxesDone
+        boxesTotal
+      }
+    }
+  }
+  ${PROGRESS_ITEM_FIELDS}
+`
+
+const WEEKLY_ANALYSIS_FIELDS = gql`
+  fragment WeeklyAnalysisFields on AdminWeeklyAnalysis {
+    state
+    isDue
+    error
+    analysis {
+      summary
+      priorities {
+        title
+        why
+        nextStep
+        domain
+      }
+      risks {
+        title
+        why
+        domain
+      }
+      generatedAt
+    }
+  }
+`
+
+/** Reading it has a new one written when the last is a week old. */
+export const AdminWeeklyAnalysis = gql`
+  query AdminWeeklyAnalysis {
+    adminWeeklyAnalysis {
+      ...WeeklyAnalysisFields
+    }
+  }
+  ${WEEKLY_ANALYSIS_FIELDS}
+`
+
+export const AdminRefreshWeeklyAnalysis = gql`
+  mutation AdminRefreshWeeklyAnalysis {
+    adminRefreshWeeklyAnalysis {
+      ...WeeklyAnalysisFields
+    }
+  }
+  ${WEEKLY_ANALYSIS_FIELDS}
+`
+
+export const AdminWikiTree = gql`
+  query AdminWikiTree($repo: AdminWikiRepo!) {
+    adminWikiTree(repo: $repo) {
+      repo
+      url
+      files {
+        path
+      }
+    }
+  }
+`
+
+export const AdminWikiFile = gql`
+  query AdminWikiFile($repo: AdminWikiRepo!, $path: String!) {
+    adminWikiFile(repo: $repo, path: $path) {
+      repo
+      path
+      title
+      properties {
+        name
+        values
+      }
+      body
+      url
+    }
+  }
+`
+
+export const AdminWikiSearch = gql`
+  query AdminWikiSearch($repo: AdminWikiRepo!, $query: String!) {
+    adminWikiSearch(repo: $repo, query: $query) {
+      path
+      title
+      excerpts
+    }
+  }
+`
+
+/** The GitHub issues of every Slashie repository. Read only. */
+export const AdminIssueBoard = gql`
+  query AdminIssueBoard {
+    adminIssueBoard {
+      fetchedAt
+      isCut
+      repos
+      issues {
         id
-        provider
-        label
-        defaultModel
-      }
-    }
-  }
-`
-
-const ADMIN_DELETE_COUNTS = gql`
-  fragment AdminDeleteCountsFields on AdminDeleteCounts {
-    users
-    workers
-    tasks
-    quotes
-    orders
-    quoteInvitations
-    threads
-    messages
-    reviews
-    reports
-    feedbacks
-    savedWorkers
-    blocks
-    pushTokens
-  }
-`
-
-/** What a delete of test data would remove (BE-171). Changes nothing. */
-export const AdminDeletePlan = gql`
-  ${ADMIN_DELETE_COUNTS}
-  query AdminDeletePlan($input: AdminDeleteInput!) {
-    adminDeletePlan(input: $input) {
-      userIds
-      taskIds
-      blockingTaskIds
-      token
-      counts {
-        ...AdminDeleteCountsFields
-      }
-    }
-  }
-`
-
-/** Deletes exactly the plan `token` stands for (BE-171). Cannot be undone. */
-export const AdminDeleteForGood = gql`
-  ${ADMIN_DELETE_COUNTS}
-  mutation AdminDeleteForGood($input: AdminDeleteInput!, $token: String!) {
-    adminDeleteForGood(input: $input, token: $token) {
-      userIds
-      taskIds
-      storedFilesRemoved
-      counts {
-        ...AdminDeleteCountsFields
+        repo
+        number
+        title
+        url
+        column
+        isNotPlanned
+        labels {
+          name
+          color
+        }
+        assignees
+        comments
+        updatedAt
+        closedAt
       }
     }
   }

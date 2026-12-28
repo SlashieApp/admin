@@ -113,20 +113,25 @@ describe('readable: what a tool answered, laid out to read', () => {
 })
 
 describe('linkFor: the only links an answer may hold', () => {
-  it.each(['/users/u1', '/tasks/t1', '/reports?status=OPEN', '/feedback?id=f1'])(
-    'keeps %s',
-    (href) => {
-      expect(linkFor(href)).toBe(href)
-    },
-  )
+  it.each([
+    '/users/u1',
+    '/tasks/t1',
+    '/inbox/reports?id=r1',
+    '/feedback?id=f1',
+    '/wiki?path=01-Product%2FGetting%20started.md',
+    '/reports',
+    '/issues?repo=web',
+  ])('keeps %s', (href) => {
+    expect(linkFor(href)).toBe(href)
+  })
 
   it.each([
     'https://evil.example/?q=secret',
     '//evil.example/users/u1',
     '/\\evil.example',
     'javascript:alert(1)',
-    '/api/ai/models?key=k1',
-    '/users/../api/mcp',
+    '/api/version',
+    '/users/../api/version',
     '/login',
     undefined,
   ])('drops %s', (href) => {
