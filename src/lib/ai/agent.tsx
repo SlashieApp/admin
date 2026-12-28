@@ -18,7 +18,7 @@ import {
   type AgentSession,
   type AgentSessionState,
 } from './agentSession'
-import { chatContext } from './context'
+import { chatContext, openAddress } from './context'
 import { fetchLlmKeys } from './llmKeysApi'
 import { openNow, type AgentSubject } from './subject'
 
@@ -34,7 +34,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       ask: askAgent,
       makeChange,
       context: (state) =>
-        chatContext(openNow(state, window.location.pathname), new Date()),
+        chatContext(openNow(state, openAddress(window.location)), new Date()),
       changed: refresh,
     }),
   )

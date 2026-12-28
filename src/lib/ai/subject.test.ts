@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { chatContext } from './context'
+import { chatContext, openAddress } from './context'
 import {
   openNow,
   readyQuestion,
@@ -108,5 +108,14 @@ describe('the question that is ready', () => {
     const question = readyQuestion(subject)
     expect(question.label).toBe(label)
     expect(question.text).toContain(`id ${subject.id}`)
+  })
+})
+
+describe('openAddress: which page is open', () => {
+  it('says which page of the wiki, and leaves out what was looked for elsewhere', () => {
+    expect(openAddress({ pathname: '/wiki', search: '?path=Home.md' })).toBe(
+      '/wiki?path=Home.md',
+    )
+    expect(openAddress({ pathname: '/users', search: '?q=wren' })).toBe('/users')
   })
 })

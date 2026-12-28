@@ -1,4 +1,7 @@
 import {
+  BookOpen,
+  ChartNoAxesGantt,
+  CircleDot,
   ClipboardList,
   House,
   Inbox,
@@ -10,12 +13,15 @@ import {
 
 import { AI_KEYS_PATH, PROVIDER_KEYS_PATH } from '@/lib/ai/context'
 import { INBOX_PATHS } from '@/lib/inboxAddress'
+import { ISSUES_PATH } from '@/lib/issues'
+import { REPORTS_PATH } from '@/lib/progress'
 import {
   parseTaskListFilters,
   taskListPath,
   TASKS_PATH,
 } from '@/lib/taskList'
 import type { WaitingCounts, WaitingKind } from '@/lib/waiting'
+import { WIKI_PATH } from '@/lib/wiki'
 
 export type NavItem = {
   href: string
@@ -48,6 +54,9 @@ export const DAILY_NAV: readonly NavItem[] = [
 /** The rest. On a phone it is behind More. A new page is one line here. */
 export const MORE_NAV: readonly NavItem[] = [
   { href: '/announcements', label: 'Announcements', icon: Megaphone },
+  { href: REPORTS_PATH, label: 'Reports', icon: ChartNoAxesGantt },
+  { href: WIKI_PATH, label: 'Wiki', icon: BookOpen },
+  { href: ISSUES_PATH, label: 'Issues', icon: CircleDot },
   {
     href: AI_KEYS_PATH,
     label: 'AI keys',

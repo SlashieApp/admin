@@ -59,6 +59,7 @@ export function FilterToolbar({
   /** What the changed fields ask for: that kind of string, and its address. */
   read: (data: FieldData) => { value: string; path: string }
   search?: { name: string; value: string; label: string }
+  /** None for a search alone. */
   filters: readonly Filter[]
   /** On the green button of the sheet: "Show 10 tasks". */
   result?: string
@@ -198,7 +199,7 @@ export function FilterToolbar({
             </button>
           ) : null}
         </div>
-        {search ? (
+        {search && filters.length > 0 ? (
           <button
             ref={sheetButton}
             type="button"

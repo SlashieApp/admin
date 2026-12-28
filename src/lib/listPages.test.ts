@@ -48,7 +48,7 @@ describe('listPages', () => {
     const starts = ['', 'c1', 'c2']
     const pages = () =>
       listPages({
-        list: '/reports',
+        list: '/inbox/reports',
         after,
         nextCursor: starts[starts.indexOf(after) + 1] ?? null,
         show: (next) => {

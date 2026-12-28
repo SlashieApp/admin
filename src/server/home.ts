@@ -2,17 +2,19 @@ import 'server-only'
 
 import { cache } from 'react'
 
-import { AdminOpsSummary } from '@/graphql/operations'
+import { AdminOpsSummary, AdminWebsiteStats } from '@/graphql/operations'
 import { readPile } from '@/lib/inboxPile'
 import { needsYou, type NeedsYou } from '@/lib/needsYou'
 import type { AdminOpsRange } from '@/lib/opsRange'
 import { WAITING_KINDS } from '@/lib/waiting'
 import { londonToday } from '@/lib/workingDays'
-import type { AdminOpsSummaryQuery } from '@codegen/schema'
+import type {
+  AdminOpsSummaryQuery,
+  AdminWebsiteStatsQuery,
+} from '@codegen/schema'
 
 import { getServerAuthToken } from './auth'
 import { serverGraphql } from './graphql'
-import { fetchDashboardProductMetrics } from './posthog'
 
 /*
  * What Home shows. Two of its cards can show parts of one answer: `cache` asks
@@ -67,8 +69,12 @@ export const loadOps = cache((range: AdminOpsRange) =>
 /** From the website's analytics, which only see people who said yes to them. */
 export const loadWebsite = cache((range: AdminOpsRange) =>
   load(async (token) => {
-    const product = await fetchDashboardProductMetrics(range, token)
-    if (product.error) throw new Error(product.error)
-    return product
+    const { adminWebsiteStats } = await serverGraphql<AdminWebsiteStatsQuery>(
+      AdminWebsiteStats,
+      { range },
+      token,
+    )
+    if (adminWebsiteStats.error) throw new Error(adminWebsiteStats.error)
+    return adminWebsiteStats
   }),
 )

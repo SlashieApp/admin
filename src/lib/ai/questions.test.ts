@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { ADMIN_MCP_TOOLS } from '@/server/mcp/tools'
-
 import {
   analyseFeedback,
   analyseReport,
@@ -10,14 +8,14 @@ import {
   analyseWorkerApplication,
   type AgentQuestion,
 } from './questions'
+import { TOOL_NAMES } from './toolWords'
 
 /** The tools a question names. They have to exist, and change nothing. */
 function expectLookUpsOnly(question: AgentQuestion, atLeast: number) {
   const named = question.text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []
-  const lookups = ADMIN_MCP_TOOLS.filter((tool) => tool.annotations.readOnlyHint)
   expect(new Set(named).size).toBeGreaterThanOrEqual(atLeast)
   for (const name of named) {
-    expect(lookups.map((tool) => tool.name)).toContain(name)
+    expect(TOOL_NAMES.lookups).toContain(name)
   }
 }
 

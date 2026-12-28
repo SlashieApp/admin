@@ -140,14 +140,14 @@ export async function Visits({ range }: Period) {
       <p className="card-none">
         These numbers are not set up here yet. A developer needs to add{' '}
         <code>POSTHOG_PERSONAL_API_KEY</code> and{' '}
-        <code>POSTHOG_PROJECT_ID</code> to this site.
+        <code>POSTHOG_PROJECT_ID</code> to the API.
       </p>
     )
   }
   return (
     <div className="home-visits">
       <p className="card-say">{ONLY_WHO_ACCEPTS}</p>
-      <VisitsChart days={data.dau} today={londonToday()} />
+      <VisitsChart days={data.visitors} today={londonToday()} />
       <details className="disclosure card-fold">
         <summary>Show the numbers</summary>
         <div
@@ -164,7 +164,7 @@ export async function Visits({ range }: Period) {
               </tr>
             </thead>
             <tbody>
-              {data.dau.map(({ day, users, before }) => (
+              {data.visitors.map(({ day, users, before }) => (
                 <tr key={day}>
                   <td>{dayName(day)}</td>
                   <td>{users.toLocaleString('en-GB')}</td>

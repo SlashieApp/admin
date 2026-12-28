@@ -14,6 +14,9 @@ describe('the menu', () => {
     ])
     expect(MORE_NAV.map((item) => item.label)).toEqual([
       'Announcements',
+      'Reports',
+      'Wiki',
+      'Issues',
       'AI keys',
     ])
   })
@@ -35,7 +38,8 @@ describe('the menu', () => {
     expect(active('/dashboard')).toEqual(['Home'])
     expect(active('/inbox')).toEqual(['Inbox'])
     // Each kind has an address of its own, and is a tab of the Inbox.
-    expect(active('/reports')).toEqual(['Inbox'])
+    expect(active('/inbox/reports')).toEqual(['Inbox'])
+    expect(active('/reports')).toEqual(['Reports'])
     expect(active('/checks')).toEqual(['Inbox'])
     expect(active('/feedback')).toEqual(['Inbox'])
     expect(active('/tasks')).toEqual(['Tasks'])

@@ -231,7 +231,7 @@ function Welcome({
   return (
     <>
       <p>
-        Ask about people, tasks, reports, feedback or the numbers. It looks
+        Ask about people, tasks, reports, feedback, the numbers or the wiki. It looks
         things up by itself. Before it changes anything it shows you what, and
         waits for you to confirm.
       </p>

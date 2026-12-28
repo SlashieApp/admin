@@ -1,33 +1,56 @@
 'use client'
 
+import type {
+  AdminPersonAnalyticsQuery,
+  AdminTaskAnalyticsQuery,
+} from '@codegen/schema'
+import { useCallback } from 'react'
+
 import { LoadError } from '@/components/LoadError'
 import { TimeLine } from '@/components/TimeLine'
+import { AdminPersonAnalytics, AdminTaskAnalytics } from '@/graphql/operations'
+import { apolloClient } from '@/lib/apollo'
 import { shortWhen } from '@/lib/dossier'
 import { productEventLabel } from '@/lib/posthogEvents'
 import { useOpenRow } from '@/lib/useOpenRow'
 
-type Did = {
-  configured: boolean
-  error?: string
-  events: { timestamp: string; event: string; distinctId: string }[]
-  counts: { event: string; count: number; users: number }[]
+type Did = AdminTaskAnalyticsQuery['adminTaskAnalytics']
+
+const FRESH = { fetchPolicy: 'no-cache' } as const
+
+/** What one person did. Their address finds what they did before they signed in. */
+export function WhatPersonDid({ id, email }: { id: string; email: string }) {
+  const load = useCallback(
+    async (userId: string) => {
+      const { data } = await apolloClient.query<AdminPersonAnalyticsQuery>({
+        query: AdminPersonAnalytics,
+        variables: { userId, email },
+        ...FRESH,
+      })
+      return answered(data?.adminPersonAnalytics)
+    },
+    [email],
+  )
+  return <WhatTheyDid id={id} load={load} />
 }
 
-export function personDidPath(userId: string, email: string): string {
-  return `/api/admin/posthog/person?${new URLSearchParams({ userId, email })}`
+export function WhatWasDone({ taskId }: { taskId: string }) {
+  return <WhatTheyDid id={taskId} load={loadTask} />
 }
 
-export function taskDidPath(taskId: string): string {
-  return `/api/admin/posthog/task?${new URLSearchParams({ taskId })}`
+async function loadTask(taskId: string): Promise<Did> {
+  const { data } = await apolloClient.query<AdminTaskAnalyticsQuery>({
+    query: AdminTaskAnalytics,
+    variables: { taskId },
+    ...FRESH,
+  })
+  return answered(data?.adminTaskAnalytics)
 }
 
 /** A failure is said as one, also when PostHog is what failed. */
-async function loadDid(path: string): Promise<Did> {
-  const response = await fetch(path, { credentials: 'same-origin' })
-  const did = (await response.json()) as Did
-  if (!response.ok || did.error) {
-    throw new Error(did.error || `HTTP ${response.status}`)
-  }
+function answered(did: Did | undefined): Did {
+  if (!did) throw new Error('The API sent no answer.')
+  if (did.error) throw new Error(did.error)
   return did
 }
 
@@ -35,11 +58,14 @@ async function loadDid(path: string): Promise<Did> {
  * What someone did, or what was done on a task: how many times, and when. In a
  * card. A thing that nobody did is not in it.
  */
-export function WhatTheyDid({ path }: { path: string }) {
-  const { row: did, loading, error, retry } = useOpenRow({
-    id: path,
-    load: loadDid,
-  })
+function WhatTheyDid({
+  id,
+  load,
+}: {
+  id: string
+  load: (id: string) => Promise<Did>
+}) {
+  const { row: did, loading, error, retry } = useOpenRow({ id, load })
   return (
     <>
       {error ? (

@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { hogqlString } from './hogql'
 import {
   DASHBOARD_PRODUCT_EVENTS,
   productEventLabel,
 } from './posthogEvents'
-
-describe('hogqlString', () => {
-  it('quotes and escapes values for HogQL literals', () => {
-    expect(hogqlString(`abc`)).toBe(`'abc'`)
-    expect(hogqlString(`o'reilly`)).toBe(`'o\\'reilly'`)
-  })
-})
 
 describe('DASHBOARD_PRODUCT_EVENTS', () => {
   it('includes canonical marketplace success names', () => {

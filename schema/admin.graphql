@@ -172,8 +172,8 @@ type AdminLlmKey
   """
   last4: String! @column
   """
-  The model a new chat starts with, by the provider's own name for it. Null:
-  none chosen.
+  The model a new chat starts with, by the provider's own name for it. An
+  Anthropic key without one says Claude Sonnet. Null: none chosen.
   """
   defaultModel: String @column(overrideType: "string | null")
   """
@@ -225,15 +225,6 @@ input AdminUpdateLlmKeyInput {
   True makes it the default. False does nothing: choose another key instead.
   """
   isDefault: Boolean
-}
-
-type AdminOpenLlmKeyPayload {
-  """
-  The whole key. For the admin panel's server only; never send it to a
-  browser and never log it.
-  """
-  key: String!
-  llmKey: AdminLlmKey!
 }
 
 """
@@ -810,15 +801,6 @@ extend type Mutation {
   """
   adminDeleteLlmKey(id: ID!): ID! @admin
   """
-  Hands the admin panel's server the key itself, to call the provider with
-  (BE-174), and marks it as used. Needs an admin's sign-in and the header
-  `x-admin-server-secret`; without that header it is `LLM_KEY_SERVER_ONLY`, so
-  a browser that holds the same sign-in cannot read a key back. Other errors:
-  `LLM_KEY_NOT_FOUND`, `LLM_KEY_STORAGE_UNAVAILABLE`, `LLM_KEY_UNREADABLE`
-  (stored under an encryption key this server no longer has).
-  """
-  adminOpenLlmKey(id: ID!): AdminOpenLlmKeyPayload! @admin
-  """
   God-mode task update for ops. Does not require poster ownership.
   """
   adminUpdateTask(id: ID!, input: AdminUpdateTaskInput!): Task! @admin
@@ -911,6 +893,499 @@ extend type Mutation {
   Set product-feedback status. Does not send the draft reply.
   """
   adminUpdateFeedbackStatus(id: ID!, status: FeedbackStatus!): Feedback! @admin
+}
+
+# What the admin panel shows beside the marketplace itself: progress reports,
+# the wiki and the issue board (read from GitHub), the weekly AI analysis, and
+# the website's numbers (read from PostHog). Everything here is `@admin`.
+
+enum AdminProgressStatus {
+  ON_TRACK
+  AT_RISK
+  BLOCKED
+  PAUSED
+  DONE
+}
+
+enum AdminProgressPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+type AdminProgressItem {
+  """
+  Markdown on one line. Can hold `[[wikilinks]]`.
+  """
+  text: String!
+  """
+  Null for a line without a checkbox.
+  """
+  done: Boolean
+}
+
+"""
+One page of `06-Progress/` in the wiki. What the page leaves out is null or
+empty, never guessed.
+"""
+type AdminProgressReport {
+  """
+  Path in the wiki, for `adminWikiFile`.
+  """
+  path: String!
+  title: String!
+  domain: String
+  status: AdminProgressStatus
+  priority: AdminProgressPriority
+  owner: String
+  """
+  `YYYY-MM-DD`, as written on the page.
+  """
+  lastUpdated: String
+  """
+  Not updated for 14 days or more, or no date on the page. False once the
+  status is `DONE`.
+  """
+  isOld: Boolean!
+  summary: String
+  tags: [String!]!
+  now: [AdminProgressItem!]!
+  next: [AdminProgressItem!]!
+  blocked: [AdminProgressItem!]!
+  doneLately: [AdminProgressItem!]!
+  """
+  Ticked boxes on the whole page, of `boxesTotal`.
+  """
+  boxesDone: Int!
+  boxesTotal: Int!
+  """
+  The page on GitHub.
+  """
+  url: String!
+}
+
+type AdminProgress {
+  """
+  Blocked first, then at risk, then by priority.
+  """
+  reports: [AdminProgressReport!]!
+  """
+  When it was read from GitHub. At most a minute old.
+  """
+  fetchedAt: DateTime!
+}
+
+enum AdminWeeklyAnalysisState {
+  """
+  None has been written yet.
+  """
+  NONE
+  """
+  One is being written now. `analysis` is the one before, if there is one.
+  """
+  WRITING
+  READY
+  """
+  The last try failed, see `error`. `analysis` is the one before, if there is
+  one.
+  """
+  FAILED
+}
+
+type AdminWeeklyPriority {
+  title: String!
+  why: String!
+  nextStep: String!
+  """
+  The `domain` of the progress page it is about, when it is about one.
+  """
+  domain: String
+}
+
+type AdminWeeklyRisk {
+  title: String!
+  why: String!
+  domain: String
+}
+
+"""
+Written by AI from the progress pages. Advice to check, not a decision.
+"""
+type AdminWeeklyAnalysisResult {
+  summary: String!
+  """
+  Most important first, at most 5.
+  """
+  priorities: [AdminWeeklyPriority!]!
+  """
+  At most 5.
+  """
+  risks: [AdminWeeklyRisk!]!
+  """
+  The model that wrote it.
+  """
+  model: String!
+  generatedAt: DateTime!
+}
+
+type AdminWeeklyAnalysis {
+  state: AdminWeeklyAnalysisState!
+  analysis: AdminWeeklyAnalysisResult
+  """
+  More than 7 days old, or none yet.
+  """
+  isDue: Boolean!
+  """
+  Why the last try failed: `ANTHROPIC_NOT_CONFIGURED`,
+  `GITHUB_NOT_CONFIGURED`, `GITHUB_ACCESS_REFUSED`, `GITHUB_UNAVAILABLE`,
+  `ANALYSIS_NOTHING_TO_READ` or `ANALYSIS_FAILED`.
+  """
+  error: String
+}
+
+"""
+A repository of notes that the API may read.
+"""
+enum AdminWikiRepo {
+  WIKI
+  MARKETING
+}
+
+type AdminWikiEntry {
+  path: String!
+  """
+  In bytes.
+  """
+  size: Int!
+}
+
+type AdminWikiTree {
+  repo: AdminWikiRepo!
+  """
+  Every Markdown file, by path.
+  """
+  files: [AdminWikiEntry!]!
+  """
+  The repository on GitHub.
+  """
+  url: String!
+  fetchedAt: DateTime!
+}
+
+"""
+One line of a page's YAML block.
+"""
+type AdminWikiProperty {
+  name: String!
+  values: [String!]!
+}
+
+type AdminWikiFile {
+  repo: AdminWikiRepo!
+  path: String!
+  title: String!
+  properties: [AdminWikiProperty!]!
+  """
+  Obsidian Markdown, without the YAML block.
+  """
+  body: String!
+  url: String!
+}
+
+type AdminWikiMatch {
+  path: String!
+  title: String!
+  """
+  Up to 3 lines that hold the words.
+  """
+  excerpts: [String!]!
+}
+
+"""
+Where an issue stands, by its label: `status: in progress`, `status: blocked`
+or `status: in review`. An open issue without one is `TODO`, a closed one is
+`DONE`.
+"""
+enum AdminIssueColumn {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  IN_REVIEW
+  DONE
+}
+
+type AdminIssueLabel {
+  name: String!
+  """
+  Six hex digits, no `#`.
+  """
+  color: String!
+}
+
+type AdminIssue {
+  """
+  `repo#number`.
+  """
+  id: ID!
+  repo: String!
+  number: Int!
+  title: String!
+  url: String!
+  column: AdminIssueColumn!
+  """
+  Closed as not planned: in `DONE`, but nobody did it.
+  """
+  isNotPlanned: Boolean!
+  """
+  Without the `status:` labels, which are the column.
+  """
+  labels: [AdminIssueLabel!]!
+  """
+  GitHub names.
+  """
+  assignees: [String!]!
+  author: String
+  comments: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  closedAt: DateTime
+}
+
+type AdminIssueBoard {
+  """
+  Every open issue of every repository, and those closed in the last 30 days.
+  Last changed first. Pull requests are left out.
+  """
+  issues: [AdminIssue!]!
+  """
+  Every repository that was read, by name.
+  """
+  repos: [String!]!
+  """
+  True when a repository has more issues than are read (500).
+  """
+  isCut: Boolean!
+  """
+  At most a minute old.
+  """
+  fetchedAt: DateTime!
+}
+
+type AdminEventCount {
+  event: String!
+  count: Int!
+  """
+  How many different people.
+  """
+  users: Int!
+}
+
+type AdminVisitors {
+  """
+  `YYYY-MM-DD`, a day in London.
+  """
+  day: String!
+  users: Int!
+}
+
+type AdminVisitDay {
+  day: String!
+  users: Int!
+  """
+  The day it is compared with. Null where the month before was shorter.
+  """
+  before: AdminVisitors
+}
+
+type AdminWebsiteStats {
+  """
+  False when this server has no PostHog key. Then everything else is empty.
+  """
+  configured: Boolean!
+  """
+  Why PostHog did not answer, when it did not.
+  """
+  error: String
+  totals: [AdminEventCount!]!
+  """
+  Every day of the period, oldest first.
+  """
+  visitors: [AdminVisitDay!]!
+}
+
+type AdminAnalyticsEvent {
+  timestamp: String!
+  event: String!
+  distinctId: String!
+}
+
+"""
+What someone did, or what was done with a task, in the last 30 days.
+"""
+type AdminAnalytics {
+  configured: Boolean!
+  error: String
+  """
+  The last 40, newest first.
+  """
+  events: [AdminAnalyticsEvent!]!
+  counts: [AdminEventCount!]!
+}
+
+extend type Query {
+  """
+  The progress pages of the wiki (`06-Progress/`), read from GitHub. Errors:
+  `GITHUB_NOT_CONFIGURED`, `GITHUB_ACCESS_REFUSED` (the token is wrong, has run
+  out or may not read the repository), `GITHUB_UNAVAILABLE`.
+  """
+  adminProgress: AdminProgress! @admin
+  """
+  The weekly AI analysis of the progress pages. Reading it starts a new one
+  when it is due and none is being written, so ask again while the state is
+  `WRITING`.
+  """
+  adminWeeklyAnalysis: AdminWeeklyAnalysis! @admin
+  """
+  The files of a notes repository. Errors: as `adminProgress`.
+  """
+  adminWikiTree(repo: AdminWikiRepo! = WIKI): AdminWikiTree! @admin
+  """
+  One file of `adminWikiTree`, by its exact path. Errors: as `adminProgress`,
+  and `WIKI_FILE_NOT_FOUND`.
+  """
+  adminWikiFile(repo: AdminWikiRepo! = WIKI, path: String!): AdminWikiFile!
+    @admin
+  """
+  Files that hold every word of `query` in their path or text, best first.
+  `first` is at most 50. Errors: as `adminProgress`, and
+  `WIKI_SEARCH_TOO_SHORT` (under 2 characters).
+  """
+  adminWikiSearch(
+    repo: AdminWikiRepo! = WIKI
+    query: String!
+    first: Int! = 20
+  ): [AdminWikiMatch!]! @admin
+  """
+  The issue board, read from GitHub. Read only. Errors: as `adminProgress`.
+  """
+  adminIssueBoard: AdminIssueBoard! @admin
+  """
+  What people do on the website and in the app, from PostHog.
+  """
+  adminWebsiteStats(range: AdminOpsRange!): AdminWebsiteStats! @admin
+  """
+  What one person did, by user id and, when given, by email address.
+  """
+  adminPersonAnalytics(userId: ID!, email: String): AdminAnalytics! @admin
+  adminTaskAnalytics(taskId: ID!): AdminAnalytics! @admin
+}
+
+extend type Mutation {
+  """
+  Writes the weekly analysis again now. Answers at once, usually with the state
+  `WRITING`; one that is being written already is left to finish. Signed-in
+  admins only: a request made with an AI key gets `AI_KEY_NOT_ALLOWED`.
+  """
+  adminRefreshWeeklyAnalysis: AdminWeeklyAnalysis! @admin
+}
+
+# Ask AI on the website (FE-769), part of Slashie Pro. It writes suggestions and
+# nothing else: it never saves a task and never sends a message.
+
+enum AskAiRole {
+  YOU
+  AI
+}
+
+"""
+One turn of the conversation so far. The client keeps it; the API does not.
+"""
+input AskAiTurn {
+  role: AskAiRole!
+  text: String!
+}
+
+input AskAiAboutTaskInput {
+  """
+  At most 1,000 characters.
+  """
+  question: String!
+  """
+  The last turns, oldest first. Only the newest 8 are read.
+  """
+  history: [AskAiTurn!]
+  """
+  What is in the form now.
+  """
+  title: String
+  description: String
+  categories: [String!]
+  language: UserLanguage! = EN
+}
+
+type AskAiTaskReply {
+  text: String!
+  """
+  A title to put in the form, when it wrote one.
+  """
+  title: String
+  """
+  A description to put in the form, when it wrote one.
+  """
+  description: String
+  """
+  Up to 3 things to ask next, in the person's own words.
+  """
+  suggestions: [String!]!
+}
+
+input AskAiAboutThreadInput {
+  threadId: ID!
+  """
+  At most 1,000 characters.
+  """
+  question: String!
+  """
+  The last turns, oldest first. Only the newest 8 are read.
+  """
+  history: [AskAiTurn!]
+  language: UserLanguage! = EN
+}
+
+type AskAiThreadReply {
+  text: String!
+  """
+  A message to put in the message box, when it wrote one. Never sent by itself.
+  """
+  message: String
+  """
+  Up to 3 things to ask next, in the person's own words.
+  """
+  suggestions: [String!]!
+}
+
+extend type Query {
+  """
+  Whether Ask AI is switched on here. False: do not show it to anyone.
+  """
+  askAiEnabled: Boolean!
+}
+
+extend type Mutation {
+  """
+  Helps write a task, before it is posted. Slashie Pro only. Errors:
+  `ASK_AI_OFF`, `PRO_REQUIRED`, `ASK_AI_QUESTION_REQUIRED`,
+  `ASK_AI_QUESTION_TOO_LONG`, `ASK_AI_RATE_LIMITED` (10 a minute),
+  `ASK_AI_DAILY_LIMIT` (100 a day), `ASK_AI_REFUSED` (the model will not help
+  with this), `ASK_AI_UNAVAILABLE` (try again).
+  """
+  askAiAboutTask(input: AskAiAboutTaskInput!): AskAiTaskReply! @auth
+  """
+  Helps with one conversation: what was agreed, or what to answer. It reads the
+  task and the last messages that the viewer can see. Slashie Pro only. Errors:
+  as `askAiAboutTask`, and `FORBIDDEN` when the thread is not the viewer's.
+  """
+  askAiAboutThread(input: AskAiAboutThreadInput!): AskAiThreadReply! @auth
 }
 
 enum WorkerSubscriptionStatus {
@@ -5315,7 +5790,10 @@ type WorkerRightToWorkCheck {
   """
   renewalShareCode: String
   """
-  False until a passport provider is connected.
+  Whether the worker can ask for a manual check of a British or Irish passport
+  now (`requestWorkerManualRightToWorkCheck`, BE-179). While false, clients
+  offer the share code only. A check through a provider is
+  `workerVerificationSettings.passportProviderAvailable`.
   """
   passportAvailable: Boolean!
 }
@@ -6045,7 +6523,9 @@ extend type Mutation {
   the result. It waits as `PENDING`, in place of a share code that was
   waiting. Asked again while it waits, it changes nothing. Asked while a
   verified right is due a recheck, it is kept as a renewal and the worker
-  stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_ALREADY_VERIFIED`.
+  stays verified. Errors: `NOT_A_WORKER`, `RIGHT_TO_WORK_PASSPORT_UNAVAILABLE`
+  (`rightToWork.passportAvailable` is false; nothing changed),
+  `RIGHT_TO_WORK_ALREADY_VERIFIED`.
   """
   requestWorkerManualRightToWorkCheck: worker! @auth
   """

@@ -1,16 +1,47 @@
 import { describe, expect, it } from 'vitest'
 
-import { ADMIN_MCP_TOOLS } from '@/server/mcp/tools'
-
 import type { WaitingCall } from './chat'
 import {
-  answerWords,
   argRows,
   askedWords,
   changeWords,
   lookupWords,
   TOOL_NAMES,
 } from './toolWords'
+
+/** The API's tools, as `src/services/adminMcp/tools.ts` in SlashieApp/apollo has them. */
+const READS = [
+  'ops_summary',
+  'list_tasks',
+  'get_task',
+  'list_task_categories',
+  'list_users',
+  'get_user',
+  'get_worker_history',
+  'list_reports',
+  'feedback_summary',
+  'list_feedback',
+  'feedback_draft_reply',
+  'task_analytics',
+  'user_analytics',
+  'wiki_list_files',
+  'wiki_search_files',
+  'wiki_read_file',
+  'delete_plan',
+]
+const WRITES = [
+  'update_task',
+  'set_task_suspended',
+  'update_user',
+  'set_user_disabled',
+  'set_worker_pro',
+  'end_worker_pro',
+  'record_right_to_work',
+  'update_report_status',
+  'update_feedback_status',
+  'delete_for_good',
+  'send_announcement',
+]
 
 function card(name: string, args: Record<string, unknown>): WaitingCall {
   return {
@@ -23,10 +54,8 @@ function card(name: string, args: Record<string, unknown>): WaitingCall {
 
 describe('words for the tools', () => {
   it('has words for every tool the agent is given', () => {
-    const reads = ADMIN_MCP_TOOLS.filter((tool) => tool.annotations.readOnlyHint)
-    const changes = ADMIN_MCP_TOOLS.filter((tool) => !tool.annotations.readOnlyHint)
-    expect([...TOOL_NAMES.lookups].sort()).toEqual(reads.map((tool) => tool.name).sort())
-    expect([...TOOL_NAMES.changes].sort()).toEqual(changes.map((tool) => tool.name).sort())
+    expect([...TOOL_NAMES.lookups].sort()).toEqual([...READS].sort())
+    expect([...TOOL_NAMES.changes].sort()).toEqual([...WRITES].sort())
   })
 
   it('says what was looked at, and shows a new tool’s name until it has words', () => {
@@ -93,71 +122,6 @@ describe('words for the tools', () => {
   })
 })
 
-describe('what came of it, in words', () => {
-  it('is said for every look-up, also when there is nothing in the answer', () => {
-    for (const name of TOOL_NAMES.lookups) {
-      expect(answerWords(name, {}), name).toBeTruthy()
-      expect(answerWords(name, undefined), name).toBeTruthy()
-    }
-    expect(answerWords('brand_new_tool', { items: [] })).toBeUndefined()
-  })
-
-  it.each([
-    ['list_users', { items: [1, 2, 3], nextCursor: null }, '3 people'],
-    ['list_tasks', { items: [1], nextCursor: 't1' }, '1 task, and there are more'],
-    ['list_reports', { items: [] }, 'No reports'],
-    [
-      'list_reports',
-      { id: 'r1', items: [{ targetLabel: 'Fix a tap', reason: 'SCAM', reporterEmail: 'mika@example.com' }] },
-      'Fix a tap, reported as “Scam” by mika@example.com',
-    ],
-    ['list_reports', { id: 'r9', items: [] }, 'Nothing with this id'],
-    [
-      'list_feedback',
-      { id: 'f1', items: [{ name: 'Wren Example', message: 'The map does not load.' }] },
-      'Wren Example: “The map does not load.”',
-    ],
-    ['list_feedback', { id: 'f9', items: [] }, 'Nothing with this id'],
-    ['list_task_categories', { categories: ['a'] }, '1 category'],
-    ['get_task', { dossier: { task: { title: 'Fix a tap' } } }, 'Fix a tap'],
-    [
-      'get_worker_history',
-      { quotesSentCount: 12, completedJobsCount: 1, reviewsCount: 0 },
-      '12 quotes, 1 finished job, 0 reviews',
-    ],
-    ['feedback_summary', { summary: { open: 3, total: 23 } }, '3 open, of 23 messages'],
-    ['ops_summary', { range: 'LAST_30_DAYS', product: { configured: true } }, 'Last 30 days'],
-    [
-      'ops_summary',
-      { range: 'THIS_MONTH', opsError: 'x', product: { configured: false } },
-      'This month, without Slashie’s own and the website’s numbers',
-    ],
-    ['task_analytics', { configured: true, counts: [{ count: 3 }, { count: 4 }] }, '7 events'],
-    [
-      'user_analytics',
-      { configured: true, error: 'x', counts: [] },
-      'Nothing. The analytics could not be read',
-    ],
-    ['delete_plan', { plan: { counts: { users: 1, savedWorkers: 2, tasks: 0 } } }, '1 user, 2 saved workers'],
-  ])('%s %o', (name, answer, words) => {
-    expect(answerWords(name, answer)).toBe(words)
-  })
-
-  it('passes on what a change says, but not how an assistant would send', () => {
-    expect(answerWords('end_worker_pro', { message: 'Slashie Pro ended.' })).toBe(
-      'Slashie Pro ended.',
-    )
-    expect(answerWords('update_task', { task: {} })).toBeUndefined()
-    const tried = { sent: false, recipientCount: 12, message: 'Call again with dryRun: false.' }
-    expect(answerWords('send_announcement', tried)).toBe(
-      'Nothing was sent. 12 people would get it.',
-    )
-    expect(answerWords('send_announcement', { sent: true, recipientCount: 1 })).toBe(
-      'Sent to 1 person.',
-    )
-  })
-})
-
 describe('askedWords: what a look-up asked for', () => {
   it.each([
     ['list_users', { isWorker: true, rightToWorkWaiting: true }, 'worker: yes, waiting for a check: yes'],
@@ -166,6 +130,9 @@ describe('askedWords: what a look-up asked for', () => {
     ['list_tasks', { search: 'IKEA', category: 'Removals', status: 'OPEN' }, 'search: IKEA, category: Removals, status: open'],
     ['list_reports', { id: '64f1a2b3c4d5e6f708192a3b' }, 'id: 64f1a2b3c4d5e6f708192a3b'],
     ['ops_summary', { range: 'LAST_7_DAYS' }, 'period: last 7 days'],
+    ['wiki_list_files', { repo: 'marketing', folder: '01-Product' }, 'repo: marketing, folder: 01-Product'],
+    ['wiki_search_files', { query: 'Task Lifecycle' }, 'words: Task Lifecycle'],
+    ['wiki_read_file', { path: 'Home.md', repo: 'wiki' }, 'page: Home.md, repo: wiki'],
     ['list_users', { first: 25, after: 'abc' }, '25 at most, the next page'],
     // What the model made up is shown as it came.
     ['list_reports', { status: 'FOO', targetType: 7 }, 'status: FOO, kind: 7'],

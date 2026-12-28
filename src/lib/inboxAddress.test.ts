@@ -25,15 +25,15 @@ const PLAIN: InboxView = {
 describe('parseInboxView', () => {
   it('opens each address on its own tab, with what waits', () => {
     expect(at('/inbox')).toEqual(PLAIN)
-    expect(at('/reports')).toEqual({ ...PLAIN, tab: 'reports' })
+    expect(at('/inbox/reports')).toEqual({ ...PLAIN, tab: 'reports' })
     expect(at('/checks')).toEqual({ ...PLAIN, tab: 'checks' })
     expect(at('/feedback')).toEqual({ ...PLAIN, tab: 'feedback' })
   })
 
   it('reads the addresses from before there was one Inbox', () => {
-    expect(at('/reports?status=OPEN')).toEqual({ ...PLAIN, tab: 'reports' })
-    expect(at('/reports?status=REVIEWED').show).toBe('reviewed')
-    expect(at('/reports?status=ACTIONED&targetType=TASK')).toEqual({
+    expect(at('/inbox/reports?status=OPEN')).toEqual({ ...PLAIN, tab: 'reports' })
+    expect(at('/inbox/reports?status=REVIEWED').show).toBe('reviewed')
+    expect(at('/inbox/reports?status=ACTIONED&targetType=TASK')).toEqual({
       ...PLAIN,
       tab: 'reports',
       show: 'settled',
@@ -63,7 +63,7 @@ describe('parseInboxView', () => {
   })
 
   it('takes nothing it does not know', () => {
-    expect(at('/reports?status=REPLIED&targetType=PLANET')).toEqual({
+    expect(at('/inbox/reports?status=REPLIED&targetType=PLANET')).toEqual({
       ...PLAIN,
       tab: 'reports',
     })
@@ -77,7 +77,7 @@ describe('inboxPath', () => {
     expect(inboxPath()).toBe('/inbox')
     expect(inboxPath({ ...PLAIN, tab: 'feedback' })).toBe('/feedback')
     expect(inboxPath({ tab: 'reports', show: 'reviewed' })).toBe(
-      '/reports?status=REVIEWED',
+      '/inbox/reports?status=REVIEWED',
     )
     expect(inboxPath({ show: 'settled' })).toBe('/inbox?status=SETTLED')
   })
@@ -105,7 +105,7 @@ describe('inboxPath', () => {
 
 describe('itemPath', () => {
   it('is a link to one item, on the tab of its kind', () => {
-    expect(itemPath('reports', 'r1')).toBe('/reports?id=r1')
+    expect(itemPath('reports', 'r1')).toBe('/inbox/reports?id=r1')
     expect(itemPath('checks', 'u3')).toBe('/checks?id=u3')
     expect(itemPath('feedback', 'f1')).toBe('/feedback?id=f1')
   })

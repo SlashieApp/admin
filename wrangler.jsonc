@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // `main` is slashie-admin, at admin.slashie.app. The domain is set in the
+  // Cloudflare dashboard. It holds no secret: the keys are the API's.
+  "name": "slashie-admin",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "slashie-admin" }
+  ],
+  // No *.workers.dev address: it would be a second public copy of the panel.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}
